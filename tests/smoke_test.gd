@@ -430,6 +430,9 @@ func _test_rule_cards_and_splash() -> void:
 	main.start_run()
 	await get_tree().process_frame
 	var station: Station = main.get_node("Station") as Station
+	_check(station.is_active() == false, "cliques/timer travados enquanto o trem chega")
+	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.15).timeout
+	_check(station.is_active() == true, "estação libera quando o trem para")
 	station.clear_passengers()
 	var balance_ref: BalanceData = GameManager.balance
 	var old_crit: float = balance_ref.chance_critico
@@ -648,13 +651,16 @@ func _test_main_scene_integration() -> void:
 	menu_start_button.pressed.emit()
 	await get_tree().process_frame
 	_check(main_menu.visible == false and station.visible == true and hud.visible == true, "Iniciar Jogo abre estação/HUD")
-	_check(train.visible == true and train.z_index == 100, "trem aparece no topo acima de tudo")
-	_check(station.get_active_passenger_count() == 5, "estação começa com 5 passageiros")
-	(station.get_node("SpawnTimer") as Timer).stop()
+	_check(train.visible == true and train.z_index == 100, "trem aparece acima de tudo chegando")
+	_check(train.position.x < main.TRAIN_TOP_POSITION.x, "trem chega pela esquerda")
+	_check(station.get_active_passenger_count() == 5, "passageiros esperam na plataforma (5)")
+	_check(station.is_active() == false, "timer/cliques só liberam com o trem parado")
 	_check(is_equal_approx(station.tempo_total, 12.0), "duração base da estação = 12s")
 	_check(skill_tree.visible == false, "SkillTree não abre durante a partida")
-	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.1).timeout
-	_check(train.position.is_equal_approx(main.TRAIN_TOP_POSITION), "trem termina a entrada no topo")
+	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.15).timeout
+	_check(train.position.is_equal_approx(main.TRAIN_TOP_POSITION), "trem para na estação")
+	_check(station.is_active() == true, "estação ativa após a chegada do trem")
+	(station.get_node("SpawnTimer") as Timer).stop()
 
 	var coins_label: Label = hud.get_node("Root/TopBar/Margin/Row/CoinsLabel") as Label
 	var tickets_label: Label = hud.get_node("Root/TopBar/Margin/Row/TicketsLabel") as Label
@@ -759,15 +765,24 @@ func _test_main_scene_integration() -> void:
 	_check(is_equal_approx(passenger.hp_atual, 500.0 - GameManager.get_click_damage() * 3.0), "crítico causa dano x3")
 	balance_ref.chance_critico = original_crit
 	var guard: int = 0
-	while not passenger.is_queued_for_deletion() and passenger.hp_atual > 0.0 and guard < 200:
+	while passenger.hp_atual > 0.0 and guard < 200:
 		station.process_click_at(passenger.global_position)
 		guard += 1
-	_check(passenger.is_queued_for_deletion(), "passageiro liberado ao zerar HP")
-	_check(GameManager.tickets == tickets_before + bilhetes_do_passageiro, "embarque soma bilhetes")
+	_check(passenger.is_boarding() and not passenger.is_queued_for_deletion(), "ao zerar HP ele caminha ao trem (não some na hora)")
+	_check(station.get_boarding_count() == 1, "um passageiro embarcando")
+	_check(GameManager.tickets == tickets_before + bilhetes_do_passageiro, "bilhete ganho no clique, antes de entrar")
 	_check(GameManager.xp == xp_before + bilhetes_do_passageiro * 10, "embarque concede 10 XP por bilhete")
 	_check(tickets_label.text == "Bilhetes: %d" % GameManager.tickets and xp_label.text == "XP: %d / %d" % [GameManager.xp, GameManager.get_xp_para_proximo_nivel()], "HUD atualiza Bilhetes/XP")
-	await get_tree().process_frame
-	_check(station.get_active_passenger_count() == 4, "passageiro removido (restam 4 da onda inicial)")
+	_check(station.get_active_passenger_count() == 4, "embarcando não conta como ativo (restam 4)")
+	var boarding_start: Vector2 = passenger.global_position
+	await get_tree().create_timer(0.25).timeout
+	_check(is_instance_valid(passenger) and passenger.global_position.y < boarding_start.y, "passageiro anda em direção ao trem")
+	for _attempt in 40:
+		await get_tree().create_timer(0.05).timeout
+		if not is_instance_valid(passenger):
+			break
+	_check(not is_instance_valid(passenger), "passageiro some ao entrar pela porta")
+	_check(station.get_boarding_count() == 0, "embarque concluído zera a fila")
 
 	GameManager.start_run_state()
 	GameManager.add_xp(100)
@@ -819,19 +834,35 @@ func _test_station_end_and_summary() -> void:
 	var menu_start_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/StartButton") as Button
 	menu_start_button.pressed.emit()
 	await get_tree().process_frame
+	_check(station.is_active() == false, "fim de estação: jogo espera o trem chegar")
+	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.15).timeout
+	_check(station.is_active() == true, "fim de estação: liberado com o trem parado")
 	GameManager.apply_passive(GameManager.passives_by_id["tempo_ritmo_leve"] as PassiveData)
 	var passengers_root: Node2D = station.get_node("Passengers") as Node2D
+	var whistle: AudioStreamPlayer = station.get_node("WhistlePlayer") as AudioStreamPlayer
+	_check(whistle != null and whistle.stream is AudioStreamWAV and (whistle.stream as AudioStreamWAV).get_length() > 0.8, "apito sintetizado pronto")
 	for child in passengers_root.get_children():
 		if child is Passenger:
 			var passenger: Passenger = child as Passenger
+			# Longe da porta: a caminhada dura mais que o tempo restante,
+			# então o fechamento precisa esperar ele entrar.
+			passenger.global_position = Vector2(90.0, 650.0)
 			var guard: int = 0
-			while passenger.hp_atual > 0.0 and not passenger.is_queued_for_deletion() and guard < 200:
+			while passenger.hp_atual > 0.0 and guard < 200:
 				station.process_click_at(passenger.global_position)
 				guard += 1
+			_check(passenger.is_boarding(), "passageiro caminhando ao trem no fim")
 			break
 	var tickets_esperados: int = GameManager.tickets
 	_check(tickets_esperados > 0, "houve bilhetes antes do fim")
 	await get_tree().create_timer(0.45).timeout
+	_check(station.is_closing() == true, "tempo acabou: apito e fechamento aguardando embarque")
+	_check(GameManager.stations_completed == completed_before, "trem não sai antes de todos entrarem")
+	_check(train.position.is_equal_approx(main.TRAIN_TOP_POSITION), "trem continua parado durante o embarque final")
+	for _attempt in 60:
+		await get_tree().create_timer(0.05).timeout
+		if GameManager.stations_completed == completed_before + 1:
+			break
 	_check(GameManager.stations_completed == completed_before + 1, "station_ended -> end_station")
 	_check(GameManager.tickets == 0, "bilhetes zerados no fim")
 	_check(GameManager.coins == coins_before + tickets_esperados * 5, "moedas = bilhetes * 5")
@@ -842,14 +873,14 @@ func _test_station_end_and_summary() -> void:
 	_check(int(saved.get("stations_completed", 0)) == 1 and int(saved.get("tickets", -1)) == 0, "save pós-estação correto")
 	_check(saved.has("line_station") and saved.has("unlocked_tiers") and saved.has("conductor_level") and saved.has("contracts"), "save v3 contém linha/tiers/condutor/contratos")
 	var summary_shown: bool = false
-	for _attempt in 60:
+	for _attempt in 100:
 		await get_tree().create_timer(0.05).timeout
 		if station_summary.visible:
 			summary_shown = true
 			break
 	_check(summary_shown, "resumo da estação aparece")
 	_check(main_menu.visible == false and station.visible == false and hud.visible == false and train.visible == false, "elementos do jogo ocultos no resumo")
-	_check(train.position.is_equal_approx(main.TRAIN_HIDDEN_POSITION), "trem escondido acima da tela")
+	_check(train.position.is_equal_approx(main.TRAIN_LEAVE_TO_POSITION), "trem partiu pela direita")
 	var summary_title: Label = station_summary.get_node("Root/Center/Panel/Margin/VBox/Title") as Label
 	var summary_coins: Label = station_summary.get_node("Root/Center/Panel/Margin/VBox/Stats/CoinsLabel") as Label
 	var summary_conductor: Label = station_summary.get_node("Root/Center/Panel/Margin/VBox/Stats/ConductorLabel") as Label
@@ -863,10 +894,13 @@ func _test_station_end_and_summary() -> void:
 	summary_next_button.pressed.emit()
 	await get_tree().process_frame
 	_check(station_summary.visible == false and main_menu.visible == false, "Próxima Estação continua sem menu")
-	_check(station.get_active_passenger_count() == 4, "nova estação inicia com 4 passageiros")
+	_check(station.get_active_passenger_count() == 4, "nova estação: 4 passageiros esperando o trem")
+	_check(station.is_active() == false, "nova estação também espera a chegada")
 	_check(GameManager.coins == coins_after_run and GameManager.unlocked_skills.size() == unlocked_before, "progresso preservado")
 	_check(GameManager.xp == 0 and GameManager.level == 1 and GameManager.active_passives.is_empty(), "nova estação reseta run")
 	_check(is_equal_approx(station.tempo_total, 12.0), "nova estação usa 12s")
+	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.15).timeout
+	_check(station.is_active() == true and train.position.is_equal_approx(main.TRAIN_TOP_POSITION), "nova estação libera com o trem parado")
 	balance_ref.station_duration_min = 3.0
 	main.queue_free()
 	await get_tree().process_frame
@@ -894,6 +928,8 @@ func _test_boss_unlock_flow() -> void:
 	start_button.pressed.emit()
 	await get_tree().process_frame
 	_check(station.is_boss_station() and station.get_active_passenger_count() == 1, "estação 10 é boss com 1 passageiro")
+	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.15).timeout
+	_check(station.is_active() == true, "boss liberado com o trem parado")
 	var boss: Passenger = null
 	for child in station.get_node("Passengers").get_children():
 		if child is Passenger:
@@ -907,13 +943,14 @@ func _test_boss_unlock_flow() -> void:
 	_check(is_equal_approx(boss.hp_max, GameManager.get_passenger_hp_max(boss.data.cliques_base) * balance_ref.boss_hp_multiplier), "HP do boss x20")
 	_check(boss.bilhetes_recompensa == roundi(float(GameManager.get_ticket_reward(boss.data.bilhetes)) * balance_ref.boss_ticket_multiplier), "recompensa do boss x5")
 	var guard: int = 0
-	while not boss.is_queued_for_deletion() and boss.hp_atual > 0.0 and guard < 500:
+	while boss.hp_atual > 0.0 and guard < 500:
 		station.process_click_at(boss.global_position)
 		guard += 1
-	_check(boss.is_queued_for_deletion(), "boss derrotado")
+	_check(boss.is_boarding(), "boss derrotado caminha até o trem")
 	await get_tree().process_frame
+	_check(station.is_closing() == true, "boss derrotado fecha a estação com apito")
 	var summary_shown: bool = false
-	for _attempt in 60:
+	for _attempt in 100:
 		await get_tree().create_timer(0.05).timeout
 		if station_summary.visible:
 			summary_shown = true

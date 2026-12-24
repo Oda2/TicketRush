@@ -22,7 +22,7 @@ TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriv
 - **Initial wave**: each station starts with `4 + Fluxo ranks` passengers (Fluxo also reduces spawn interval by 0.10 s per rank).
 - **Full-width play area**: passengers spawn uniformly across the whole platform below the train (`Rect2(64, 320, 1152, 336)` on the 1280×720 screen — full width, from just under the train to the bottom margin), and knockback/magnet drift keep them inside that rectangle.
 - **End each station** to convert tickets into coins, auto-save, and return to the summary/menu with progress preserved.
-- **Train animation**: the train stays on top (`z_index = 100`), enters from above on station start, and leaves upward on station end.
+- **Train & boarding animations**: passengers wait on the platform while the train arrives from the left and brakes to a stop; only then do the timer, spawning, and clicks unlock, so the arrival never eats station time. A passenger whose HP reaches zero pays the ticket immediately and walks to the train door (shrinking/fading as they enter) instead of vanishing. When time runs out — or the boss falls — a synthesized whistle blows (two blasts, generated in code, no audio asset), clicks/spawning stop, and the train waits until everyone already boarding has entered before departing to the right; passengers left on the platform stay visible until it leaves. The summary appears after departure.
 
 ### Skill Tree v3 (78 nodes)
 

@@ -5,8 +5,11 @@ extends Area2D
 ## HP contínuo (cliques_base × hp_scale) com barra de HP, números de dano flutuantes,
 ## crítico, knockback e embarque no trem ao zerar o HP.
 
-## Emitido quando o passageiro é derrotado e entra no trem.
+## Emitido no clique que zera o HP: o bilhete é ganho na hora, antes da
+## animação de caminhar até o trem (a economia não espera a animação).
 signal passenger_boarded(bilhetes: int)
+## Emitido quando a animação de embarque termina e ele some na porta do trem.
+signal boarding_finished
 
 ## Dados deste passageiro (definidos pela Station antes de entrar na árvore).
 @export var data: PassengerData
@@ -23,7 +26,14 @@ var hp_atual: float = 0.0
 ## Bilhetes efetivos concedidos ao embarcar (já com a escala de recompensa da estação).
 var bilhetes_recompensa: int = 1
 
+## Porta do trem (coordenadas globais) para onde ele caminha ao embarcar.
+## A Station atribui no spawn, com um deslocamento por passageiro para não
+## empilhar todo mundo no mesmo ponto da porta.
+var boarding_target: Vector2 = Vector2(640.0, 238.0)
+
 var _boarded: bool = false
+var _boarding: bool = false
+var _boarding_tween: Tween
 var _click_tween: Tween
 var _idle_time: float = 0.0
 var _idle_phase: float = 0.0
@@ -71,6 +81,11 @@ func _process(delta: float) -> void:
 	if _visual == null:
 		return
 	_idle_time += delta
+	if _boarding:
+		# Passinhos rápidos enquanto caminha até a porta do trem.
+		_visual.position.y = -absf(sin(_idle_time * 14.0 + _idle_phase)) * 5.0
+		_visual.rotation = sin(_idle_time * 14.0 + _idle_phase) * 0.06
+		return
 	_visual.position.y = sin(_idle_time * 2.4 + _idle_phase) * 3.0
 	if GameManager.has_rule_card("regra_ima_passageiros") and not _boarded and hp_atual > 0.0:
 		# Centro da área jogável abaixo do trem (não o centro da tela, que
@@ -130,19 +145,52 @@ func aplicar_knockback(world_position: Vector2, intensidade: float) -> void:
 	global_position += direction.normalized() * move_distance
 
 
-## Entrada no trem: partículas, som, sinal e queue_free.
+## True enquanto ele já ganhou o bilhete e está caminhando até o trem.
+## Nesse estado ele não é clicável, não conta como ativo e não bloqueia spawn.
+func is_boarding() -> bool:
+	return _boarding
+
+
+## Embarque: o bilhete é emitido na hora (economia intacta) e o passageiro
+## caminha até a porta do trem, encolhendo/sumindo ao entrar. Só então é
+## liberado — é essa espera que segura a saída do trem no fim da estação.
 func _entrar_no_trem() -> void:
 	_boarded = true
+	_boarding = true
 	input_pickable = false
 	set_deferred("monitoring", false)
+	_hp_bar.visible = false
+	_hp_label.visible = false
+	_name_label.visible = false
+	# Atrás do trem (z_index 100): ao chegar na porta, ele some atrás dele.
+	z_index = 90
 
-	# Emitir partículas de saída
 	_spawn_burst(16, data.cor.lightened(0.25), 150.0, 0.5)
 
-	# Emitir sinal com bilhetes para o GameManager
+	# Bilhete ganho no clique, sem esperar a caminhada.
 	passenger_boarded.emit(bilhetes_recompensa)
 
-	# Marcar para queue_free após o próximo frame
+	var distance: float = global_position.distance_to(boarding_target)
+	var duration: float = clampf(distance / 520.0, 0.40, 1.25)
+	if _click_tween != null and _click_tween.is_valid():
+		_click_tween.kill()
+	_visual.scale = Vector2.ONE
+	_boarding_tween = create_tween().bind_node(self)
+	_boarding_tween.set_parallel(true)
+	_boarding_tween.tween_property(self, "global_position", boarding_target, duration) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# Encolhe e apaga no trecho final, como quem entra pela porta.
+	_boarding_tween.tween_property(self, "scale", scale * 0.55, duration * 0.30) \
+		.set_delay(duration * 0.70)
+	_boarding_tween.tween_property(self, "modulate:a", 0.0, duration * 0.25) \
+		.set_delay(duration * 0.75)
+	_boarding_tween.chain().tween_callback(_finish_boarding)
+
+
+func _finish_boarding() -> void:
+	_boarding = false
+	_boarding_tween = null
+	boarding_finished.emit()
 	queue_free()
 
 

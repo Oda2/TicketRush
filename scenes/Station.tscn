@@ -1,4 +1,4 @@
-[gd_scene load_steps=32 format=3]
+[gd_scene load_steps=31 format=3]
 
 [ext_resource type="Script" path="res://scripts/Station.gd" id="1_station"]
 [ext_resource type="PackedScene" path="res://scenes/Passenger.tscn" id="2_passenger"]
@@ -30,7 +30,6 @@
 [ext_resource type="Resource" path="res://resources/passengers/digital_nomad.tres" id="28_digital_nomad"]
 [ext_resource type="AudioStream" path="res://assets/audio/click.wav" id="29_click"]
 [ext_resource type="AudioStream" path="res://assets/audio/board.wav" id="30_board"]
-[ext_resource type="AudioStream" path="res://assets/audio/station_end.wav" id="31_station_end"]
 
 [node name="Station" type="Node2D"]
 script = ExtResource("1_station")
@@ -71,8 +70,6 @@ horizontal_alignment = 0
 
 [node name="Passengers" type="Node2D" parent="."]
 
-[node name="TrainConnector" type="Node2D" parent="."]
-
 [node name="StationTimer" type="Timer" parent="."]
 wait_time = 12.0
 one_shot = true
@@ -88,9 +85,8 @@ volume_db = -6.0
 stream = ExtResource("30_board")
 volume_db = -3.0
 
-[node name="StationEndPlayer" type="AudioStreamPlayer" parent="."]
-stream = ExtResource("31_station_end")
-volume_db = -2.0
+[node name="WhistlePlayer" type="AudioStreamPlayer" parent="."]
+volume_db = -4.0
 
 [connection signal="timeout" from="StationTimer" to="." method="_on_station_timer_timeout"]
 [connection signal="timeout" from="SpawnTimer" to="." method="_on_spawn_timer_timeout"]
