@@ -4,9 +4,6 @@ extends CanvasLayer
 ## Escuta os sinais do GameManager (nunca altera o estado diretamente).
 ## O timer é atualizado pelo Main via update_station_timer().
 
-## Emitido quando o jogador pede para abrir a árvore de habilidades.
-signal skill_tree_requested
-
 @onready var _coins_label: Label = $Root/TopBar/Margin/Row/CoinsLabel
 @onready var _tickets_label: Label = $Root/TopBar/Margin/Row/TicketsLabel
 @onready var _level_label: Label = $Root/TopBar/Margin/Row/LevelLabel
@@ -55,7 +52,3 @@ func _on_level_changed(value: int) -> void:
 
 func _refresh_xp() -> void:
 	_xp_label.text = "XP: %d / %d" % [GameManager.xp, GameManager.get_xp_para_proximo_nivel()]
-
-
-func _on_skills_button_pressed() -> void:
-	skill_tree_requested.emit()

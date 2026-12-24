@@ -2,6 +2,8 @@ class_name Station
 extends Node2D
 ## Estação: controla o timer da estação, o spawn de passageiros (com peso e
 ## distância mínima) e os sons de click/embarque/fim de estação.
+## O clique atinge todos os passageiros dentro do raio ao redor do cursor
+## (raio base + bônus da categoria Raio).
 ## Não mexe em moedas: apenas repassa os bilhetes ao GameManager e emite sinais.
 
 ## Emitido ao iniciar uma estação, com a duração total efetiva (já com bônus de tempo).
@@ -24,6 +26,8 @@ const SEGMENTOS_ANEL: int = 64
 @export var distancia_minima: float = 74.0
 ## Tentativas de posicionamento antes de pular o spawn daquele tick.
 @export var max_tentativas_spawn: int = 24
+## Raio base de acerto ao redor do cursor (aumentado pelo bônus da categoria Raio).
+@export var raio_acerto: float = 55.0
 
 ## Duração total da estação atual (efetiva, com bônus de tempo).
 var tempo_total: float = 0.0
@@ -32,7 +36,7 @@ var _ativa: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 @onready var _passengers_root: Node2D = $Passengers
-@onready var _spawn_ring: Line2D = $SpawnRing
+@onready var _hit_ring: Line2D = $HitRing
 @onready var _station_timer: Timer = $StationTimer
 @onready var _spawn_timer: Timer = $SpawnTimer
 @onready var _click_player: AudioStreamPlayer = $ClickPlayer
@@ -43,13 +47,53 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.randomize()
-	_update_spawn_ring()
+	if _hit_ring != null:
+		_hit_ring.visible = false
+	_update_hit_ring()
 
 
 func _process(_delta: float) -> void:
 	if not _ativa:
 		return
+	_update_hit_ring()
 	station_time_changed.emit(_station_timer.time_left, tempo_total)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _ativa:
+		return
+
+	var click_position: Variant = null
+	if event is InputEventMouseButton:
+		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
+		if mouse_event.button_index == MOUSE_BUTTON_LEFT and mouse_event.pressed:
+			click_position = get_global_mouse_position()
+	elif event is InputEventScreenTouch:
+		var touch_event: InputEventScreenTouch = event as InputEventScreenTouch
+		if touch_event.pressed:
+			click_position = get_canvas_transform().affine_inverse() * touch_event.position
+
+	if click_position == null:
+		return
+	process_click_at(click_position as Vector2)
+	get_viewport().set_input_as_handled()
+
+
+## Aplica um clique a todos os passageiros ativos dentro do raio de acerto do cursor.
+func process_click_at(world_position: Vector2) -> void:
+	if not _ativa:
+		return
+	var radius: float = get_effective_hit_radius()
+	var hits: int = 0
+	for child in _passengers_root.get_children():
+		if not (child is Passenger) or child.is_queued_for_deletion():
+			continue
+		var passenger: Passenger = child as Passenger
+		if passenger.global_position.distance_to(world_position) <= radius:
+			passenger.receber_clique()
+			hits += 1
+	if hits > 0:
+		_play_click_sound()
 
 
 # =============================================================================
@@ -60,8 +104,14 @@ func get_effective_duration() -> float:
 	return maxf(GameManager.get_min_station_duration(), duracao + GameManager.bonus_tempo)
 
 
-func get_effective_radius() -> float:
-	return maxf(10.0, raio_spawn + float(GameManager.bonus_raio))
+## Raio da área de spawn ao redor da estação (não é afetado pelo Raio de acerto).
+func get_effective_spawn_radius() -> float:
+	return maxf(10.0, raio_spawn)
+
+
+## Raio de acerto ao redor do cursor: base + bônus da categoria Raio.
+func get_effective_hit_radius() -> float:
+	return maxf(10.0, raio_acerto + float(GameManager.bonus_raio))
 
 
 func get_effective_spawn_interval() -> float:
@@ -77,7 +127,9 @@ func start_station() -> void:
 	clear_passengers()
 	tempo_total = get_effective_duration()
 	_ativa = true
-	_update_spawn_ring()
+	if _hit_ring != null:
+		_hit_ring.visible = true
+	_update_hit_ring()
 	_station_timer.start(tempo_total)
 	_spawn_timer.start(get_effective_spawn_interval())
 	station_started.emit(tempo_total)
@@ -106,6 +158,8 @@ func _on_station_timer_timeout() -> void:
 	if not _ativa:
 		return
 	_ativa = false
+	if _hit_ring != null:
+		_hit_ring.visible = false
 	_spawn_timer.stop()
 	clear_passengers()
 	_play_sound(_station_end_player)
@@ -166,14 +220,13 @@ func _spawn_passenger() -> void:
 	# Repassa os bilhetes diretamente ao GameManager e escuta para som/efeitos.
 	passenger.passenger_boarded.connect(GameManager.add_tickets)
 	passenger.passenger_boarded.connect(_on_passenger_boarded.bind(passenger))
-	passenger.passenger_clicked.connect(_on_passenger_clicked)
 	_passengers_root.add_child(passenger)
 
 
-## Sorteia um ponto uniforme no disco (raio efetivo) que respeite a distância mínima.
+## Sorteia um ponto uniforme no disco (raio de spawn) que respeite a distância mínima.
 ## Retorna Vector2 ou null se não houver posição livre após max_tentativas_spawn.
 func _find_spawn_position() -> Variant:
-	var effective_radius: float = get_effective_radius()
+	var effective_radius: float = get_effective_spawn_radius()
 	for _attempt in max_tentativas_spawn:
 		var angle: float = _rng.randf() * TAU
 		# sqrt garante distribuição uniforme por área dentro do círculo.
@@ -198,7 +251,7 @@ func _is_position_free(candidate: Vector2) -> bool:
 # Sinais dos passageiros e feedback
 # =============================================================================
 
-func _on_passenger_clicked() -> void:
+func _play_click_sound() -> void:
 	if _click_player != null and _click_player.stream != null:
 		_click_player.pitch_scale = _rng.randf_range(0.92, 1.08)
 	_play_sound(_click_player)
@@ -210,7 +263,7 @@ func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
 		boarding_position = passenger.global_position
 	_play_sound(_board_player)
 	passenger_boarded.emit(bilhetes, boarding_position)
-	
+
 	# Instanciar conector visual no trem
 	var connector: Node2D = _train_connector.duplicate() as Node2D
 	connector.position = boarding_position
@@ -232,15 +285,14 @@ func _play_sound(player: AudioStreamPlayer) -> void:
 	player.play()
 
 
-## Atualiza o anel visual com o raio efetivo de spawn (base + bônus de raio).
-func _update_spawn_ring() -> void:
-	if _spawn_ring == null:
+## Atualiza o anel visual de acerto, centralizado na posição atual do mouse.
+func _update_hit_ring() -> void:
+	if _hit_ring == null:
 		return
-	var radius: float = get_effective_radius()
+	var radius: float = get_effective_hit_radius()
 	var points: PackedVector2Array = PackedVector2Array()
 	for i in SEGMENTOS_ANEL:
 		var angle: float = TAU * float(i) / float(SEGMENTOS_ANEL)
 		points.append(Vector2(cos(angle), sin(angle)) * radius)
-	_spawn_ring.points = points
-	# Importante: o anel é filho da estação, então fica centralizado na origem local.
-	_spawn_ring.position = Vector2.ZERO
+	_hit_ring.points = points
+	_hit_ring.position = get_global_mouse_position() - global_position

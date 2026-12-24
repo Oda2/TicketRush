@@ -27,9 +27,10 @@
 
 ### 1. Ray (`raio`) - `bonus_raio`
 
-- **Effect per node**: `+15 px` spawn radius.
+- **Effect per node**: `+15 px` to the cursor hit radius.
 - Tiers 1-7: `+15 px` each (cumulative maximum `+105 px`).
-- Effective radius: `max(10.0, 150.0 + bonus_raio)`; with the full category: `255 px`.
+- Effective hit radius: `max(10.0, 55.0 + bonus_raio)`; base `55 px`, with the full category `160 px`.
+- Hit radius determines which passengers are hit when the player clicks/taps; the visible ring follows the mouse. Spawn radius around the station stays fixed at `150 px`.
 - Node IDs: `raio_1` ... `raio_7`.
 
 ### 2. Force (`forca`) - `bonus_forca`
@@ -82,18 +83,18 @@
 | 6 | 6 | 6 |
 | 7 | 7 | 5 |
 
-### Ray (effective radius, base 150 px)
+### Ray (effective cursor hit radius, base 55 px)
 
-| Tiers Unlocked | `bonus_raio` | Effective Radius |
-|----------------|--------------|------------------|
-| 0 | 0 px | 150 px |
-| 1 | 15 px | 165 px |
-| 2 | 30 px | 180 px |
-| 3 | 45 px | 195 px |
-| 4 | 60 px | 210 px |
-| 5 | 75 px | 225 px |
-| 6 | 90 px | 240 px |
-| 7 | 105 px | 255 px |
+| Tiers Unlocked | `bonus_raio` | Effective Hit Radius |
+|----------------|--------------|----------------------|
+| 0 | 0 px | 55 px |
+| 1 | 15 px | 70 px |
+| 2 | 30 px | 85 px |
+| 3 | 45 px | 100 px |
+| 4 | 60 px | 115 px |
+| 5 | 75 px | 130 px |
+| 6 | 90 px | 145 px |
+| 7 | 105 px | 160 px |
 
 ### Value (ticket value, base 5 coins)
 
@@ -113,7 +114,7 @@
 - All six tier-1 nodes (`raio_1`, `forca_1`, `tempo_1`, `valor_1`, `spawn_1`, `xp_1`) are available from the start when the player can afford their 20-coin cost.
 - Buying a node immediately deducts coins, unlocks its ID in `GameManager.unlocked_skills`, recomputes all bonuses, emits `skills_changed`, and auto-saves.
 - A node is shown as **Bloqueado** when prerequisites are missing, **Desbloqueado** when owned, and otherwise shows its cost with available/insufficient coin feedback.
-- The skill tree opens from the HUD **Habilidades** button and pauses gameplay while open.
+- The skill tree opens from the **Habilidades** button in the main menu and pauses gameplay while open. It is not accessible during an active station; close it to return to the menu and press **Iniciar Jogo** to start the next station.
 
 ## Unlock Tracking and Persistence
 
@@ -123,6 +124,6 @@
 
 ## Strategic Notes
 
-- Early game: buy tier-1 nodes across categories, prioritizing Force and Value for immediate click/coin efficiency.
-- Mid game: unlock tier 2-3 nodes in the categories that match your play style (Ray and Spawn increase encounters, Time increases station length, XP speeds leveling).
-- Late game: completing all 42 nodes costs 45240 coins and maximizes every category; Force bonuses make high-click passengers much easier to clear.
+- Early game: buy tier-1 nodes across categories, prioritizing Force and Ray for immediate clicking efficiency, plus Value for coin income.
+- Mid game: unlock tier 2-3 nodes in the categories that match your play style (Ray and Spawn increase encounters/hit coverage, Time increases station length, XP speeds leveling).
+- Late game: completing all 42 nodes costs 45240 coins and maximizes every category; Force bonuses make high-click passengers much easier to clear, and a 160 px hit radius lets one click hit several passengers at once.

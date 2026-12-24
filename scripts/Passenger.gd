@@ -10,8 +10,6 @@ extends Area2D
 
 ## Emitido quando o passageiro é derrotado e entra no trem.
 signal passenger_boarded(bilhetes: int)
-## Emitido a cada clique válido (usado pela Station para tocar o som de click).
-signal passenger_clicked
 
 ## Dados deste passageiro (definidos pela Station antes de entrar na árvore).
 @export var data: PassengerData
@@ -65,21 +63,6 @@ func _apply_data() -> void:
 	_name_label.modulate = data.cor.lightened(0.35)
 
 
-## Recebe o input do mouse/toque na área do passageiro.
-func _on_input_event(_viewport: Node, event: InputEvent, _shape_idx: int) -> void:
-	var pressed: bool = false
-	if event is InputEventMouseButton:
-		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
-		pressed = mouse_event.button_index == MOUSE_BUTTON_LEFT and mouse_event.pressed
-	elif event is InputEventScreenTouch:
-		var touch_event: InputEventScreenTouch = event as InputEventScreenTouch
-		pressed = touch_event.pressed
-
-	if pressed:
-		receber_clique()
-		get_viewport().set_input_as_handled()
-
-
 ## Processa um clique: decrementa HP, toca feedback visual e, se zerar, entra no trem.
 func receber_clique() -> void:
 	if _boarded or data == null or cliques_restantes <= 0:
@@ -88,7 +71,6 @@ func receber_clique() -> void:
 	cliques_restantes -= 1
 	_refresh_hp_label()
 	_play_click_feedback()
-	passenger_clicked.emit()
 
 	if cliques_restantes <= 0:
 		_entrar_no_trem()

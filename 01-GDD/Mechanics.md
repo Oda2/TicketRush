@@ -2,24 +2,26 @@
 
 ## Core Game Loop
 
-1. **Station starts**: a station timer begins with the effective duration (`10 s` base, modified by Time skills, minimum `3 s`).
-2. **Passengers spawn**: the first passenger spawns immediately; further passengers spawn at the effective interval within a circular area around the station.
-3. **Player clicks**: clicking/tapping a passenger reduces `cliques_restantes` by 1 (minimum 1 click per spawn due to Force bonus formula).
-4. **Passenger boards**: when clicks reach 0, the passenger emits `passenger_boarded`, grants tickets and XP, plays feedback effects, and is removed.
-5. **Station ends**: when the timer expires, remaining passengers are removed without reward and `station_ended` is emitted.
-6. **Coins convert**: `GameManager.end_station()` converts `tickets * ticket_value` into coins, increments `stations_completed`, and auto-saves.
-7. **Next station**: `Main` waits `RESTART_DELAY` (`0.75 s`) and starts the next station automatically.
+1. **Main menu**: the game opens on the main menu with **Iniciar Jogo**, **Habilidades**, and **Reiniciar Progresso** (plus current coins, level, and completed stations).
+2. **Station starts**: pressing **Iniciar Jogo** shows the station/HUD and starts the station timer with the effective duration (`10 s` base, modified by Time skills, minimum `3 s`). The train enters from above the screen to the top position.
+3. **Passengers spawn**: the first passenger spawns immediately; further passengers spawn at the effective interval within a circular area around the station.
+4. **Player clicks**: the cursor has a circular hit radius; clicking/tapping hits every passenger inside that radius once (minimum 1 click per passenger due to Force bonus formula).
+5. **Passenger boards**: when clicks reach 0, the passenger emits `passenger_boarded`, grants tickets and XP, plays feedback effects, and is removed.
+6. **Station ends**: when the timer expires, remaining passengers are removed without reward and `station_ended` is emitted.
+7. **Coins convert and save**: `GameManager.end_station()` converts `tickets * ticket_value` into coins, increments `stations_completed`, and auto-saves.
+8. **Return to menu**: the train leaves upward off-screen and `Main` returns to the main menu. Coins, XP, level, completed stations, and unlocked skills are preserved. The player can buy skills and start another station.
 
 ## Detailed Systems
 
-### Clicking and Force
+### Clicking, Force, and Ray
 
-- Formula: `cliques_necessarios = max(1, cliques_base - bonus_forca)`.
-- Applied when the passenger spawns (`GameManager.get_cliques_necessarios(data.cliques_base)`).
-- Each Force skill node adds 1 to `bonus_forca` (maximum 7 with the full category), but required clicks never fall below 1.
-- Input support: left mouse button (`InputEventMouseButton`) and touch (`InputEventScreenTouch`).
-- Each valid click emits `passenger_clicked` (Station plays the click sound) and triggers a quick scale tween plus a small particle burst.
-- Defeat triggers a larger particle burst and boarding sound (played by `Station`).
+- **Hit radius (Ray)**: base `raio_acerto = 55 px`; effective radius is `max(10.0, raio_acerto + bonus_raio)`. Each Ray skill node adds `+15 px` (full category: `+105 px`, total `160 px`).
+- A visible ring (`HitRing`) follows the mouse cursor and shows the current hit radius.
+- Every left click or touch press calls `Station.process_click_at(world_position)`, which gives one click to every active passenger whose center is within the hit radius. Multiple passengers inside the same ring are hit in the same click.
+- **Force**: formula `cliques_necessarios = max(1, cliques_base - bonus_forca)`, applied when the passenger spawns. Each Force skill node adds 1 to `bonus_forca` (maximum 7), but required clicks never fall below 1.
+- Each hit triggers a quick scale tween and a small particle burst; defeat triggers a larger particle burst. The click sound plays once per click that hits at least one passenger.
+- Touch positions are converted through the inverse canvas transform; mouse clicks use the global mouse position.
+- Input is handled by `Station._unhandled_input()` so UI buttons (menus, skill tree) consume their own clicks.
 
 ### Tickets and Coins
 
@@ -35,16 +37,23 @@
 - Each XP skill node adds `0.1` (`+10%`) to `bonus_xp`.
 - Level requirement formula: `max(1, round(xp_base_per_level * level ^ xp_level_exponent))`.
 - Defaults: `xp_base_per_level = 100`, `xp_level_exponent = 1.0` (linear curve).
-- On level up, the requirement is subtracted from current XP; multiple levels can be gained in one call. `level_changed` and `xp_changed` signals update the HUD.
+- On level up, the requirement is subtracted from current XP; multiple levels can be gained in one call. `level_changed` and `xp_changed` signals update the HUD/menu.
 
 ### Station Timer and Spawning
 
 - Base duration: `10 s`; effective duration: `max(station_duration_min, duracao + bonus_tempo)` = `max(3.0, 10.0 + bonus_tempo)`.
 - Base spawn interval: `1.2 s`; effective interval: `max(spawn_interval_min, intervalo_spawn - bonus_spawn)` = `max(0.4, 1.2 - bonus_spawn)`.
-- Base spawn radius: `150 px`; effective radius: `max(10.0, raio_spawn + bonus_raio)`.
+- Spawn radius: fixed `raio_spawn = 150 px` around the station (not changed by the Ray skill; Ray now increases the cursor hit radius).
 - Spawn positions are uniform within the disc (`sqrt(rand) * radius`), must be at least `distancia_minima = 74 px` from other passengers, and use up to `max_tentativas_spawn = 24` attempts. If no free spot is found, that spawn tick is skipped.
 - Weighted selection uses `spawn_weight` from each `PassengerData`.
 - `station_time_changed(remaining, total)` is emitted every frame while the station is active; `station_started(total)` fires on start; `station_ended` fires on timeout.
+
+### Train Animations
+
+- The train sits at the top of the screen during a station (`TRAIN_TOP_POSITION = Vector2(640, 190)`).
+- Starting a station animates the train from above the screen (`TRAIN_HIDDEN_POSITION = Vector2(640, -240)`) to the top position over `0.5 s`.
+- Ending a station waits `0.35 s`, then animates the train upward off-screen over `0.6 s` before returning to the main menu.
+- Boarding feedback (`Train.notify_boarding`) still pulses the train and floats `+N bilhete(s)`.
 
 ### Save System
 
@@ -52,20 +61,30 @@
 - Persisted fields: `coins`, `tickets`, `xp`, `level`, `unlocked_skills`, `stations_completed`, plus `version` and `saved_at`.
 - Auto-save occurs at the end of each station and immediately after purchasing a skill.
 - Load occurs in `GameManager._ready()` after the skill catalog is loaded; unknown skill IDs in older saves are ignored and bonuses are recomputed.
-- `reset_progress()` clears in-memory progress; `Main._reset_progress()` also deletes the save file.
+- Starting a new station from the menu never resets progress. `GameManager.reset_progress()` only clears in-memory state for tests/development.
 
 ## User Interface
 
+### Main Menu
+
+`scenes/MainMenu.tscn` is the first screen shown:
+
+- Displays current **Moedas**, **Nível**, and **Estações**; values update automatically through `GameManager` signals.
+- **Iniciar Jogo**: starts a station with the current progression (`Main.start_run()`).
+- **Habilidades**: opens the skill tree. Skills cannot be opened during a station.
+- **Reiniciar Progresso**: opens a `ConfirmationDialog`; confirming calls `GameManager.reset_progress()` and `SaveSystem.delete_save()`, zeroing coins, tickets, XP, level, completed stations, and unlocked skills/bonuses, and refreshes the menu.
+
 ### HUD
 
-The HUD (`scenes/UI/HUD.tscn`) displays, in real time:
+The HUD (`scenes/UI/HUD.tscn`) is visible only during a station and displays in real time:
 
 - **Moedas** (coins)
 - **Bilhetes** (tickets)
 - **XP** (current XP / XP needed for next level)
 - **Nível** (player level)
 - **Timer** (remaining station time plus progress bar)
-- **Habilidades** button that emits `skill_tree_requested` and opens the skill tree
+
+There is no skills button in the HUD; skills are accessed from the main menu.
 
 ### Skill Tree
 
@@ -79,29 +98,30 @@ The HUD (`scenes/UI/HUD.tscn`) displays, in real time:
 
 ### Start
 
-1. `Main.tscn` opens directly into an active station (there is no main menu in the current build).
-2. `GameManager` loads the balance resource, skill catalog, and existing save.
-3. The first station starts and immediately spawns one passenger.
+1. `Main.tscn` opens with `MainMenu` visible; station, HUD, and train are hidden.
+2. `GameManager` loads the balance resource, skill catalog, and existing save at startup.
+3. The player may open **Habilidades** to spend coins and then press **Iniciar Jogo**.
 
 ### During a Station
 
-1. Passengers spawn within the spawn ring and float gently.
-2. The player clicks/taps passengers; the HUD and timer update continuously.
-3. Defeated passengers board the train, granting tickets and XP and updating the HUD.
-4. The player can open the skill tree at any time to buy available skills.
+1. The train animates in from above the screen to the top.
+2. Passengers spawn within the fixed spawn disc and float gently.
+3. Moving the mouse moves the hit radius ring; clicking/tapping hits every passenger inside the ring.
+4. Defeated passengers board the train, granting tickets and XP and updating the HUD.
+5. The player cannot open the skill tree during this phase.
 
 ### End of Station
 
-1. Timer reaches 0.
-2. Remaining passengers are removed without rewards.
-3. Tickets convert to coins; station count increments; progress is saved.
-4. After `0.75 s`, a new station starts automatically.
+1. Timer reaches 0; remaining passengers are removed without rewards.
+2. Tickets convert to coins; station count increments; progress is saved.
+3. After `0.35 s`, the train animates upward off-screen over `0.6 s`.
+4. The main menu appears with updated coins/level/stations; the player can buy skills and start again with all progress and unlocks preserved.
 
 ## Error Handling
 
 - **No passengers spawning**: check `spawn_weight` values and `passageiros_disponiveis` in `Station.tscn`.
 - **Station never ends**: check `station_duration_min` in `resources/balance.tres` and the station timer.
-- **Cannot buy skills**: check coin balance, prerequisites, and `resources/skills/*.tres` costs.
+- **Cannot buy skills**: check coin balance, prerequisites, and `resources/skills/*.tres` costs; skills are only purchasable from the main menu.
 - **Corrupt save**: delete `user://save.json` and restart; `SaveSystem` treats invalid JSON as an empty save.
 - **Test isolation**: the smoke test writes to and deletes `user://save.json`; avoid running it while you care about local progress.
 

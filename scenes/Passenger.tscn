@@ -45,5 +45,3 @@ theme_override_font_sizes/font_size = 14
 text = "Comum"
 horizontal_alignment = 1
 vertical_alignment = 1
-
-[connection signal="input_event" from="." to="." method="_on_input_event"]

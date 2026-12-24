@@ -19,6 +19,24 @@ func _ready() -> void:
 	_boarding_label.modulate.a = 0.0
 
 
+## Anima o trem entrando pela parte de cima da tela até a posição de destino.
+func enter_station(target_position: Vector2, offscreen_position: Vector2, duration: float = 0.5) -> Tween:
+	position = offscreen_position
+	visible = true
+	var tween: Tween = create_tween()
+	tween.tween_property(self, "position", target_position, duration) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	return tween
+
+
+## Anima o trem saindo para fora da tela pela parte de cima.
+func leave_station(offscreen_position: Vector2, duration: float = 0.6) -> Tween:
+	var tween: Tween = create_tween()
+	tween.tween_property(self, "position", offscreen_position, duration) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	return tween
+
+
 ## Feedback de embarque: pulso no desenho do trem e "+N bilhete(s)" subindo.
 func notify_boarding(bilhetes: int) -> void:
 	if bilhetes <= 0:

@@ -41,15 +41,15 @@ passenger_scene = ExtResource("2_passenger")
 passageiros_disponiveis = Array[ExtResource("3_passenger_data")]([ExtResource("4_comum"), ExtResource("5_forte"), ExtResource("6_elite"), ExtResource("7_lendario"), ExtResource("8_comum_veloz"), ExtResource("9_comum_solteiro"), ExtResource("10_comum_pacifico"), ExtResource("11_estudante"), ExtResource("12_trabalhador"), ExtResource("13_viajante"), ExtResource("14_negociador"), ExtResource("15_turista"), ExtResource("16_empresario"), ExtResource("17_celebridade"), ExtResource("18_atleta"), ExtResource("19_artista"), ExtResource("20_gancho_principal"), ExtResource("21_vip_ultimate"), ExtResource("22_lenda_viva"), ExtResource("23_high_roller"), ExtResource("24_mega_sorte"), ExtResource("25_peregrino"), ExtResource("26_empreendedor"), ExtResource("27_artista_plastico"), ExtResource("28_digital_nomad")])
 distancia_minima = 74.0
 max_tentativas_spawn = 24
+raio_acerto = 55.0
 
 [node name="Platform" type="Polygon2D" parent="."]
 color = Color(0.11, 0.15, 0.23, 0.95)
 polygon = PackedVector2Array(332.0, -8.0, 328.6, 32.1, 318.6, 71.4, 302.0, 109.1, 279.3, 144.5, 250.9, 176.7, 217.4, 205.1, 179.5, 229.2, 137.9, 248.5, 93.5, 262.6, 47.2, 271.1, 0.0, 274.0, -47.2, 271.1, -93.5, 262.6, -137.9, 248.5, -179.5, 229.2, -217.4, 205.1, -250.9, 176.7, -279.3, 144.5, -302.0, 109.1, -318.6, 71.4, -328.6, 32.1, -332.0, -8.0, -328.6, -48.1, -318.6, -87.4, -302.0, -125.1, -279.3, -160.5, -250.9, -192.7, -217.4, -221.1, -179.5, -245.2, -137.9, -264.5, -93.5, -278.6, -47.2, -287.1, -0.0, -290.0, 47.2, -287.1, 93.5, -278.6, 137.9, -264.5, 179.5, -245.2, 217.4, -221.1, 250.9, -192.7, 279.3, -160.5, 302.0, -125.1, 318.6, -87.4, 328.6, -48.1)
 
-[node name="SpawnRing" type="Line2D" parent="."]
-points = PackedVector2Array(150.0, 0.0, 149.3, 14.7, 147.1, 29.3, 143.5, 43.5, 138.6, 57.4, 132.3, 70.7, 124.7, 83.3, 116.0, 95.2, 106.1, 106.1, 95.2, 116.0, 83.3, 124.7, 70.7, 132.3, 57.4, 138.6, 43.5, 143.5, 29.3, 147.1, 14.7, 149.3, 0.0, 150.0, -14.7, 149.3, -29.3, 147.1, -43.5, 143.5, -57.4, 138.6, -70.7, 132.3, -83.3, 124.7, -95.2, 116.0, -106.1, 106.1, -116.0, 95.2, -124.7, 83.3, -132.3, 70.7, -138.6, 57.4, -143.5, 43.5, -147.1, 29.3, -149.3, 14.7, -150.0, 0.0, -149.3, -14.7, -147.1, -29.3, -143.5, -43.5, -138.6, -57.4, -132.3, -70.7, -124.7, -83.3, -116.0, -95.2, -106.1, -106.1, -95.2, -116.0, -83.3, -124.7, -70.7, -132.3, -57.4, -138.6, -43.5, -143.5, -29.3, -147.1, -14.7, -149.3, -0.0, -150.0, 14.7, -149.3, 29.3, -147.1, 43.5, -143.5, 57.4, -138.6, 70.7, -132.3, 83.3, -124.7, 95.2, -116.0, 106.1, -106.1, 116.0, -95.2, 124.7, -83.3, 132.3, -70.7, 138.6, -57.4, 143.5, -43.5, 147.1, -29.3, 149.3, -14.7)
+[node name="HitRing" type="Line2D" parent="."]
 width = 3.0
-default_color = Color(0.45, 0.72, 1, 0.4)
+default_color = Color(0.45, 0.72, 1, 0.55)
 closed = true
 
 [node name="StationLabel" type="Label" parent="."]

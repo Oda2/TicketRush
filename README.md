@@ -4,17 +4,18 @@ TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriv
 
 ## Gameplay
 
-- **Click passengers** to reduce their remaining clicks (HP) and make them board the train.
-- **Earn tickets and XP** when a passenger boards.
-- **End each station** to convert tickets into coins (`1 ticket = 5 base coins`) and auto-save your progress.
-- **Buy skills** in the skill tree: expand the spawn radius, reduce required clicks, extend station time, increase ticket value, speed up spawning, and boost XP gain.
-- **Unlock higher tiers** of each of the 6 skill categories by buying the previous node.
+- **Main menu** with **Iniciar Jogo** (start a station), **Habilidades** (buy upgrades between runs), and **Reiniciar Progresso** (reset coins, skills, level, and stations with confirmation).
+- **Click/tap around passengers**: every click hits all passengers inside the cursor's circular hit radius (the ring follows the mouse).
+- **Force skills** reduce the number of clicks needed to defeat each passenger; **Ray skills** increase the cursor hit radius.
+- **Earn tickets and XP** when a passenger boards the train.
+- **End each station** to convert tickets into coins (`1 ticket = 5 base coins`), auto-save, and return to the main menu with your progress preserved.
+- **Train animation**: the train enters from above the screen when a station starts and leaves upward when the station ends.
 
 ### Skill Tree (42 nodes, 6 categories)
 
 | Category | Effect per node | Cap at tier 7 |
 |----------|-----------------|---------------|
-| Ray (`raio`) | +15 px spawn radius | +105 px |
+| Ray (`raio`) | +15 px cursor hit radius | +105 px (160 px total) |
 | Force (`forca`) | -1 click required per passenger (minimum 1) | -7 clicks |
 | Time (`tempo`) | +2 s station duration | +14 s |
 | Value (`valor`) | +1 coin per ticket | +7 coins/ticket |
@@ -61,7 +62,7 @@ The smoke test writes to and deletes the real save file at `user://save.json`.
 
 GitHub Actions workflows use Godot 4.3 stable:
 
-- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 97-check smoke test.
+- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 125-check smoke test.
 - **`.github/workflows/release.yml`**: runs the CI tests, exports the Web build using the `Web` preset in `export_presets.cfg`, and deploys `build/` to the `gh-pages` branch.
 
 To enable GitHub Pages, configure the repository to serve from the `gh-pages` branch (`/` root). The deployed build lives at `https://<user>.github.io/TicketRush/`.
@@ -74,9 +75,9 @@ godot --headless --path . --export-release "Web" build/index.html
 
 ## Controls
 
-- **Mouse left click**: click a passenger.
-- **Touch**: tap a passenger.
-- **Habilidades** button in the HUD: open/close the skill tree (the game pauses while it is open).
+- **Mouse**: move the cursor to position the hit radius ring; **left click** hits all passengers inside the ring.
+- **Touch**: tap to hit all passengers inside the hit radius around the touch position.
+- **Main menu**: **Iniciar Jogo** starts a station; **Habilidades** opens the skill tree (unavailable during a station); **Reiniciar Progresso** asks for confirmation and wipes the save/progress.
 
 ## Project Structure
 
@@ -92,7 +93,7 @@ godot --headless --path . --export-release "Web" build/index.html
 │   ├── balance.tres        # BalanceData resource
 │   ├── passengers/         # 25 PassengerData resources
 │   └── skills/             # 42 SkillData resources (6 categories x 7 tiers)
-├── scenes/                 # Main, Station, Train, Passenger, SkillTree, UI
+├── scenes/                 # Main, MainMenu, Station, Train, Passenger, SkillTree, UI
 ├── scripts/                # GDScript game logic and simulation tool
 ├── tests/                  # SmokeTest scene and script
 ├── tools/                  # Procedural asset and resource generators

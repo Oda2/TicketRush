@@ -14,8 +14,10 @@ Premissas do modelo (documentadas em 01-GDD/Balance.md):
 - Taxa de cliques constante por segundo (cenários: casual 2, ativo 3, ágil 4).
 - O bot sempre clica no passageiro com menos cliques restantes (desempate: mais bilhetes).
 - Spawns em t = 0, I, 2I, ... enquanto t < duração (igual à Station.gd).
-- Posição uniforme no disco de raio efetivo, distância mínima 74 px, 24 tentativas;
-  se o círculo estiver lotado, o spawn daquele tick é pulado (igual à Station.gd).
+- Posição uniforme no disco de raio fixo de spawn (150 px), distância mínima 74 px,
+  24 tentativas; se o círculo estiver lotado, o spawn daquele tick é pulado.
+- O raio de acerto ao redor do cursor (categoria Raio) não é modelado; a taxa de
+  cliques representa cliques em um único passageiro por vez (modelo conservador).
 - Após cada estação o bot compra, enquanto puder, a habilidade disponível mais barata
   (empate: valor > forca > tempo > spawn > raio > xp).
 - XP e nível são rastreados, mas ainda não afetam a renda (não há efeito de nível no GDD).
@@ -223,7 +225,7 @@ class Bot:
         return max(b.spawn_interval_min, STATION_INTERVALO_SPAWN - self.bonuses["spawn"])
 
     def spawn_radius(self) -> float:
-        return STATION_RAIO_SPAWN + self.bonuses["raio"]
+        return STATION_RAIO_SPAWN
 
     def ticket_value(self) -> int:
         return self.data.balance.ticket_value_base + int(round(self.bonuses["valor"]))

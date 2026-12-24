@@ -32,9 +32,10 @@ All tiers in a category apply the same flat effect value; see `Skill-Tree.md` fo
 
 ### Ray (`bonus_raio`)
 
-- Each node adds `15 px` to spawn radius.
+- Each node adds `15 px` to the cursor hit radius.
 - Example: 4 unlocked nodes -> `bonus_raio = 60 px`.
-- Effective spawn radius: `max(10.0, 150.0 + bonus_raio)`.
+- Effective hit radius: `max(10.0, 55.0 + bonus_raio)`; each click hits all passengers inside this radius.
+- Spawn radius stays fixed at `150 px` around the station.
 
 ### Force (`bonus_forca`)
 
@@ -68,7 +69,7 @@ All tiers in a category apply the same flat effect value; see `Skill-Tree.md` fo
 
 ## Balance Simulation (`scripts/sim.py`)
 
-The simulation reads the real `.tres` resources and models clicks, spawn placement, station timing, skill purchases, XP, and leveling.
+The simulation reads the real `.tres` resources and models clicks, spawn placement, station timing, skill purchases, XP, and leveling. It uses a fixed 150 px spawn disc and assumes one passenger hit per click (the cursor hit-radius multi-hit from Ray is not modeled; it is a conservative estimate).
 
 Run from the project root:
 
@@ -82,17 +83,18 @@ python3 scripts/sim.py --scenario atual --stations 300 --rates 3
   - First skill purchased: station 1.
   - All six tier-1 nodes (`20` coins each): station 2.
   - All tier-2 nodes (`50` coins each): station 5.
-  - All tier-4 nodes (`300` coins each): station 15.
-  - First category completed (7 nodes): station 46.
+  - All tier-4 nodes (`300` coins each): station 14.
+  - First category completed (7 nodes): station 45.
   - Entire tree (42 nodes): station 69.
 - Income:
-  - Average first 10 stations: `165.8` coins/station.
-  - Average last 20 stations: `1165.2` coins/station.
-  - Growth factor: `x7.0`.
+  - Average first 10 stations: `164.4` coins/station.
+  - Average last 20 stations: `1175.4` coins/station.
+  - Growth factor: `x7.1`.
 - Effective values at the end:
   - Station duration: `10 s -> 24 s` (`+14 s` from Time).
   - Spawn interval: `1.2 s -> 0.5 s` (`-0.7 s` from Spawn).
   - Ticket value: `5 -> 12` coins (`+7` from Value).
+  - Cursor hit radius: `55 px -> 160 px` (`+105 px` from Ray; not modeled in simulation).
   - Level at station 300: `94` (XP accumulation under the linear curve).
 
 ### Alternative scenarios

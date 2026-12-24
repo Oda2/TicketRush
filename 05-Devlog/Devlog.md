@@ -75,6 +75,25 @@ The complete Sprint 1 structure was implemented with 7 main files:
 - `godot --headless --path . --quit-after 5` starts the main scene cleanly.
 - `godot --headless --path . res://tests/SmokeTest.tscn` reports `97 checks, 0 falhas`.
 
+## Menu, Cursor Hit Radius, and Train Animation (2026-12-24)
+
+### Gameplay Changes
+
+- Added `MainMenu` (`scenes/MainMenu.tscn`, `scripts/MainMenu.gd`) with **Iniciar Jogo**, **Habilidades**, and current progress (coins, level, completed stations).
+- Game now opens on the main menu; station, HUD, and train start hidden.
+- Skills are purchased only from the main menu; the HUD skills button was removed and requests during a station are ignored.
+- Station end now converts tickets, auto-saves, animates the train leaving upward, and returns to the main menu instead of auto-starting the next station. Progress and unlocked skills persist across runs.
+- Ray skill now controls the cursor hit radius: base `55 px`, `+15 px` per node (max `160 px`). A visible `HitRing` follows the mouse, and clicks/taps hit all passengers inside the ring.
+- Force bonus is applied to passenger clicks at spawn (`max(1, cliques_base - bonus_forca)`); removed stale per-passenger input handling so `Station` owns click handling.
+- Train now sits at the top of the screen (`Vector2(640, 190)`) and animates in from above on station start (`0.5 s`) and out upward on station end (`0.6 s`, after `0.35 s` delay).
+
+### Documentation and Tests
+
+- Updated GDD, README, balance notes, and script docs for the menu flow, cursor hit radius, fixed spawn radius, and train animations.
+- Updated `scripts/sim.py` to use a fixed spawn disc and document that the cursor hit radius is not modeled.
+- Added **Reiniciar Progresso** to the main menu with a confirmation dialog that calls `GameManager.reset_progress()` and deletes `user://save.json`.
+- Expanded smoke tests to 125 checks: menu-first flow, skills from menu only, train entrance/exit, hit/miss cursor clicks, Force applied at spawn, progress preservation, auto-save, and progress reset.
+
 ## Next Steps
 
 - Add desktop export presets if native builds are needed alongside Web.

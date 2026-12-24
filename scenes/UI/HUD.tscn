@@ -69,11 +69,3 @@ mouse_filter = 2
 custom_minimum_size = Vector2(220, 44)
 layout_mode = 2
 size_flags_vertical = 4
-
-[node name="SkillsButton" type="Button" parent="Root/TopBar/Margin/Row"]
-custom_minimum_size = Vector2(140, 40)
-layout_mode = 2
-size_flags_vertical = 4
-text = "Habilidades"
-
-[connection signal="pressed" from="Root/TopBar/Margin/Row/SkillsButton" to="." method="_on_skills_button_pressed"]

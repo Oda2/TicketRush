@@ -50,7 +50,7 @@ ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"]
 
 # categoria: (título, efeito por nível, unidade/descrição)
 SKILL_CATEGORIES = {
-    "raio": ("Raio", 15.0, "Aumenta o raio da área de spawn em +15 px."),
+    "raio": ("Raio", 15.0, "Aumenta o raio de acerto ao redor do cursor em +15 px."),
     "forca": ("Força", 1.0, "Reduz em 1 o número de cliques necessário para derrubar cada passageiro (mínimo 1)."),
     "tempo": ("Tempo", 2.0, "Aumenta a duração da estação em +2 s."),
     "valor": ("Valor", 1.0, "Aumenta o valor de cada bilhete em +1 moeda."),

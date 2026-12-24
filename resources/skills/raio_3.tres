@@ -12,4 +12,4 @@ custo = 120
 efeito_valor = 15.0
 pre_requisito = Array[String](["raio_2"])
 icone = ExtResource("2_icon")
-descricao = "Aumenta o raio da área de spawn em +15 px."
+descricao = "Aumenta o raio de acerto ao redor do cursor em +15 px."

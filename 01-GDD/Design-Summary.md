@@ -27,14 +27,15 @@
 
 ### Gameplay nodes
 
-- **`scripts/Main.gd` + `scenes/Main.tscn`**: wires `Station`, `Train`, `HUD`, and `SkillTree`, starts the first station, converts station completion into coins, and restarts after a short delay.
-- **`scripts/Station.gd` + `scenes/Station.tscn`**: station timer, weighted passenger spawning with minimum spacing, spawn ring, and audio feedback. Loads all 25 passenger resources.
-- **`scripts/Passenger.gd` + `scenes/Passenger.tscn`**: clickable `Area2D` that applies the Force bonus at spawn, handles mouse/touch input, plays scale/particle feedback, and emits `passenger_boarded` when defeated.
-- **`scripts/Train.gd` + `scenes/Train.tscn`**: visual boarding feedback (`+N bilhete(s)` pulse/float animation).
+- **`scripts/Main.gd` + `scenes/Main.tscn`**: wires `MainMenu`, `Station`, `Train`, `HUD`, and `SkillTree`. Opens on the main menu; `Iniciar Jogo` starts a station; station end converts tickets to coins and returns to the menu after the train exit animation.
+- **`scripts/Station.gd` + `scenes/Station.tscn`**: station timer, weighted passenger spawning with minimum spacing (fixed 150 px spawn disc), mouse/touch click handling with cursor hit radius (`HitRing`), and audio feedback. Loads all 25 passenger resources.
+- **`scripts/Passenger.gd` + `scenes/Passenger.tscn`**: clickable `Area2D` that applies the Force bonus at spawn, plays scale/particle feedback when hit by `Station.process_click_at()`, and emits `passenger_boarded` when defeated.
+- **`scripts/Train.gd` + `scenes/Train.tscn`**: train entrance/exit tweens at the top of the screen plus boarding feedback (`+N bilhete(s)` pulse/float animation).
 
 ### UI nodes
 
-- **`scripts/HUD.gd` + `scenes/UI/HUD.tscn`**: listens to `GameManager` signals and displays coins, tickets, XP, level, station timer, and the skills button.
+- **`scripts/MainMenu.gd` + `scenes/MainMenu.tscn`**: main menu with **Iniciar Jogo**, **Habilidades**, and **Reiniciar Progresso** (confirmation dialog), plus current coins, level, and completed stations.
+- **`scripts/HUD.gd` + `scenes/UI/HUD.tscn`**: listens to `GameManager` signals and displays coins, tickets, XP, level, and station timer during a station.
 - **`scripts/StationTimer.gd` + `scenes/UI/StationTimer.tscn`**: timer label and progress bar with a low-time warning color.
 - **`scripts/SkillTree.gd` + `scenes/SkillTree.tscn`**: builds the 42-node grid from the `GameManager` catalog, pauses the tree while open, and handles purchases/feedback.
 - **`scripts/SkillNode.gd` + `scenes/UI/SkillNode.tscn`**: purchase button with unlocked/locked/available states and cost display.
@@ -51,12 +52,14 @@
 
 - Base conversion: `1 ticket = 5 coins` (`ticket_value_base`), plus `bonus_valor` from the Value skill category.
 - Force formula: `cliques_necessarios = max(1, cliques_base - bonus_forca)`.
+- Cursor hit radius (Ray): `max(10.0, 55.0 + bonus_raio)`; each click hits all passengers inside the ring.
+- Spawn radius: fixed `150 px` around the station.
 - Station duration: `max(3.0, 10.0 + bonus_tempo)`.
 - Spawn interval: `max(0.4, 1.2 - bonus_spawn)`.
-- Spawn radius: `max(10.0, 150.0 + bonus_raio)`.
 - Skill costs by tier: `20 -> 50 -> 120 -> 300 -> 750 -> 1800 -> 4500` coins.
 - Each tier above 1 requires the previous tier of the same category to be unlocked.
 - XP per ticket: `10 * (1 + bonus_xp)`; level requirement: `round(100 * level^1.0)`.
+- Game flow: main menu -> Iniciar Jogo -> station -> train animation out -> main menu (skills purchased only from the menu; progress persists).
 
 ## Persistence
 
@@ -67,7 +70,7 @@
 
 ## Tests and CI
 
-- Smoke test: `res://tests/SmokeTest.tscn` (97 checks, 0 failures).
+- Smoke test: `res://tests/SmokeTest.tscn` (125 checks, 0 failures).
 - CI workflow: `.github/workflows/ci.yml` imports the Godot project, checks for parse/resource errors, verifies main-scene startup, and runs the smoke test.
 - Release workflow: `.github/workflows/release.yml` runs CI, exports the `Web` preset to `build/`, and deploys to the `gh-pages` branch.
 
@@ -80,7 +83,7 @@
 
 ## Project Status
 
-- Core gameplay loop: implemented.
+- Core gameplay loop: implemented with main menu, cursor hit-radius clicking, and top train animations.
 - Passenger resource set: 25 types wired into `Station.tscn`.
 - Skill tree: 42 nodes, prerequisites, purchase persistence, pause behavior.
 - Save/load: implemented and covered by smoke tests.

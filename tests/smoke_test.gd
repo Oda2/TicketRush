@@ -37,6 +37,7 @@ func _run_all() -> void:
 	_test_load_restores_state()
 	await _test_main_scene_integration()
 	await _test_station_end_and_autosave()
+	await _test_menu_reset()
 
 	SaveSystem.delete_save()
 	get_tree().paused = false
@@ -149,7 +150,7 @@ func _test_load_restores_state() -> void:
 
 
 func _test_main_scene_integration() -> void:
-	print("== Integração Main/Station/HUD/SkillTree ==")
+	print("== Integração Menu/Main/Station/HUD/SkillTree ==")
 	GameManager.reset_progress()
 	SaveSystem.delete_save()
 
@@ -162,65 +163,25 @@ func _test_main_scene_integration() -> void:
 	var hud: HUD = main.get_node("HUD") as HUD
 	var skill_tree: SkillTree = main.get_node("SkillTreeLayer/SkillTree") as SkillTree
 	var train: Train = main.get_node("Train") as Train
+	var main_menu: MainMenu = main.get_node("MainMenu") as MainMenu
 
-	_check(station != null and hud != null and skill_tree != null and train != null, "Main instancia Station, Train, HUD e SkillTree")
+	_check(station != null and hud != null and skill_tree != null and train != null and main_menu != null, "Main instancia Station, Train, HUD, SkillTree e MainMenu")
+	_check(main_menu.visible == true and station.visible == false and hud.visible == false and train.visible == false, "menu principal aparece primeiro (jogo oculto)")
 	_check(skill_tree.visible == false, "SkillTree começa oculta")
-	_check(station.get_active_passenger_count() == 1, "estação começa com 1 passageiro")
-	_check(is_equal_approx(station.tempo_total, 10.0), "duração base da estação = 10s")
-	_check(is_equal_approx(station.get_effective_radius(), 150.0), "raio base de spawn = 150")
-	_check(is_equal_approx(station.get_effective_spawn_interval(), 1.2), "intervalo base de spawn = 1,2s")
+	_check(station.get_active_passenger_count() == 0, "nenhum passageiro antes de iniciar o jogo")
+	var menu_coins_label: Label = main_menu.get_node("Root/Center/Panel/Margin/VBox/Stats/CoinsLabel") as Label
+	var menu_level_label: Label = main_menu.get_node("Root/Center/Panel/Margin/VBox/Stats/LevelLabel") as Label
+	var menu_stations_label: Label = main_menu.get_node("Root/Center/Panel/Margin/VBox/Stats/StationsLabel") as Label
+	_check(menu_coins_label.text.begins_with("Moedas:"), "menu exibe Moedas")
+	_check(menu_level_label.text.begins_with("Nível:"), "menu exibe Nível")
+	_check(menu_stations_label.text.begins_with("Estações:"), "menu exibe Estações")
 
-	var coins_label: Label = hud.get_node("Root/TopBar/Margin/Row/CoinsLabel") as Label
-	var tickets_label: Label = hud.get_node("Root/TopBar/Margin/Row/TicketsLabel") as Label
-	var xp_label: Label = hud.get_node("Root/TopBar/Margin/Row/XpLabel") as Label
-	var level_label: Label = hud.get_node("Root/TopBar/Margin/Row/LevelLabel") as Label
-	var timer_label: Label = hud.get_node("Root/TopBar/Margin/Row/StationTimer/VBox/TimerLabel") as Label
-	_check(coins_label.text.begins_with("Moedas:"), "HUD exibe Moedas")
-	_check(tickets_label.text.begins_with("Bilhetes:"), "HUD exibe Bilhetes")
-	_check(xp_label.text.begins_with("XP:"), "HUD exibe XP")
-	_check(level_label.text.begins_with("Nível:"), "HUD exibe Nível")
-	_check(timer_label.text.begins_with("Timer:"), "HUD exibe Timer")
-
-	# --- Clique em passageiro ---
-	var passengers_root: Node2D = station.get_node("Passengers") as Node2D
-	var passenger: Passenger = null
-	for child in passengers_root.get_children():
-		if child is Passenger:
-			passenger = child as Passenger
-			break
-	_check(passenger != null, "passageiro instanciado dentro de Passengers")
-	if passenger == null:
-		return
-
-	_check(passenger.cliques_restantes == GameManager.get_cliques_necessarios(passenger.data.cliques_base), "HP inicial do passageiro usa get_cliques_necessarios")
-	var bilhetes_do_passageiro: int = passenger.data.bilhetes
-	var cliques_para_derrubar: int = passenger.cliques_restantes
-	var tickets_before: int = GameManager.tickets
-	var xp_before: int = GameManager.xp
-
-	# Simula um clique via input_event (botão esquerdo pressionado).
-	var click_event: InputEventMouseButton = InputEventMouseButton.new()
-	click_event.button_index = MOUSE_BUTTON_LEFT
-	click_event.pressed = true
-	passenger._on_input_event(passenger.get_viewport(), click_event, 0)
-	_check(passenger.cliques_restantes == cliques_para_derrubar - 1, "input_event decrementa cliques_restantes")
-
-	for _i in range(cliques_para_derrubar - 1):
-		passenger.receber_clique()
-	_check(passenger.is_queued_for_deletion(), "passageiro é liberado ao zerar os cliques")
-	_check(GameManager.tickets == tickets_before + bilhetes_do_passageiro, "passenger_boarded soma bilhetes no GameManager")
-	_check(GameManager.xp == xp_before + bilhetes_do_passageiro * 10, "embarque concede 10 XP por bilhete")
-	_check(tickets_label.text == "Bilhetes: %d" % GameManager.tickets, "HUD atualiza Bilhetes em tempo real")
-	_check(xp_label.text == "XP: %d / %d" % [GameManager.xp, GameManager.get_xp_para_proximo_nivel()], "HUD atualiza XP em tempo real")
-
-	await get_tree().process_frame
-	_check(station.get_active_passenger_count() == 0, "passageiro removido após embarque")
-
-	# --- Árvore de habilidades (pausa + compra) ---
+	# --- Árvore de habilidades pelo menu (pausa + compra) ---
 	GameManager.add_coins(20)
-	GameManager.add_coins(0)
-	skill_tree.open()
-	_check(skill_tree.visible == true and get_tree().paused == true, "SkillTree.open exibe a tela e pausa o jogo")
+	var menu_skills_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/SkillsButton") as Button
+	menu_skills_button.pressed.emit()
+	await get_tree().process_frame
+	_check(skill_tree.visible == true and get_tree().paused == true, "botão Habilidades do menu abre a árvore e pausa o jogo")
 	_check(skill_tree._nodes_by_id.size() == 42, "SkillTree monta 42 nós")
 
 	var node_raio_1: SkillNode = skill_tree._nodes_by_id["raio_1"] as SkillNode
@@ -237,27 +198,93 @@ func _test_main_scene_integration() -> void:
 	_check(node_raio_1.disabled == true and node_raio_2.disabled == false, "estado dos nós atualiza após compra")
 	_check(node_raio_1.modulate.is_equal_approx(SkillNode.COR_DESBLOQUEADO), "nó desbloqueado fica verde")
 
-	skill_tree.close()
-	_check(skill_tree.visible == false and get_tree().paused == false, "SkillTree.close retoma o jogo")
-
-	# Com bônus de raio ativo, a estação passa a usar raio efetivo maior.
-	_check(is_equal_approx(station.get_effective_radius(), 165.0), "raio efetivo da estação = 165 após raio_1")
-
-	# --- Árvore de habilidades denega compra sem moedas (sem travar o jogo) ---
+	# Compra negada sem moedas (sem travar o jogo).
 	GameManager.add_coins(40)
-	skill_tree.open()
-	node_raio_2.disabled = false
 	node_raio_2.pressed.emit()  # custa 50, só há 40 -> negado
 	_check(GameManager.is_skill_unlocked("raio_2") == false, "compra negada sem moedas")
 	_check(GameManager.coins == 40, "moedas intactas após compra negada")
 	skill_tree.close()
+	await get_tree().process_frame
+	_check(skill_tree.visible == false and get_tree().paused == false, "SkillTree.close retoma o menu")
+
+	# Compra forca_1 para validar que passageiros já nascem com menos cliques.
+	GameManager.add_coins(20)
+	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_1"] as SkillData) == true, "compra forca_1")
+	_check(GameManager.bonus_forca == 1, "forca_1 aplica +1 de força")
+
+	# Sem estação ativa, os raios efetivos refletem o bônus de raio (acerto) e o spawn fixo.
+	_check(is_equal_approx(station.get_effective_spawn_radius(), 150.0), "raio base de spawn = 150")
+	_check(is_equal_approx(station.get_effective_hit_radius(), 70.0), "raio de acerto base = 55 + 15 do raio_1")
+	_check(is_equal_approx(station.get_effective_spawn_interval(), 1.2), "intervalo base de spawn = 1,2s")
+
+	# --- Iniciar Jogo pelo menu ---
+	var menu_start_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/StartButton") as Button
+	GameManager.add_coins(7)
+	menu_start_button.pressed.emit()
+	await get_tree().process_frame
+	_check(main_menu.visible == false and station.visible == true and hud.visible == true, "Iniciar Jogo abre a estação e o HUD")
+	_check(train.visible == true, "trem aparece ao iniciar a estação")
+	_check(station.get_active_passenger_count() == 1, "estação começa com 1 passageiro")
+	_check(is_equal_approx(station.tempo_total, 10.0), "duração base da estação = 10s")
+	_check(skill_tree.visible == false, "SkillTree não abre durante a partida")
+	main._on_main_menu_skills_requested()
+	_check(skill_tree.visible == false, "pedido de habilidades é ignorado durante a estação")
+
+	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.1).timeout
+	_check(train.position.is_equal_approx(main.TRAIN_TOP_POSITION), "trem termina a animação de entrada no topo")
+
+	var coins_label: Label = hud.get_node("Root/TopBar/Margin/Row/CoinsLabel") as Label
+	var tickets_label: Label = hud.get_node("Root/TopBar/Margin/Row/TicketsLabel") as Label
+	var xp_label: Label = hud.get_node("Root/TopBar/Margin/Row/XpLabel") as Label
+	var level_label: Label = hud.get_node("Root/TopBar/Margin/Row/LevelLabel") as Label
+	var timer_label: Label = hud.get_node("Root/TopBar/Margin/Row/StationTimer/VBox/TimerLabel") as Label
+	_check(coins_label.text.begins_with("Moedas:"), "HUD exibe Moedas")
+	_check(tickets_label.text.begins_with("Bilhetes:"), "HUD exibe Bilhetes")
+	_check(xp_label.text.begins_with("XP:"), "HUD exibe XP")
+	_check(level_label.text.begins_with("Nível:"), "HUD exibe Nível")
+	_check(timer_label.text.begins_with("Timer:"), "HUD exibe Timer")
+
+	# --- Clique por raio ao redor do cursor ---
+	var passengers_root: Node2D = station.get_node("Passengers") as Node2D
+	var passenger: Passenger = null
+	for child in passengers_root.get_children():
+		if child is Passenger:
+			passenger = child as Passenger
+			break
+	_check(passenger != null, "passageiro instanciado dentro de Passengers")
+	if passenger == null:
+		return
+
+	_check(passenger.cliques_restantes == GameManager.get_cliques_necessarios(passenger.data.cliques_base), "HP inicial do passageiro usa get_cliques_necessarios (com força)")
+	_check(passenger.cliques_restantes == maxi(1, passenger.data.cliques_base - 1), "força reduz os cliques do passageiro ao nascer")
+	var bilhetes_do_passageiro: int = passenger.data.bilhetes
+	var cliques_para_derrubar: int = passenger.cliques_restantes
+	var tickets_before: int = GameManager.tickets
+	var xp_before: int = GameManager.xp
+
+	var miss_click: Vector2 = passenger.global_position + Vector2(600.0, 400.0)
+	station.process_click_at(miss_click)
+	_check(passenger.cliques_restantes == cliques_para_derrubar, "clique fora do raio não atinge o passageiro")
+	station.process_click_at(passenger.global_position)
+	_check(passenger.cliques_restantes == cliques_para_derrubar - 1, "clique no raio do cursor decrementa cliques_restantes")
+
+	for _i in range(cliques_para_derrubar - 1):
+		station.process_click_at(passenger.global_position)
+	_check(passenger.is_queued_for_deletion(), "passageiro é liberado ao zerar os cliques")
+	_check(GameManager.tickets == tickets_before + bilhetes_do_passageiro, "passenger_boarded soma bilhetes no GameManager")
+	_check(GameManager.xp == xp_before + bilhetes_do_passageiro * 10, "embarque concede 10 XP por bilhete")
+	_check(tickets_label.text == "Bilhetes: %d" % GameManager.tickets, "HUD atualiza Bilhetes em tempo real")
+	_check(xp_label.text == "XP: %d / %d" % [GameManager.xp, GameManager.get_xp_para_proximo_nivel()], "HUD atualiza XP em tempo real")
+
+	await get_tree().process_frame
+	_check(station.get_active_passenger_count() == 0, "passageiro removido após embarque")
 
 	main.queue_free()
 	await get_tree().process_frame
 
 
 func _test_station_end_and_autosave() -> void:
-	print("== Fim de estação (integração) e auto-save ==")
+	print("== Fim de estação (integração), retorno ao menu e auto-save ==")
 	SaveSystem.delete_save()
 	GameManager.reset_progress()
 	var coins_before: int = GameManager.coins
@@ -268,12 +295,16 @@ func _test_station_end_and_autosave() -> void:
 	add_child(main)
 	await get_tree().process_frame
 	var station: Station = main.get_node("Station") as Station
+	var main_menu: MainMenu = main.get_node("MainMenu") as MainMenu
+	var train: Train = main.get_node("Train") as Train
+	var hud: HUD = main.get_node("HUD") as HUD
 	station.duracao = 0.4
 	_check(is_equal_approx(station.get_effective_duration(), 3.0), "duração mínima de 3s do balance.tres é respeitada")
 	# Reduz o mínimo apenas neste teste para não esperar 3s reais.
 	var balance_ref: BalanceData = GameManager.balance
 	balance_ref.station_duration_min = 0.2
-	station.start_station()
+	var menu_start_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/StartButton") as Button
+	menu_start_button.pressed.emit()
 	await get_tree().process_frame
 
 	# Derruba o primeiro passageiro para garantir bilhetes > 0.
@@ -282,13 +313,13 @@ func _test_station_end_and_autosave() -> void:
 		if child is Passenger:
 			var passenger: Passenger = child as Passenger
 			while passenger.cliques_restantes > 0:
-				passenger.receber_clique()
+				station.process_click_at(passenger.global_position)
 			break
 	var tickets_esperados: int = GameManager.tickets
 	_check(tickets_esperados > 0, "houve bilhetes antes do fim da estação")
 
-	# Aguarda o fim da estação (0,4s) e o processamento do Main.
-	await get_tree().create_timer(0.7).timeout
+	# Aguarda o fim da estação (0,2s) e o processamento do Main.
+	await get_tree().create_timer(0.45).timeout
 	_check(GameManager.stations_completed == completed_before + 1, "station_ended -> GameManager.end_station()")
 	_check(GameManager.tickets == 0, "bilhetes zerados no fim da estação")
 	_check(GameManager.coins == coins_before + tickets_esperados * 5, "moedas = bilhetes * 5")
@@ -298,14 +329,57 @@ func _test_station_end_and_autosave() -> void:
 	_check(int(saved.get("stations_completed", 0)) == 1, "save pós-estação contém stations_completed = 1")
 	_check(int(saved.get("tickets", -1)) == 0, "save pós-estação contém tickets = 0")
 
-	# Main inicia a próxima estação após RESTART_DELAY (0,75s): aguarda um passageiro surgir.
-	var restarted: bool = false
-	for _attempt in 40:
+	# Aguarda o trem partir e o Main voltar para o menu principal.
+	var returned_to_menu: bool = false
+	for _attempt in 60:
 		await get_tree().create_timer(0.05).timeout
-		if station.get_active_passenger_count() >= 1:
-			restarted = true
+		if main_menu.visible:
+			returned_to_menu = true
 			break
-	_check(restarted, "próxima estação iniciou automaticamente")
+	_check(returned_to_menu, "fim da estação retorna ao menu principal")
+	_check(station.visible == false and hud.visible == false and train.visible == false, "elementos da estação ocultos no menu")
+	_check(train.position.is_equal_approx(main.TRAIN_HIDDEN_POSITION), "trem fica escondido acima da tela após sair")
+	_check(GameManager.coins > coins_before, "progresso permanece após retornar ao menu")
+
+	var coins_after_run: int = GameManager.coins
+	var unlocked_before: int = GameManager.unlocked_skills.size()
+	menu_start_button.pressed.emit()
+	await get_tree().process_frame
+	_check(station.get_active_passenger_count() == 1, "Iniciar Jogo no menu inicia uma nova estação")
+	_check(GameManager.coins == coins_after_run and GameManager.unlocked_skills.size() == unlocked_before, "progresso é preservado ao iniciar nova estação")
+
 	balance_ref.station_duration_min = 3.0
 	main.queue_free()
+	await get_tree().process_frame
+
+
+func _test_menu_reset() -> void:
+	print("== Reset de progresso pelo menu ==")
+	GameManager.reset_progress()
+	SaveSystem.delete_save()
+	GameManager.add_coins(100)
+	GameManager.purchase_skill(GameManager.skills_by_id["raio_1"] as SkillData)
+	GameManager.add_tickets(2)
+	GameManager.add_xp(120)
+	_check(SaveSystem.has_save(), "progresso e save existem antes do reset")
+	_check(GameManager.unlocked_skills.has("raio_1"), "habilidade desbloqueada antes do reset")
+
+	var menu_scene: PackedScene = load("res://scenes/MainMenu.tscn") as PackedScene
+	var main_menu: MainMenu = menu_scene.instantiate() as MainMenu
+	add_child(main_menu)
+	await get_tree().process_frame
+	var reset_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/ResetButton") as Button
+	var reset_dialog: ConfirmationDialog = main_menu.get_node("ResetDialog") as ConfirmationDialog
+	reset_button.pressed.emit()
+	_check(reset_dialog.visible == true, "botão Reiniciar Progresso abre confirmação")
+	reset_dialog.confirmed.emit()
+	await get_tree().process_frame
+	_check(GameManager.coins == 0 and GameManager.tickets == 0 and GameManager.xp == 0, "reset zera moedas, bilhetes e XP")
+	_check(GameManager.level == 1 and GameManager.stations_completed == 0, "reset zera nível e estações")
+	_check(GameManager.unlocked_skills.is_empty() and GameManager.bonus_raio == 0, "reset apaga habilidades e bônus")
+	_check(GameManager.ticket_value == 5, "reset restaura ticket_value base")
+	_check(SaveSystem.has_save() == false, "reset apaga o save")
+	var coins_label: Label = main_menu.get_node("Root/Center/Panel/Margin/VBox/Stats/CoinsLabel") as Label
+	_check(coins_label.text == "Moedas: 0", "menu exibe progresso zerado após o reset")
+	main_menu.queue_free()
 	await get_tree().process_frame
