@@ -2,16 +2,29 @@
 
 ## Overview
 
-The game defines **25 passenger types** as `PassengerData` resources in `resources/passengers/*.tres`. All 25 are wired into the station spawn pool in `scenes/Station.tscn`.
+The game defines **25 passenger types** as `PassengerData` resources in `resources/passengers/*.tres`, grouped into **5 tiers of 5** (`tier = 1..5`).
 
 Each passenger has:
 
 - `nome`: display name shown below the passenger.
-- `cliques_base`: clicks required to defeat without Force bonus.
+- `cliques_base`: base HP unit (`HP = cliques_base × 10 × 1.04 ^ stations_completed`).
 - `bilhetes`: tickets granted on boarding.
-- `spawn_weight`: relative weight in weighted random selection.
+- `spawn_weight`: relative weight in weighted random selection inside its tier.
+- `tier`: passenger tier (1 = Comum, 2 = Regular, 3 = Premium, 4 = Elite, 5 = Lendário).
 - `cor`: fallback/particle color.
 - `sprite`: character texture from `assets/sprites/passengers/` (PNG).
+
+## Passenger Tiers
+
+New saves start with only Tier 1 unlocked; Tiers 2-5 unlock via boss victories on line stations 10/20/30/40 (see `Line-and-Tiers.md`). Spawning is two-step: tier by mix/ramp first, then type by `spawn_weight` inside the tier.
+
+| Tier | Name | Types | Avg HP (weighted) | Avg Tickets | Tickets/HP |
+|------|------|-------|-------------------|-------------|------------|
+| 1 | Comum | `comum_veloz`, `comum`, `estudante`, `peregrino`, `comum_solteiro` | 2.95 | 1.00 | 0.34 |
+| 2 | Regular | `viajante`, `comum_pacifico`, `digital_nomad`, `negociador`, `trabalhador` | 4.98 | 1.88 | 0.38 |
+| 3 | Premium | `forte`, `turista`, `empreendedor`, `empresario`, `atleta` | 7.25 | 3.09 | 0.43 |
+| 4 | Elite | `artista_plastico`, `celebridade`, `artista`, `elite`, `gancho_principal` | 10.92 | 5.13 | 0.47 |
+| 5 | Lendário | `vip_ultimate`, `lendario`, `lenda_viva`, `high_roller`, `mega_sorte` | 25.62 | 15.77 | 0.62 |
 
 ## Passenger Table
 
@@ -47,11 +60,11 @@ Total spawn weight across all 25 active passengers: **695**.
 
 ## Attribute Details
 
-### Base Clicks (`cliques_base`)
+### Base HP (`cliques_base`)
 
-- Base HP unit for the passenger; actual continuous HP is `cliques_base × 10 × (1 + 0.01 × stations_completed)`.
-- Damage per click = `10 × multiplicador_forca × (1 + passive_forca)`; click breakpoints use `ceil(cliques_base / click_power)`.
-- Range: 2 (`comum_veloz`, 20 HP) to 50 (`mega_sorte`, 500 HP) base clicks.
+- Base HP unit for the passenger; actual continuous HP is `cliques_base × 10 × 1.04 ^ stations_completed`.
+- Damage per click = `10 × multiplicador_forca × (1 + passive_forca)`; click breakpoints use `ceil(hp / click_damage)`.
+- Range: 2 (`comum_veloz`, 20 HP at station 1) to 50 (`mega_sorte`, 500 HP at station 1; bosses ×20).
 
 ### Tickets (`bilhetes`)
 
@@ -78,16 +91,19 @@ Total spawn weight across all 25 active passengers: **695**.
 
 ## Spawning Rules
 
+- Two-step selection: roll tier by `GameManager.get_tier_spawn_weights()` (only unlocked tiers; mix/ramp), then roll type by `spawn_weight` within the chosen tier.
+- New saves only spawn Tier 1; locked tiers have zero weight.
+- Boss stations (line station multiple of 10) spawn a single boss: strongest type of the highest unlocked tier, HP ×20, tickets ×5; no normal spawn timer.
 - Spawn area: disc of `raio_spawn = 300 px` centered on the station at the lower center of the screen (`Vector2(640, 520)`), constrained to the visible lower region (`spawn_top_limit = 360`, `spawn_margin = 64`), below the train. Ray does not change this radius.
-- Initial wave: `4 + bonus_inicio` passengers spawn immediately at station start (Start/`inicio` skill adds `+1` per node, up to `11`).
-- Subsequent spawns follow the effective interval `max(0.4, 1.2 - bonus_spawn)`.
+- Initial wave: `4 + bonus_inicio` passengers spawn immediately at normal station start (Start/`inicio` skill adds `+1` per node, up to `11`).
+- Subsequent spawns follow the effective interval `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn))`.
 - Uniform position in the disc via `sqrt(rand) * radius`, clipped by the visible lower bounds.
 - Minimum distance between simultaneous passengers: `74 px` (`distancia_minima`).
 - Placement attempts per spawn: `24` (`max_tentativas_spawn`); if none succeed, that tick is skipped.
 
 ## Boarding and Removal
 
-When a passenger's remaining clicks reach 0:
+When a passenger's HP reaches 0:
 
 1. `Passenger` emits `passenger_boarded(bilhetes)`.
 2. `Station` connects that signal to `GameManager.add_tickets`, which adds tickets and grants XP.

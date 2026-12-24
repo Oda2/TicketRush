@@ -67,15 +67,21 @@ func _breakpoint_short(preview: bool) -> String:
 		return ""
 	var before_power: float = GameManager.get_click_power()
 	var after_power: float = GameManager.get_click_power_with_skill(_skill) if preview else before_power
-	var before: int = maxi(1, ceili(3.0 / maxf(0.01, before_power)))
-	var after: int = maxi(1, ceili(3.0 / maxf(0.01, after_power)))
+	var before: int = _clicks_for_base(3, before_power)
+	var after: int = _clicks_for_base(3, after_power)
 	if before != after:
 		return "Comum %d→%d" % [before, after]
-	var elite_before: int = maxi(1, ceili(12.0 / maxf(0.01, before_power)))
-	var elite_after: int = maxi(1, ceili(12.0 / maxf(0.01, after_power)))
+	var elite_before: int = _clicks_for_base(12, before_power)
+	var elite_after: int = _clicks_for_base(12, after_power)
 	if elite_before != elite_after:
 		return "Elite %d→%d" % [elite_before, elite_after]
 	return "Comum %d" % before
+
+
+func _clicks_for_base(cliques_base: int, click_power: float) -> int:
+	var hp: float = GameManager.get_passenger_hp_max(cliques_base)
+	var damage: float = GameManager.balance.dano_base_clique * maxf(0.01, click_power)
+	return maxi(1, ceili(hp / maxf(0.01, damage)))
 
 
 func _update_tooltip(unlocked: bool, preview: bool) -> void:
@@ -85,10 +91,10 @@ func _update_tooltip(unlocked: bool, preview: bool) -> void:
 	if _skill.categoria == "forca":
 		var before_power: float = GameManager.get_click_power()
 		var after_power: float = GameManager.get_click_power_with_skill(_skill) if preview else before_power
-		var comum_before: int = maxi(1, ceili(3.0 / maxf(0.01, before_power)))
-		var comum_after: int = maxi(1, ceili(3.0 / maxf(0.01, after_power)))
-		var elite_before: int = maxi(1, ceili(12.0 / maxf(0.01, before_power)))
-		var elite_after: int = maxi(1, ceili(12.0 / maxf(0.01, after_power)))
+		var comum_before: int = _clicks_for_base(3, before_power)
+		var comum_after: int = _clicks_for_base(3, after_power)
+		var elite_before: int = _clicks_for_base(12, before_power)
+		var elite_after: int = _clicks_for_base(12, after_power)
 		if unlocked:
 			detail = "\nComum: %d cliques · Elite: %d cliques" % [comum_before, elite_before]
 		else:

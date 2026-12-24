@@ -11,6 +11,8 @@ extends Resource
 @export_range(1, 100000, 1) var bilhetes: int = 1
 ## Peso relativo no sorteio de spawn (peso maior = aparece mais).
 @export_range(0.0, 100000.0, 0.01) var spawn_weight: float = 1.0
+## Tier do passageiro (1-5); tiers são liberados progressivamente na linha.
+@export_range(1, 5, 1) var tier: int = 1
 ## Cor principal (usada no corpo fallback e nas partículas).
 @export var cor: Color = Color.WHITE
 ## Sprite opcional. Se nulo, o passageiro usa o corpo circular colorido.

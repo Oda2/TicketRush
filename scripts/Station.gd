@@ -44,6 +44,8 @@ var _ativa: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## Stacks atuais de combo (cada clique que acerta ≥1 alvo aumenta; clique vazio zera).
 var _combo_stacks: int = 0
+var _is_boss_station: bool = false
+var _boss_defeated: bool = false
 
 @onready var _passengers_root: Node2D = $Passengers
 @onready var _hit_ring: Line2D = $HitRing
@@ -194,18 +196,26 @@ func start_station() -> void:
 	clear_passengers()
 	tempo_total = get_effective_duration()
 	_ativa = true
+	_is_boss_station = GameManager.is_boss_station()
+	_boss_defeated = false
 	_combo_stacks = 0
 	_emit_combo_changed()
 	if _hit_ring != null:
 		_hit_ring.visible = true
 	_update_hit_ring()
 	_station_timer.start(tempo_total)
-	_spawn_timer.start(get_effective_spawn_interval())
+	if _is_boss_station:
+		_spawn_timer.stop()
+	else:
+		_spawn_timer.start(get_effective_spawn_interval())
 	station_started.emit(tempo_total)
 	station_time_changed.emit(tempo_total, tempo_total)
-	# Onda inicial de passageiros para a estação não começar vazia.
-	for _i in get_effective_initial_passengers():
-		_spawn_passenger()
+	if _is_boss_station:
+		_spawn_boss()
+	else:
+		# Onda inicial de passageiros para a estação não começar vazia.
+		for _i in get_effective_initial_passengers():
+			_spawn_passenger()
 
 
 ## Remove todos os passageiros vivos da estação (sem conceder bilhetes).
@@ -250,23 +260,59 @@ func _on_spawn_timer_timeout() -> void:
 # Spawn
 # =============================================================================
 
-## Sorteia um PassengerData respeitando o spawn_weight de cada tipo.
+## Sorteia um PassengerData em dois passos: primeiro o tier pelo mix/rampa atual,
+## depois o tipo pelo spawn_weight dentro do tier.
 func _pick_passenger_data() -> PassengerData:
-	var total_weight: float = 0.0
-	for data in passageiros_disponiveis:
-		if data != null and data.spawn_weight > 0.0:
-			total_weight += data.spawn_weight
-	if total_weight <= 0.0:
+	var tier_weights: Array[float] = GameManager.get_tier_spawn_weights()
+	var total_tier_weight: float = 0.0
+	for weight in tier_weights:
+		total_tier_weight += maxf(0.0, weight)
+	if total_tier_weight <= 0.0:
 		return null
 
-	var roll: float = _rng.randf() * total_weight
+	var tier_roll: float = _rng.randf() * total_tier_weight
+	var chosen_tier: int = 1
+	for i in range(tier_weights.size()):
+		tier_roll -= maxf(0.0, tier_weights[i])
+		if tier_roll <= 0.0:
+			chosen_tier = i + 1
+			break
+
+	var tier_types: Array[PassengerData] = []
+	var total_type_weight: float = 0.0
 	for data in passageiros_disponiveis:
-		if data == null or data.spawn_weight <= 0.0:
-			continue
-		roll -= data.spawn_weight
-		if roll <= 0.0:
+		if data != null and data.tier == chosen_tier and data.spawn_weight > 0.0:
+			tier_types.append(data)
+			total_type_weight += data.spawn_weight
+	if total_type_weight <= 0.0:
+		return null
+
+	var type_roll: float = _rng.randf() * total_type_weight
+	for data in tier_types:
+		type_roll -= data.spawn_weight
+		if type_roll <= 0.0:
 			return data
-	return null
+	return tier_types[tier_types.size() - 1]
+
+
+## Instancia o passageiro de boss: tipo mais forte do maior tier desbloqueado,
+## com HP ×20 e recompensa multiplicada.
+func _spawn_boss() -> void:
+	if not _ativa or passenger_scene == null:
+		return
+	var data: PassengerData = GameManager.get_boss_passenger_data()
+	if data == null:
+		return
+	var passenger: Passenger = passenger_scene.instantiate() as Passenger
+	if passenger == null:
+		push_error("Station: passenger_scene não tem o script Passenger.")
+		return
+	passenger.data = data
+	passenger.is_boss = true
+	passenger.position = Vector2(0.0, 40.0)
+	passenger.passenger_boarded.connect(GameManager.add_tickets)
+	passenger.passenger_boarded.connect(_on_passenger_boarded.bind(passenger))
+	_passengers_root.add_child(passenger)
 
 
 ## Instancia um passageiro em uma posição livre dentro do círculo de spawn.
@@ -345,6 +391,9 @@ func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
 	var boarding_position: Vector2 = global_position
 	if is_instance_valid(passenger):
 		boarding_position = passenger.global_position
+		if passenger is Passenger and (passenger as Passenger).is_boss:
+			_boss_defeated = true
+			call_deferred("_finish_boss_station")
 	_play_sound(_board_player)
 	passenger_boarded.emit(bilhetes, boarding_position)
 
@@ -367,6 +416,21 @@ func _play_sound(player: AudioStreamPlayer) -> void:
 	if player == null or player.stream == null:
 		return
 	player.play()
+
+
+## Encerra a estação imediatamente quando o boss é derrotado.
+func _finish_boss_station() -> void:
+	if not _ativa:
+		return
+	_on_station_timer_timeout()
+
+
+func is_boss_station() -> bool:
+	return _is_boss_station
+
+
+func was_boss_defeated() -> bool:
+	return _boss_defeated
 
 
 ## Atualiza o anel visual de acerto, centralizado na posição atual do mouse.

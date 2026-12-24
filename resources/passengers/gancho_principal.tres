@@ -9,5 +9,6 @@ nome = "Gancho Principal"
 cliques_base = 15
 bilhetes = 8
 spawn_weight = 8.0
+tier = 4
 cor = Color(1.000, 0.549, 0.549, 1)
 sprite = ExtResource("2_sprite")

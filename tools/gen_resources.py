@@ -44,6 +44,20 @@ PASSENGERS = [
     ("digital_nomad", "Digital Nomad", 5, 2, 35.0, "#C8F0D8"),
 ]
 
+# Passenger tier (1-5) mapped from the issue #3 plan (5 types per tier).
+PASSENGER_TIERS = {
+    # Tier 1 - Comum
+    "comum_veloz": 1, "comum": 1, "estudante": 1, "peregrino": 1, "comum_solteiro": 1,
+    # Tier 2 - Regular
+    "viajante": 2, "comum_pacifico": 2, "digital_nomad": 2, "negociador": 2, "trabalhador": 2,
+    # Tier 3 - Premium
+    "forte": 3, "turista": 3, "empreendedor": 3, "empresario": 3, "atleta": 3,
+    # Tier 4 - Elite
+    "artista_plastico": 4, "celebridade": 4, "artista": 4, "elite": 4, "gancho_principal": 4,
+    # Tier 5 - Lendário
+    "vip_ultimate": 5, "lendario": 5, "lenda_viva": 5, "high_roller": 5, "mega_sorte": 5,
+}
+
 # Character sprite (assets/sprites/passengers/<name>.png) per passenger type.
 PASSENGER_SPRITES = {
     "comum": "soldier_idle",
@@ -148,8 +162,14 @@ xp_level_exponent = 1.0
 spawn_interval_min = 0.4
 station_duration_min = 3.0
 hp_scale = 10.0
-escala_hp_por_estacao = 0.01
-escala_recompensa_por_estacao = 0.01
+escala_hp_por_estacao = 0.04
+escala_recompensa_por_estacao = 0.05
+tier_mix = Array[float]([1, 0, 0, 0, 0, 0.55, 0.45, 0, 0, 0, 0.3, 0.4, 0.3, 0, 0, 0.15, 0.25, 0.35, 0.25, 0, 0.05, 0.15, 0.3, 0.32, 0.18])
+tier_starting_share = 0.08
+tier_ramp_stations = 8
+tier_unlock_stations = Array[int]([10, 20, 30, 40])
+boss_hp_multiplier = 20.0
+boss_ticket_multiplier = 5.0
 dano_base_clique = 10.0
 chance_critico = 0.05
 multiplicador_critico = 3.0
@@ -170,6 +190,7 @@ def hex_to_godot_color(hex_color: str) -> str:
 def generate_passengers() -> None:
     for file_id, nome, cliques, bilhetes, weight, cor in PASSENGERS:
         sprite_name = PASSENGER_SPRITES.get(file_id, "soldier_idle")
+        tier = PASSENGER_TIERS.get(file_id, 1)
         content = f"""[gd_resource type="Resource" script_class="PassengerData" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/PassengerData.gd" id="1_script"]
@@ -181,6 +202,7 @@ nome = "{nome}"
 cliques_base = {cliques}
 bilhetes = {bilhetes}
 spawn_weight = {weight}
+tier = {tier}
 cor = {hex_to_godot_color(cor)}
 sprite = ExtResource("2_sprite")
 """

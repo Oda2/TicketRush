@@ -10,6 +10,8 @@ signal passenger_boarded(bilhetes: int)
 
 ## Dados deste passageiro (definidos pela Station antes de entrar na árvore).
 @export var data: PassengerData
+## Marcado pela Station em estações de boss (HP e recompensa multiplicados).
+var is_boss: bool = false
 
 ## HP máximo e atual (contínuos, escalados por hp_scale e pela estação).
 var hp_max: float = 0.0
@@ -37,9 +39,15 @@ func _ready() -> void:
 		push_warning("Passenger: nenhum PassengerData atribuído antes do _ready().")
 		return
 	hp_max = GameManager.get_passenger_hp_max(data.cliques_base)
-	hp_atual = hp_max
 	bilhetes_recompensa = GameManager.get_ticket_reward(data.bilhetes)
+	if is_boss:
+		hp_max *= GameManager.balance.boss_hp_multiplier
+		bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * GameManager.balance.boss_ticket_multiplier))
+	hp_atual = hp_max
 	_apply_data()
+	if is_boss:
+		scale = Vector2(1.35, 1.35)
+		_name_label.text = "BOSS " + data.nome
 	_refresh_hp_display()
 
 

@@ -18,6 +18,7 @@ const TRAIN_HIDDEN_POSITION: Vector2 = Vector2(640, -240)
 @onready var _skill_tree: SkillTree = $SkillTreeLayer/SkillTree
 @onready var _passive_choice: PassiveChoice = $PassiveChoice
 @onready var _station_summary: StationSummary = $StationSummary
+@onready var _tier_unlock: TierUnlock = $TierUnlock
 
 ## Evita iniciar duas estações enquanto uma estação ou animação está em andamento.
 var _game_active: bool = false
@@ -47,6 +48,7 @@ func _show_main_menu() -> void:
 	_pending_level_ups.clear()
 	_passive_choice.hide_choice()
 	_station_summary.hide_summary()
+	_tier_unlock.hide_unlock()
 	get_tree().paused = false
 	_station.visible = false
 	_train.visible = false
@@ -64,6 +66,7 @@ func start_run() -> void:
 	_pending_level_ups.clear()
 	_passive_choice.hide_choice()
 	_station_summary.hide_summary()
+	_tier_unlock.hide_unlock()
 	GameManager.start_run_state()
 	_main_menu.visible = false
 	_station.visible = true
@@ -103,7 +106,8 @@ func _on_station_ended() -> void:
 	get_tree().paused = false
 	var tickets_estacao: int = GameManager.tickets
 	var level_alcancado: int = GameManager.level
-	var moedas_ganhas: int = GameManager.end_station()
+	var boss_won: bool = _station.is_boss_station() and _station.was_boss_defeated()
+	var moedas_ganhas: int = GameManager.end_station(boss_won)
 	_hud.update_station_timer(0.0, 0.0)
 	# Pequena pausa para o jogador perceber o fim da estação antes do trem partir.
 	await get_tree().create_timer(RETURN_TO_MENU_DELAY).timeout
@@ -111,6 +115,11 @@ func _on_station_ended() -> void:
 	_station.visible = false
 	_hud.visible = false
 	_train.visible = false
+	var unlocked: Array[int] = GameManager.take_pending_tier_unlocks()
+	for tier in unlocked:
+		_tier_unlock.show_unlock(tier)
+		await _tier_unlock.continue_requested
+		_tier_unlock.hide_unlock()
 	_station_summary.show_summary(
 		GameManager.stations_completed,
 		tickets_estacao,

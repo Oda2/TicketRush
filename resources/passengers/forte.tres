@@ -9,5 +9,6 @@ nome = "Forte"
 cliques_base = 6
 bilhetes = 2
 spawn_weight = 28.0
+tier = 3
 cor = Color(0.929, 0.490, 0.192, 1)
 sprite = ExtResource("2_sprite")
