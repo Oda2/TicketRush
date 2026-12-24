@@ -157,6 +157,33 @@ License-safe places to download 2D character assets:
 - In-game UI strings and domain identifiers use Portuguese terms (for example `bilhetes`, `cliques_base`, `Moedas`, `Condutor`), while the documentation is maintained in English.
 - Balance values live in `resources/balance.tres`, passenger values in `resources/passengers/*.tres`, and skill values in `resources/skills/*.tres`. Regenerate them with `python3 tools/gen_resources.py`; regenerate icons and audio with `python3 tools/gen_assets.py`.
 
+
+## Android build & Google Play asset
+
+The `Android` export preset (Gradle build, AAB format, target SDK 35,
+package `com.oda2.ticketrush`) is built by `.github/workflows/release.yml`:
+
+- Pushing a tag (e.g. `0.1.0`) runs the smoke tests, deploys the Web build
+  to GitHub Pages, and generates a **signed `.aab`** attached to the GitHub
+  Release for that tag (also kept as the `android-aab` run artifact).
+- The tag does **not** publish to Google Play: download the `.aab` asset
+  and upload it in Play Console when the release is ready to go out.
+- `workflow_dispatch` (Actions → Release → Run workflow) generates the
+  same asset without a tag, with optional `version_name` / `version_code`
+  inputs. Without an explicit `version_code`, the workflow run number is
+  used so Play always sees an increasing code.
+
+Signing secrets (Settings → Secrets and variables → Actions), required for
+a Play-uploadable bundle:
+
+- `ANDROID_KEYSTORE_BASE64` — base64 of the upload keystore (`.jks`)
+- `ANDROID_KEY_ALIAS` — key alias inside the keystore
+- `ANDROID_KEY_PASSWORD` — key password (use the same password for the
+  keystore itself; Godot receives a single release password)
+
+The package name `com.oda2.ticketrush` is permanent once the first bundle
+is uploaded to Play Console — confirm it before the first upload.
+
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
