@@ -13,3 +13,9 @@ __pycache__/
 *.tmp
 .DS_Store
 Thumbs.db
+
+# Android export (build template is installed by CI; keystores never commit)
+android/
+*.keystore
+*.jks
+.godot/export_credentials.cfg
