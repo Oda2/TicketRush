@@ -1,22 +1,62 @@
-name: Web Build & GitHub Pages Deploy
+name: Release
+
+# Tag a release (git push origin 0.1.0) to:
+#   1. run the Godot import + smoke tests (ci.yml)
+#   2. publish the Web build to GitHub Pages
+#   3. generate a signed Android App Bundle (.aab) and attach it to the
+#      GitHub Release for that tag (also kept as a run artifact)
+#
+# The tag does NOT publish to Google Play. The .aab asset is generated here
+# so it can be uploaded to Play Console afterwards, manually, when the
+# release is ready to go out. A manual workflow_dispatch run generates the
+# same asset without a tag (artifact only, no GitHub Release).
+#
+# Signing secrets (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_BASE64  base64 of the upload keystore (.jks)
+#   ANDROID_KEY_ALIAS        key alias inside the keystore
+#   ANDROID_KEY_PASSWORD     key password (use the same password for the
+#                            keystore itself; Godot gets one password)
+# Without them the Android job fails instead of signing with a throwaway
+# key, unless a manual run sets allow_throwaway_signing=true (that bundle
+# can never be uploaded to Play or update a real install).
 
 on:
   push:
     tags:
       - '*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version name for the AAB (default: tag, or 0.1.0)'
+        required: false
+        type: string
+      version_code:
+        description: 'Version code for the AAB (default: workflow run number)'
+        required: false
+        type: string
+      allow_throwaway_signing:
+        description: >-
+          Build with a throwaway CI keystore when no signing secrets exist
+          (NOT uploadable to Play). Manual runs only.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: write # push the gh-pages branch and create the GitHub Release
 
 concurrency:
-  group: gh-pages
-  cancel-in-progress: true
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   GODOT_VERSION: 4.3-stable
   GODOT_BIN: /usr/local/bin/godot
   EXPORT_PRESET: Web
   EXPORT_DIR: build
+  ANDROID_PRESET: Android
+  ANDROID_BUILD_TOOLS: '35.0.0'
+  ANDROID_PLATFORM: android-35
 
 jobs:
   test:
@@ -25,6 +65,7 @@ jobs:
   build-and-deploy:
     name: Build Web and deploy to GitHub Pages
     needs: test
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -46,7 +87,6 @@ jobs:
             "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip"
           unzip -q /tmp/godot.zip -d "$HOME/godot"
           chmod +x "$HOME/godot/Godot_v4.3-stable_linux.x86_64"
-
       - name: Cache Godot Web export templates
         id: cache-templates
         uses: actions/cache@v4
@@ -95,3 +135,235 @@ jobs:
           publish_branch: gh-pages
           force_orphan: true
           commit_message: "Deploy Godot Web build (${{ github.sha }})"
+
+  # ---------------------------------------------------------------------------
+  # Android: signed App Bundle (.aab) asset for a later Google Play upload
+  # ---------------------------------------------------------------------------
+  android:
+    name: Android AAB asset
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Cache Godot binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot/Godot_v4.3-stable_linux.x86_64
+          key: godot-${{ runner.os }}-4.3-stable
+
+      - name: Download Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/godot"
+          curl -fsSL -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d "$HOME/godot"
+          chmod +x "$HOME/godot/Godot_v4.3-stable_linux.x86_64"
+
+      - name: Install Godot on PATH
+        run: |
+          set -euo pipefail
+          chmod +x "$HOME/godot/Godot_v4.3-stable_linux.x86_64"
+          sudo ln -sf "$HOME/godot/Godot_v4.3-stable_linux.x86_64" "$GODOT_BIN"
+          godot --version
+      - name: Cache Godot Android export templates
+        id: cache-android-templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/4.3.stable
+          key: godot-templates-${{ runner.os }}-4.3-stable-android
+
+      - name: Download Godot Android export templates
+        if: steps.cache-android-templates.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/export_templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          unzip -q -j /tmp/export_templates.tpz 'templates/android*' 'templates/version.txt' \
+            -d "$HOME/.local/share/godot/export_templates/4.3.stable"
+          ls -la "$HOME/.local/share/godot/export_templates/4.3.stable"
+          test -f "$HOME/.local/share/godot/export_templates/4.3.stable/android_source.zip"
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/android-sdk}}"
+          echo "Android SDK: $SDK"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "build-tools;${ANDROID_BUILD_TOOLS}" \
+            "platforms;${ANDROID_PLATFORM}"
+          echo "ANDROID_SDK=$SDK" >> "$GITHUB_ENV"
+
+      - name: Configure Godot editor settings
+        run: |
+          set -euo pipefail
+          # Godot reads the SDK/JDK locations from editor settings. The
+          # release keystore is NOT written here: it reaches the export
+          # through GODOT_ANDROID_KEYSTORE_RELEASE_* env vars instead.
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+
+          export/android/android_sdk_path = "${ANDROID_SDK}"
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          EOF
+
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_NAME: ${{ inputs.version_name }}
+          INPUT_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_NAME}" ]; then
+            VERSION_NAME="${INPUT_NAME}"
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="0.1.0"
+          fi
+          # Play requires a strictly increasing versionCode per upload; the
+          # run number gives that as long as this workflow cuts store builds.
+          VERSION_CODE="${INPUT_CODE:-${{ github.run_number }}}"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Building TicketRush ${VERSION_NAME} (code ${VERSION_CODE})"
+          # Stamp the Android preset (preset.1) with this run's version.
+          sed -i '/^\[preset\.1\.options\]/,/^\[/{s|^version/code=.*|version/code='"${VERSION_CODE}"'|}' export_presets.cfg
+          sed -i '/^\[preset\.1\.options\]/,/^\[/{s|^version/name=.*|version/name="'"${VERSION_NAME}"'"|}' export_presets.cfg
+          grep -A2 '^\[preset\.1\.options\]' export_presets.cfg || true
+          grep -E '^version/(code|name)=' export_presets.cfg
+      - name: Configure signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ALLOW_THROWAWAY: ${{ inputs.allow_throwaway_signing || false }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_B64}" ]; then
+            if [ "${ALLOW_THROWAWAY}" != "true" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 secret is not configured. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (Settings > Secrets and variables > Actions), or re-run manually with allow_throwaway_signing=true for a non-uploadable test bundle."
+              exit 1
+            fi
+            echo "::warning::Building with a throwaway CI keystore. This .aab CANNOT be uploaded to Google Play."
+            keytool -genkeypair -v \
+              -keystore "$HOME/upload.jks" \
+              -alias upload \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass ticketrush -keypass ticketrush \
+              -dname "CN=TicketRush, OU=TicketRush, O=TicketRush, L=, S=, C=US"
+            echo "KEYSTORE_ALIAS=upload" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=ticketrush" >> "$GITHUB_ENV"
+          else
+            echo "${KEYSTORE_B64}" | base64 --decode > "$HOME/upload.jks"
+            echo "Using the configured upload keystore."
+            echo "KEYSTORE_ALIAS=${{ secrets.ANDROID_KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=${{ secrets.ANDROID_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          fi
+          echo "KEYSTORE_PATH=$HOME/upload.jks" >> "$GITHUB_ENV"
+
+      - name: Import Godot project
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path . --quit || true
+          godot --headless --editor --path . --quit
+
+      - name: Export signed Android App Bundle
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: ${{ env.KEYSTORE_PATH }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ env.KEYSTORE_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ env.KEYSTORE_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/android
+
+          # Pass 1: install the Gradle build template (android/build/).
+          # Its own export attempt may fail against the stock compileSdk 34
+          # template; only the unpacked tree matters here.
+          godot --headless --path . \
+            --install-android-build-template \
+            --export-release "$ANDROID_PRESET" /tmp/throwaway.aab || true
+          test -f android/build/config.gradle || {
+            echo "::error::Android build template was not installed."
+            find android -name config.gradle || true
+            exit 1
+          }
+
+          # Godot 4.3's template pins compileSdk/build-tools to 34, but the
+          # preset targets SDK 35 (Play requirement) and compileSdk must be
+          # >= targetSdk, so patch the installed template before building.
+          find android -name config.gradle -exec \
+            sed -i -E 's/(compileSdk[[:space:]]*:[[:space:]]*)34,/\135,/' {} +
+          find android -name config.gradle -exec \
+            sed -i -E "s/(buildTools[[:space:]]*:[[:space:]]*)'34\.0\.0',/\1'35.0.0',/" {} +
+          grep -rE "compileSdk[[:space:]]*:[[:space:]]*35," android/ || {
+            echo "::error::compileSdk patch did not apply; template layout changed."
+            exit 1
+          }
+
+          # Pass 2: the real signed build, reusing the patched template.
+          AAB="build/android/ticketrush-${VERSION_NAME}-${VERSION_CODE}.aab"
+          godot --headless --path . \
+            --export-release "$ANDROID_PRESET" "$AAB"
+          test -f "$AAB"
+          ls -lh "$AAB"
+          sha256sum "$AAB"
+          {
+            echo "### Android release asset"
+            echo ""
+            echo "- \`$(basename "$AAB")\` — upload this file to Google Play"
+            echo "  Console when publishing ${VERSION_NAME} (code ${VERSION_CODE})."
+            echo "- The tag does not publish to Play by itself."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "AAB_PATH=$AAB" >> "$GITHUB_ENV"
+
+      - name: Upload AAB as run artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-aab
+          path: build/android/*.aab
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Attach AAB to the GitHub Release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cat > /tmp/release-notes.md <<'EOF'
+          ## Google Play
+
+          The attached `.aab` is the signed Android App Bundle for this
+          version. Upload it in Google Play Console to publish — pushing
+          this tag does not publish to Play by itself.
+
+          ## Web
+
+          The same tag deploys the Web build to GitHub Pages.
+          EOF
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${AAB_PATH}" --clobber
+          else
+            gh release create "${TAG}" "${AAB_PATH}" \
+              --title "${TAG}" \
+              --notes-file /tmp/release-notes.md \
+              --verify-tag
+          fi
