@@ -3,9 +3,9 @@
 [ext_resource type="Script" path="res://scripts/SkillNode.gd" id="1_node"]
 
 [node name="SkillNode" type="Button"]
-custom_minimum_size = Vector2(150, 68)
+custom_minimum_size = Vector2(150, 78)
 offset_right = 150.0
-offset_bottom = 68.0
+offset_bottom = 78.0
 tooltip_text = ""
 script = ExtResource("1_node")
 
@@ -52,7 +52,7 @@ text = "Habilidade"
 [node name="CostLabel" type="Label" parent="Content/Row/Texts"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 12
 text = "Custo: 0"
 
 [connection signal="pressed" from="." to="." method="_on_pressed"]

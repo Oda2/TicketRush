@@ -33,19 +33,19 @@
 - Hit radius determines which passengers are hit when the player clicks/taps; the visible ring follows the mouse. Spawn radius stays fixed at `300 px` around the lower-center station area.
 - Node IDs: `raio_1` ... `raio_7`.
 
-### 2. Force (`forca`) - `bonus_forca`
+### 2. Force (`forca`) - `multiplicador_forca`
 
-- **Effect per node**: increases click power by 10%-20% (tier 1: +10%; tiers 2-7: +20% each).
-- Cumulative bonus: +10%, +30%, +50%, +70%, +90%, +110%, +130% (1.1x to 2.3x click power).
-- Effective click power: `1.0 + bonus_forca + passive_forca`; required clicks: `max(1, ceil(cliques_base / click_power))`.
-- Example: 3-base-click passenger with 3 Force nodes (`+50%`, 1.5x) needs `ceil(3 / 1.5) = 2` clicks.
+- **Effect per node**: multiplies click damage by `1.25` (`+25%` multiplicative).
+- Cumulative multiplier: `1.25^1` ... `1.25^7` = `1.25x` ... `4.77x` (damage `10` -> `12.5` ... `47.7`).
+- Effective click power: `multiplicador_forca × (1 + passive_forca)`; `click_damage = dano_base_clique × click_power`.
+- Breakpoints shown on nodes: `Comum 3→2` / `Elite 12→10` etc.; 3 nodes (`1.25^3 ≈ 1.95x`) make a 3-HP-unit (30 HP) Comum die in 2 clicks, and 5 nodes (`3.05x`) one-shot it.
 - Node IDs: `forca_1` ... `forca_7`.
 
 ### 3. Time (`tempo`) - `bonus_tempo`
 
 - **Effect per node**: `+2 s` station duration.
 - Tiers 1-7: `+2 s` each (cumulative maximum `+14 s`).
-- Effective duration: `max(3.0, 10.0 + bonus_tempo)`; with the full category: `24 s`.
+- Effective duration: `max(3.0, 30.0 + bonus_tempo)`; with the full category: `44 s` (before passives).
 - Node IDs: `tempo_1` ... `tempo_7`.
 
 ### 4. Value (`valor`) - `bonus_valor`
@@ -78,18 +78,18 @@
 
 ## Cumulative Effect Examples
 
-### Force (click power and required clicks)
+### Force (multiplicative click damage and breakpoints)
 
-| Tiers Unlocked | `bonus_forca` | Click Power | 3-click Passenger | 12-click Passenger |
-|----------------|---------------|-------------|-------------------|--------------------|
-| 0 | 0% | 1.0x | 3 | 12 |
-| 1 | +10% | 1.1x | 3 | 11 |
-| 2 | +30% | 1.3x | 3 | 10 |
-| 3 | +50% | 1.5x | 2 | 8 |
-| 4 | +70% | 1.7x | 2 | 8 |
-| 5 | +90% | 1.9x | 2 | 7 |
-| 6 | +110% | 2.1x | 2 | 6 |
-| 7 | +130% | 2.3x | 2 | 6 |
+| Tiers Unlocked | Multiplier | Damage/Click | 30 HP Comum | 120 HP Elite |
+|----------------|------------|--------------|-------------|--------------|
+| 0 | 1.00x | 10.0 | 3 | 12 |
+| 1 | 1.25x | 12.5 | 3 | 10 |
+| 2 | 1.56x | 15.6 | 2 | 8 |
+| 3 | 1.95x | 19.5 | 2 | 7 |
+| 4 | 2.44x | 24.4 | 2 | 5 |
+| 5 | 3.05x | 30.5 | 1 | 4 |
+| 6 | 3.81x | 38.1 | 1 | 4 |
+| 7 | 4.77x | 47.7 | 1 | 3 |
 
 ### Ray (effective cursor hit radius, base 55 px)
 
@@ -134,4 +134,4 @@
 
 - Early game: buy tier-1 nodes across categories, prioritizing Force and Ray for immediate clicking efficiency, plus Value for coin income.
 - Mid game: unlock tier 2-3 nodes in the categories that match your play style (Ray and Spawn increase encounters/hit coverage, Time increases station length, XP speeds leveling).
-- Late game: completing all 49 nodes costs 52780 coins and maximizes every category; Force bonuses make high-click passengers much easier to clear, a 160 px hit radius lets one click hit several passengers at once, and the Start category begins each station with up to 11 passengers.
+- Late game: completing all 49 nodes costs 52780 coins and maximizes every category; Force (`1.25^7 ≈ 4.77x` damage) makes even Mega Sorte (500 HP) die in ~11 clicks, a 160 px hit radius lets one click hit several passengers at once, and the Start category begins each station with up to 11 passengers.

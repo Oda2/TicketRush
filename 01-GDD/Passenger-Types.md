@@ -49,9 +49,9 @@ Total spawn weight across all 25 active passengers: **695**.
 
 ### Base Clicks (`cliques_base`)
 
-- Number of clicks needed to defeat the passenger before Force bonuses.
-- Effective clicks at spawn: `max(1, ceil(cliques_base / (1.0 + bonus_forca + passive_forca)))`.
-- Range: 2 (`comum_veloz`) to 50 (`mega_sorte`) base clicks.
+- Base HP unit for the passenger; actual continuous HP is `cliques_base × 10 × (1 + 0.01 × stations_completed)`.
+- Damage per click = `10 × multiplicador_forca × (1 + passive_forca)`; click breakpoints use `ceil(cliques_base / click_power)`.
+- Range: 2 (`comum_veloz`, 20 HP) to 50 (`mega_sorte`, 500 HP) base clicks.
 
 ### Tickets (`bilhetes`)
 

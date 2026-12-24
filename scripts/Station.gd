@@ -14,6 +14,8 @@ signal station_time_changed(tempo_restante: float, tempo_total: float)
 signal station_ended
 ## Emitido quando um passageiro embarca (bilhetes e posição global para efeitos visuais).
 signal passenger_boarded(bilhetes: int, posicao_global: Vector2)
+## Emitido quando o combo muda (stacks e bônus percentual atual).
+signal combo_changed(stacks: int, bonus: float)
 
 const SEGMENTOS_ANEL: int = 64
 
@@ -40,6 +42,8 @@ var tempo_total: float = 0.0
 
 var _ativa: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+## Stacks atuais de combo (cada clique que acerta ≥1 alvo aumenta; clique vazio zera).
+var _combo_stacks: int = 0
 
 @onready var _passengers_root: Node2D = $Passengers
 @onready var _hit_ring: Line2D = $HitRing
@@ -85,21 +89,50 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-## Aplica um clique a todos os passageiros ativos dentro do raio de acerto do cursor.
+## Stacks atuais do combo.
+func get_combo_stacks() -> int:
+	return _combo_stacks
+
+
+## Bônus percentual atual do combo (fração: 0.02 = +2%).
+func get_combo_bonus() -> float:
+	return float(_combo_stacks) * GameManager.balance.combo_bonus_por_stack
+
+
+## Aplica um clique em área: dano contínuo (Força + passivas + combo + crítico),
+## knockback agrupando passageiros e atualização do combo.
 func process_click_at(world_position: Vector2) -> void:
 	if not _ativa:
 		return
 	var radius: float = get_effective_hit_radius()
+	var base_damage: float = GameManager.get_click_damage()
+	var combo_mult: float = 1.0 + get_combo_bonus()
+	var is_crit: bool = _rng.randf() < GameManager.balance.chance_critico
+	var damage: float = base_damage * combo_mult
+	if is_crit:
+		damage *= GameManager.balance.multiplicador_critico
+	var knockback_strength: float = 6.0 + 4.0 * sqrt(GameManager.get_click_power())
 	var hits: int = 0
 	for child in _passengers_root.get_children():
 		if not (child is Passenger) or child.is_queued_for_deletion():
 			continue
 		var passenger: Passenger = child as Passenger
 		if passenger.global_position.distance_to(world_position) <= radius:
-			passenger.receber_clique()
+			passenger.receber_dano(damage, is_crit)
 			hits += 1
+			if not passenger.is_queued_for_deletion() and passenger.hp_atual > 0.0:
+				passenger.aplicar_knockback(world_position, knockback_strength)
 	if hits > 0:
+		_combo_stacks = mini(_combo_stacks + 1, GameManager.balance.combo_max_stacks)
+		_emit_combo_changed()
 		_play_click_sound()
+	elif _combo_stacks != 0:
+		_combo_stacks = 0
+		_emit_combo_changed()
+
+
+func _emit_combo_changed() -> void:
+	combo_changed.emit(_combo_stacks, get_combo_bonus())
 
 
 # =============================================================================
@@ -161,6 +194,8 @@ func start_station() -> void:
 	clear_passengers()
 	tempo_total = get_effective_duration()
 	_ativa = true
+	_combo_stacks = 0
+	_emit_combo_changed()
 	if _hit_ring != null:
 		_hit_ring.visible = true
 	_update_hit_ring()
@@ -195,6 +230,9 @@ func _on_station_timer_timeout() -> void:
 	_ativa = false
 	if _hit_ring != null:
 		_hit_ring.visible = false
+	if _combo_stacks != 0:
+		_combo_stacks = 0
+		_emit_combo_changed()
 	_spawn_timer.stop()
 	clear_passengers()
 	_play_sound(_station_end_player)

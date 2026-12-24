@@ -1,12 +1,9 @@
 class_name Passenger
 extends Area2D
 ## Passageiro clicável da estação.
-## Recebe PassengerData no _ready()
-## var cliques_restantes: int
-## Ao ser clicado (input_event): decrementa cliques_restantes, toca feedback visual (scale tween)
-## Quando cliques_restantes <= 0: emite sinal passenger_boarded(bilhetes: int) e chama queue_free()
-## Aplica get_cliques_necessarios() do GameManager ao iniciar
-## NOVOS RECURSOS: entrada no trem, feedback visual melhorado
+## Recebe PassengerData no _ready().
+## HP contínuo (cliques_base × hp_scale) com barra de HP, números de dano flutuantes,
+## crítico, knockback e embarque no trem ao zerar o HP.
 
 ## Emitido quando o passageiro é derrotado e entra no trem.
 signal passenger_boarded(bilhetes: int)
@@ -14,8 +11,11 @@ signal passenger_boarded(bilhetes: int)
 ## Dados deste passageiro (definidos pela Station antes de entrar na árvore).
 @export var data: PassengerData
 
-## Cliques restantes para derrotar o passageiro (já com bônus de força aplicado).
-var cliques_restantes: int = 0
+## HP máximo e atual (contínuos, escalados por hp_scale e pela estação).
+var hp_max: float = 0.0
+var hp_atual: float = 0.0
+## Bilhetes efetivos concedidos ao embarcar (já com a escala de recompensa da estação).
+var bilhetes_recompensa: int = 1
 
 var _boarded: bool = false
 var _click_tween: Tween
@@ -25,6 +25,7 @@ var _idle_phase: float = 0.0
 @onready var _visual: Node2D = $Visual
 @onready var _body: Polygon2D = $Visual/Body
 @onready var _sprite: Sprite2D = $Visual/Sprite
+@onready var _hp_bar: ProgressBar = $Visual/HpBar
 @onready var _hp_label: Label = $Visual/HpLabel
 @onready var _name_label: Label = $Visual/NameLabel
 
@@ -35,10 +36,11 @@ func _ready() -> void:
 	if data == null:
 		push_warning("Passenger: nenhum PassengerData atribuído antes do _ready().")
 		return
-	# Aplica o bônus de força do jogador no momento em que o passageiro nasce.
-	cliques_restantes = GameManager.get_cliques_necessarios(data.cliques_base)
+	hp_max = GameManager.get_passenger_hp_max(data.cliques_base)
+	hp_atual = hp_max
+	bilhetes_recompensa = GameManager.get_ticket_reward(data.bilhetes)
 	_apply_data()
-	_refresh_hp_label()
+	_refresh_hp_display()
 
 
 func _process(delta: float) -> void:
@@ -63,30 +65,49 @@ func _apply_data() -> void:
 	_name_label.modulate = data.cor.lightened(0.35)
 
 
-## Processa um clique: decrementa HP, toca feedback visual e, se zerar, entra no trem.
-func receber_clique() -> void:
-	if _boarded or data == null or cliques_restantes <= 0:
+## Aplica dano contínuo ao passageiro, gera número flutuante e verifica embarque.
+func receber_dano(dano: float, is_crit: bool = false) -> void:
+	if _boarded or data == null or hp_atual <= 0.0:
 		return
 
-	cliques_restantes -= 1
-	_refresh_hp_label()
+	var applied_damage: float = maxf(0.0, dano)
+	hp_atual = maxf(0.0, hp_atual - applied_damage)
+	_spawn_damage_number(applied_damage, is_crit)
 	_play_click_feedback()
+	_refresh_hp_display()
 
-	if cliques_restantes <= 0:
+	if hp_atual <= 0.0:
 		_entrar_no_trem()
 
 
-## Entrada no trem: partículas, som, sinal e queue_free
+## Compatibilidade: aplica um clique com o dano atual do jogador.
+func receber_clique() -> void:
+	receber_dano(GameManager.get_click_damage())
+
+
+## Empurra levemente o passageiro para perto do centro do clique (agrupamento).
+func aplicar_knockback(world_position: Vector2, intensidade: float) -> void:
+	if _boarded or data == null or hp_atual <= 0.0:
+		return
+	var direction: Vector2 = world_position - global_position
+	var distance: float = direction.length()
+	if distance <= 0.01:
+		return
+	var move_distance: float = minf(distance * 0.35, maxf(0.0, intensidade))
+	global_position += direction.normalized() * move_distance
+
+
+## Entrada no trem: partículas, som, sinal e queue_free.
 func _entrar_no_trem() -> void:
 	_boarded = true
 	input_pickable = false
 	set_deferred("monitoring", false)
-	
+
 	# Emitir partículas de saída
 	_spawn_burst(16, data.cor.lightened(0.25), 150.0, 0.5)
 
 	# Emitir sinal com bilhetes para o GameManager
-	passenger_boarded.emit(data.bilhetes)
+	passenger_boarded.emit(bilhetes_recompensa)
 
 	# Marcar para queue_free após o próximo frame
 	queue_free()
@@ -101,6 +122,32 @@ func _play_click_feedback() -> void:
 	_click_tween = create_tween()
 	_click_tween.tween_property(_visual, "scale", Vector2.ONE, 0.14) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+## Número de dano flutuante (maior/dourado em críticos), adicionado ao pai para
+## continuar vivo mesmo depois do queue_free do passageiro.
+func _spawn_damage_number(damage: float, is_crit: bool) -> void:
+	var parent: Node = get_parent()
+	if parent == null or not is_inside_tree():
+		return
+
+	var label: Label = Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.z_index = 20
+	label.text = ("CRIT %d" % roundi(damage)) if is_crit else str(roundi(damage))
+	label.add_theme_font_size_override("font_size", 22 if is_crit else 16)
+	label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28) if is_crit else Color(1.0, 1.0, 1.0))
+	label.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.1, 0.95))
+	label.add_theme_constant_override("outline_size", 6 if is_crit else 4)
+	parent.add_child(label)
+	label.global_position = global_position + Vector2(-18.0, -58.0)
+	var start_y: float = label.position.y
+	var tween: Tween = parent.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", start_y - 44.0, 0.55) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, 0.35).set_delay(0.25)
+	tween.finished.connect(label.queue_free)
 
 
 ## Cria uma explosão de partículas simples (CPUParticles2D) que sobrevive ao queue_free.
@@ -134,6 +181,9 @@ func _spawn_burst(amount: int, color: Color, speed: float, lifetime: float) -> v
 	cleanup.timeout.connect(burst.queue_free)
 
 
-func _refresh_hp_label() -> void:
+func _refresh_hp_display() -> void:
 	if _hp_label != null:
-		_hp_label.text = str(cliques_restantes)
+		_hp_label.text = str(maxi(0, ceili(hp_atual)))
+	if _hp_bar != null:
+		_hp_bar.max_value = maxf(1.0, hp_max)
+		_hp_bar.value = maxf(0.0, hp_atual)

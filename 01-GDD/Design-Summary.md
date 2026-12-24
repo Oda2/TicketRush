@@ -28,9 +28,9 @@
 
 ### Gameplay nodes
 
-- **`scripts/Main.gd` + `scenes/Main.tscn`**: wires `MainMenu`, `Station`, `Train`, `HUD`, `SkillTree`, and `PassiveChoice`. Opens on the main menu; `Iniciar Jogo` resets run state (XP/level/tickets/passives) and starts a station; level ups open the 3-option passive choice and pause the station; station end converts tickets to coins and returns to the menu after the train exit animation.
-- **`scripts/Station.gd` + `scenes/Station.tscn`**: station timer, initial passenger wave (`4 + bonus_inicio`), weighted passenger spawning in a 300 px disc clipped to the lower visible area, mouse/touch click handling with cursor hit radius (`HitRing`), and audio feedback. Loads all 25 passenger resources.
-- **`scripts/Passenger.gd` + `scenes/Passenger.tscn`**: clickable `Area2D` that applies the Force bonus at spawn, shows a pixel-art character sprite over its colored body badge, plays scale/particle feedback when hit by `Station.process_click_at()`, and emits `passenger_boarded` when defeated.
+- **`scripts/Main.gd` + `scenes/Main.tscn`**: wires `MainMenu`, `Station`, `Train`, `HUD`, `SkillTree`, `PassiveChoice`, and `StationSummary`. Opens on the main menu; `Iniciar Jogo` resets run state (XP/level/tickets/passives) and starts a station; level ups open the 3-option passive choice and pause the station; station end converts tickets to coins, animates the train out, and shows the station summary (**Próxima Estação** / **Menu Principal**).
+- **`scripts/Station.gd` + `scenes/Station.tscn`**: 30s base station timer, initial passenger wave (`4 + bonus_inicio`), weighted passenger spawning in a 300 px disc clipped to the lower visible area, cursor hit radius (`HitRing`), continuous damage with crit (5% ×3), combo (+2%/stack, cap 25), knockback grouping, and audio feedback. Loads all 25 passenger resources.
+- **`scripts/Passenger.gd` + `scenes/Passenger.tscn`**: clickable `Area2D` with continuous `hp_max`/`hp_atual`, HP bar, floating damage numbers, pixel-art character sprite over its colored body badge, knockback, particle feedback, and `passenger_boarded(bilhetes)` using scaled ticket rewards.
 - **`scripts/Train.gd` + `scenes/Train.tscn`**: pixel-art `Sprite2D` locomotive (`assets/sprites/train.png`) with entrance/exit tweens at the top of the screen (`z_index = 100`, above game elements) plus boarding feedback (`+N bilhete(s)` pulse/float animation).
 
 ### UI nodes
@@ -41,6 +41,7 @@
 - **`scripts/SkillTree.gd` + `scenes/SkillTree.tscn`**: builds the 49-node / 7-column grid from the `GameManager` catalog, pauses the tree while open, and handles purchases/feedback.
 - **`scripts/SkillNode.gd` + `scenes/UI/SkillNode.tscn`**: purchase button with unlocked/locked/available states and cost display.
 - **`scripts/PassiveChoice.gd` + `scenes/UI/PassiveChoice.tscn`**: run-only level-up modal showing 3 rarity-colored passive cards; pauses the game while choosing.
+- **`scripts/StationSummary.gd` + `scenes/UI/StationSummary.tscn`**: end-of-station summary with tickets, coins earned, run level, total coins, and **Próxima Estação** / **Menu Principal** buttons.
 
 ### Resources and data
 
@@ -56,12 +57,14 @@
 ## Key Rules
 
 - Base conversion: `1 ticket = 5 coins` (`ticket_value_base`), plus `bonus_valor` from the Value skill category; passive Valor multiplies the result.
-- Force formula: `click_power = 1.0 + bonus_forca + passive_forca`; `cliques = max(1, ceil(cliques_base / click_power))`. Force nodes give `+10%` (tier 1) and `+20%` (tiers 2-7), so tier 3 gives `1.5x` (3 clicks -> 2) and full category gives `2.3x`.
+- Continuous combat: HP = `cliques_base × 10 × (1 + 0.01 × stations_completed)`; click damage = `10 × multiplicador_forca × (1 + passive_forca) × (1 + combo_bonus)`; crit chance `5%` × `3` damage; combo `+2%` per stack up to `+50%` (25 stacks), reset on empty click; knockback groups passengers toward click center.
+- Force: `multiplicador_forca = 1.25^forca_rank` (multiplicative `+25%` per node; `1.25x` to `4.77x`); nodes show breakpoints `Comum 3→2` / `Elite 12→10`.
 - Cursor hit radius (Ray): `max(10.0, (55.0 + bonus_raio) * (1 + passive_raio))`; each click hits all passengers inside the ring.
 - Spawn area: fixed `300 px` around the lower-center station area, clipped to the visible lower region below the train.
 - Initial wave: `4 + bonus_inicio` passengers (Start skill category adds `+1` per node, up to `11`).
-- Station duration: `max(3.0, (10.0 + bonus_tempo) * (1 + passive_tempo))`.
+- Station duration: `max(3.0, (30.0 + bonus_tempo) * (1 + passive_tempo))`.
 - Spawn interval: `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn))`.
+- Station scaling: HP and ticket rewards multiply by `1 + 0.01 × stations_completed` (+1% per completed station).
 - Skill costs by tier: `20 -> 50 -> 120 -> 300 -> 750 -> 1800 -> 4500` coins.
 - Each tier above 1 requires the previous tier of the same category to be unlocked.
 - XP per ticket: `round(10 * (1 + bonus_xp) * (1 + passive_xp))`; level requirement: `round(100 * level^1.0)`.
@@ -78,7 +81,7 @@
 
 ## Tests and CI
 
-- Smoke test: `res://tests/SmokeTest.tscn` (171 checks, 0 failures).
+- Smoke test: `res://tests/SmokeTest.tscn` (197 checks, 0 failures).
 - CI workflow: `.github/workflows/ci.yml` imports the Godot project, checks for parse/resource errors, verifies main-scene startup, and runs the smoke test.
 - Release workflow: `.github/workflows/release.yml` runs CI, exports the `Web` preset to `build/`, and deploys to the `gh-pages` branch.
 
@@ -91,7 +94,7 @@
 
 ## Project Status
 
-- Core gameplay loop: implemented with main menu, cursor hit-radius clicking, bottom spawn area with initial wave, and top train animations (train above game elements).
+- Core gameplay loop: implemented with main menu, continuous HP/damage combat (crit, combo, knockback, floating numbers), cursor hit-radius clicking, bottom spawn area with initial wave, top train animations, 30s stations, station summary with Próxima Estação, and per-station scaling.
 - Passenger resource set: 25 types wired into `Station.tscn`.
 - Skill tree: 49 permanent nodes across 7 categories, prerequisites, purchase persistence, pause behavior.
 - Passive abilities: 24 run-only passives across 5 rarity grades; 3 choices on every level up; XP/level/passives reset each station.

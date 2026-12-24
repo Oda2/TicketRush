@@ -40,6 +40,7 @@ func refresh_state(unlocked: bool, prerequisites_met: bool, can_afford: bool) ->
 	if _skill == null:
 		return
 
+	_update_tooltip(unlocked, not unlocked)
 	if unlocked:
 		disabled = true
 		modulate = COR_DESBLOQUEADO
@@ -49,12 +50,50 @@ func refresh_state(unlocked: bool, prerequisites_met: bool, can_afford: bool) ->
 		disabled = true
 		modulate = COR_BLOQUEADO
 		_cost_label.text = "Bloqueado"
+		if _skill.categoria == "forca":
+			_cost_label.text += "\n" + _breakpoint_short(true)
 		_cost_label.modulate = COR_TEXTO_BLOQUEADO
 	else:
 		disabled = false
 		modulate = COR_DISPONIVEL if can_afford else COR_SEM_MOEDAS
 		_cost_label.text = "Custo: %d" % _skill.custo
+		if _skill.categoria == "forca":
+			_cost_label.text += "\n" + _breakpoint_short(true)
 		_cost_label.modulate = COR_CUSTO_OK if can_afford else COR_CUSTO_FALTA
+
+
+func _breakpoint_short(preview: bool) -> String:
+	if _skill == null or _skill.categoria != "forca":
+		return ""
+	var before_power: float = GameManager.get_click_power()
+	var after_power: float = GameManager.get_click_power_with_skill(_skill) if preview else before_power
+	var before: int = maxi(1, ceili(3.0 / maxf(0.01, before_power)))
+	var after: int = maxi(1, ceili(3.0 / maxf(0.01, after_power)))
+	if before != after:
+		return "Comum %d→%d" % [before, after]
+	var elite_before: int = maxi(1, ceili(12.0 / maxf(0.01, before_power)))
+	var elite_after: int = maxi(1, ceili(12.0 / maxf(0.01, after_power)))
+	if elite_before != elite_after:
+		return "Elite %d→%d" % [elite_before, elite_after]
+	return "Comum %d" % before
+
+
+func _update_tooltip(unlocked: bool, preview: bool) -> void:
+	if _skill == null:
+		return
+	var detail: String = ""
+	if _skill.categoria == "forca":
+		var before_power: float = GameManager.get_click_power()
+		var after_power: float = GameManager.get_click_power_with_skill(_skill) if preview else before_power
+		var comum_before: int = maxi(1, ceili(3.0 / maxf(0.01, before_power)))
+		var comum_after: int = maxi(1, ceili(3.0 / maxf(0.01, after_power)))
+		var elite_before: int = maxi(1, ceili(12.0 / maxf(0.01, before_power)))
+		var elite_after: int = maxi(1, ceili(12.0 / maxf(0.01, after_power)))
+		if unlocked:
+			detail = "\nComum: %d cliques · Elite: %d cliques" % [comum_before, elite_before]
+		else:
+			detail = "\nComum: %d → %d cliques · Elite: %d → %d cliques" % [comum_before, comum_after, elite_before, elite_after]
+	tooltip_text = "%s\n%s%s" % [_skill.nome, _skill.descricao, detail]
 
 
 ## Feedback de compra negada (ex.: moedas insuficientes): pisca em vermelho.

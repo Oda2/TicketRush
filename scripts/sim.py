@@ -18,11 +18,11 @@ Premissas do modelo (documentadas em 01-GDD/Balance.md):
 - Posição uniforme no disco de raio 300 px centrado na estação (640, 520), recortado
   para a região inferior visível da tela (y entre 360 e 656; margem lateral 64 px),
   distância mínima 74 px e 24 tentativas; se não houver posição, o spawn é pulado.
-- O raio de acerto ao redor do cursor (categoria Raio) não é modelado; a taxa de
-  cliques representa cliques em um único passageiro por vez (modelo conservador).
-- Habilidades passivas de level up (XP) não são modeladas; a simulação usa apenas a
-  árvore permanente de moedas (modelo conservador).
-- Força é um multiplicador de poder de clique: cliques = ceil(cliques_base / (1 + bonus_forca)).
+- HP contínuo: hp = cliques_base × 10 × escala de HP da estação; dano por clique =
+  10 × multiplicador multiplicativo de Força (+25% por nó).
+- Crítico, combo, knockback e o multi-hit do raio do cursor não são modelados;
+  habilidades passivas de level up (XP) também não. A simulação é conservadora.
+- Escala por estação: +1% de HP e +1% de bilhetes por estação concluída.
 - Após cada estação o bot compra, enquanto puder, a habilidade disponível mais barata
   (empate: valor > forca > tempo > spawn > inicio > raio > xp).
 - XP e nível são rastreados, mas ainda não afetam a renda (não há efeito de nível no GDD).
@@ -41,7 +41,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESOURCES_DIR = os.path.join(ROOT, "resources")
 
 # Parâmetros padrão da Station.gd (exportados na cena)
-STATION_DURACAO = 10.0
+STATION_DURACAO = 30.0
 STATION_RAIO_SPAWN = 300.0
 STATION_INTERVALO_SPAWN = 1.2
 STATION_PASSAGEIROS_INICIAIS = 4
@@ -213,6 +213,7 @@ class Bot:
         self.level = 1
         self.unlocked: set[str] = set()
         self.bonuses: dict[str, float] = {c: 0.0 for c in CATEGORY_PRIORITY}
+        self.bonuses["forca"] = 1.0
         self.skills_by_id = {s.id: s for s in data.skills}
 
     # --- Derivados ---
@@ -243,9 +244,14 @@ class Bot:
     def ticket_value(self) -> int:
         return self.data.balance.ticket_value_base + int(round(self.bonuses["valor"]))
 
-    def clicks_needed(self, cliques_base: int) -> int:
-        click_power = max(0.01, 1.0 + self.bonuses["forca"])
-        return max(1, math.ceil(cliques_base / click_power))
+    def click_damage(self) -> float:
+        return 10.0 * max(0.01, self.bonuses["forca"])
+
+    def hp_for(self, cliques_base: int, station_index: int) -> float:
+        return float(cliques_base) * 10.0 * (1.0 + 0.01 * float(station_index - 1))
+
+    def reward_for(self, base_tickets: int, station_index: int) -> int:
+        return max(1, round(float(base_tickets) * (1.0 + 0.01 * float(station_index - 1))))
 
     # --- Sorteios ---
     def pick_passenger(self) -> PassengerType:
@@ -294,7 +300,10 @@ class Bot:
             candidate = min(candidates, key=lambda s: (s.custo, CATEGORY_PRIORITY.index(s.categoria), s.id))
             self.coins -= candidate.custo
             self.unlocked.add(candidate.id)
-            self.bonuses[candidate.categoria] += candidate.efeito_valor
+            if candidate.categoria == "forca":
+                self.bonuses["forca"] *= (1.0 + candidate.efeito_valor)
+            else:
+                self.bonuses[candidate.categoria] += candidate.efeito_valor
             bought.append(candidate.id)
         return bought
 
@@ -332,17 +341,17 @@ def simulate_station(bot: Bot, click_rate: float, station_index: int) -> Station
             spawns_placed += 1
             alive.append({
                 "pos": pos,
-                "hp": bot.clicks_needed(ptype.cliques_base),
-                "bilhetes": ptype.bilhetes,
+                "hp": bot.hp_for(ptype.cliques_base, station_index),
+                "bilhetes": bot.reward_for(ptype.bilhetes, station_index),
             })
 
-        # 2) Cliques acumulados neste tick.
+        # 2) Cliques acumulados neste tick (dano contínuo).
         click_budget += click_rate * CLICK_TICK
         while click_budget >= 1.0 and alive:
             click_budget -= 1.0
             target = min(alive, key=lambda p: (p["hp"], -p["bilhetes"]))
-            target["hp"] -= 1
-            if target["hp"] <= 0:
+            target["hp"] -= bot.click_damage()
+            if target["hp"] <= 0.0:
                 alive.remove(target)
                 cleared += 1
                 tickets += target["bilhetes"]
@@ -386,7 +395,7 @@ def apply_scenario(data: GameData, scenario: str) -> GameData:
         new_effects = {
             # efeito do tier n (1..7)
             "raio": [15, 15, 15, 15, 20, 20, 20],
-            "forca": [0.15, 0.15, 0.15, 0.15, 0.20, 0.20, 0.20],
+            "forca": [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25],
             "tempo": [2, 2, 2, 2, 3, 3, 3],
             "valor": [1, 1, 1, 2, 2, 3, 3],
             "spawn": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
@@ -445,9 +454,10 @@ def print_report(results: list[StationResult], click_rate: float, total_skills: 
     def station_of_count(target: int) -> int | None:
         return first_station_where(results, lambda r: r.unlocked_count >= target)
 
-    tier1 = station_of_count(6)
-    tier2 = station_of_count(12)
-    tier4 = station_of_count(24)
+    categories = total_skills // 7
+    tier1 = station_of_count(categories)
+    tier2 = station_of_count(categories * 2)
+    tier4 = station_of_count(categories * 4)
     one_category = first_station_where(results, lambda r: _category_maxed(results, r.station))
     all_skills = station_of_count(total_skills)
     average_last = sum(r.earned_coins for r in results[-20:]) / min(20, len(results))
@@ -457,7 +467,6 @@ def print_report(results: list[StationResult], click_rate: float, total_skills: 
         return f"estação {value}" if value is not None else f"não em {len(results)} estações"
 
     print(f"1ª habilidade comprada:      {fmt(station_of_count(1))}")
-    categories = total_skills // 7
     print(f"Todas do tier 1 ({categories}):      {fmt(tier1)}")
     print(f"Todas do tier 2 (50):        {fmt(tier2)}")
     print(f"Todas do tier 4 (300):       {fmt(tier4)}")

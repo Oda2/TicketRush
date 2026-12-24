@@ -3,23 +3,29 @@
 ## Core Game Loop
 
 1. **Main menu**: the game opens on the main menu with **Iniciar Jogo**, **Habilidades**, and **Reiniciar Progresso** (plus current coins, level, and completed stations).
-2. **Station starts**: pressing **Iniciar Jogo** shows the station/HUD and starts the station timer with the effective duration (`10 s` base, modified by Time skills, minimum `3 s`). The train enters from above the screen to the top position.
-3. **Passengers spawn**: an initial wave of `4 + bonus_inicio` passengers spawns immediately; further passengers spawn at the effective interval within the bottom spawn area.
-4. **Player clicks**: the cursor has a circular hit radius; clicking/tapping hits every passenger inside that radius once (minimum 1 click per passenger due to Force bonus formula).
-5. **Passenger boards**: when clicks reach 0, the passenger emits `passenger_boarded`, grants tickets and XP, plays feedback effects, and is removed.
+2. **Station starts**: pressing **Iniciar Jogo** shows the station/HUD and starts the station timer with the effective duration (`30 s` base, modified by Time skills, minimum `3 s`). The train enters from above the screen to the top position.
+3. **Passengers spawn**: an initial wave of `4 + bonus_inicio` passengers spawns immediately; further passengers spawn at the effective interval within the bottom spawn area. HP and ticket rewards scale by +1% per completed station.
+4. **Player clicks**: the cursor has a circular hit radius; clicking/tapping deals continuous damage to every passenger inside that radius (with combo, critical hits, and knockback).
+5. **Passenger boards**: when HP reaches 0, the passenger emits `passenger_boarded`, grants tickets and XP, plays feedback effects, and is removed.
 6. **Station ends**: when the timer expires, remaining passengers are removed without reward and `station_ended` is emitted.
-7. **Coins convert and save**: `GameManager.end_station()` converts `tickets * ticket_value` into coins, increments `stations_completed`, and auto-saves.
-8. **Return to menu**: the train leaves upward off-screen and `Main` returns to the main menu. Coins, XP, level, completed stations, and unlocked skills are preserved. The player can buy skills and start another station.
+7. **Coins convert and save**: `GameManager.end_station()` converts `tickets * ticket_value` into coins, increments `stations_completed`, resets run state, and auto-saves.
+8. **Station summary**: the train leaves upward off-screen and `StationSummary` appears with **Próxima Estação** (starts a new station directly, preserving coins/permanent skills) or **Menu Principal** (returns to the main menu).
 
 ## Detailed Systems
 
-### Clicking, Force, and Ray
+### Clicking, Force, Crit, Combo, and Ray
 
+- **Continuous HP**: passenger HP is `cliques_base × 10 × (1 + 0.01 × stations_completed)`. Damage is a float, so every percentage bonus matters (no click quantization). Passengers show an HP bar and a numeric HP label.
+- **Base damage**: `10` per click (`dano_base_clique`), multiplied by Force/passives/combo and critical hits.
+- **Force**: each node multiplies click damage by `1.25` (`+25%` multiplicative). `click_power = multiplicador_forca × (1 + passive_forca)`; `click_damage = dano_base_clique × click_power`. Three nodes = `1.25^3 ≈ 1.95x`; full category = `1.25^7 ≈ 4.77x`. Skill nodes show breakpoints such as `Comum 3→2` / `Elite 12→10` in the tooltip.
+- **Critical**: base `5%` chance for `×3` damage (`chance_critico`, `multiplicador_critico`); critical hits show a golden `CRIT N` floating number.
+- **Combo**: each click that hits at least one passenger adds one stack (`+2%` damage per stack, cap `25` stacks = `+50%`); clicking empty space resets combo to 0. Current combo is shown in the HUD (`Combo: +X% (Nx)`).
+- **Knockback/grouping**: each hit pulls surviving passengers slightly toward the click center (`min(distance × 0.35, 6 + 4 × sqrt(click_power))`), grouping them for area clicks.
+- **Floating damage numbers**: every hit spawns a rising/fading damage `Label` (added to the passengers parent so it survives boarding).
 - **Hit radius (Ray)**: base `raio_acerto = 55 px`; effective radius is `max(10.0, (raio_acerto + bonus_raio) * (1 + passive_raio))`. Each Ray skill node adds `+15 px` (full category: `+105 px`, total `160 px` before passive multipliers).
 - A visible ring (`HitRing`) follows the mouse cursor and shows the current hit radius.
-- Every left click or touch press calls `Station.process_click_at(world_position)`, which gives one click to every active passenger whose center is within the hit radius. Multiple passengers inside the same ring are hit in the same click.
-- **Force**: each node increases click power by `10%` (tier 1) to `20%` (tiers 2-7). `click_power = 1.0 + bonus_forca + passive_forca`; required clicks are `max(1, ceil(cliques_base / click_power))`. Example: 3 clicks base with 3 Force nodes (`+50%`, power `1.5x`) die in `ceil(3 / 1.5) = 2` hits; full category gives `2.3x` power. Applied when the passenger spawns.
-- Each hit triggers a quick scale tween and a small particle burst; defeat triggers a larger particle burst. The click sound plays once per click that hits at least one passenger.
+- Every left click or touch press calls `Station.process_click_at(world_position)`, which applies damage to every active passenger whose center is within the hit radius.
+- Each hit also triggers a quick scale tween and a small particle burst; defeat triggers a larger particle burst. The click sound plays once per click that hits at least one passenger.
 - Touch positions are converted through the inverse canvas transform; mouse clicks use the global mouse position.
 - Input is handled by `Station._unhandled_input()` so UI buttons (menus, skill tree) consume their own clicks.
 
@@ -41,10 +47,11 @@
 - On level up, the requirement is subtracted from current XP; multiple levels can be gained in one call. `level_changed` and `xp_changed` update the HUD, and each new level emits `level_up_gained` to open the passive choice.
 - **Passive choices**: every level up pauses the station and shows `PassiveChoice` with 3 distinct weighted options from the 24 passive abilities; selecting one stacks its percentage bonus for the rest of the station. See `Passive-Abilities.md`.
 
-### Station Timer and Spawning
+### Station Timer, Spawning, and Scaling
 
-- Base duration: `10 s`; effective duration: `max(3.0, (10.0 + bonus_tempo) * (1 + passive_tempo))`.
+- Base duration: `30 s`; effective duration: `max(3.0, (30.0 + bonus_tempo) * (1 + passive_tempo))`.
 - Base spawn interval: `1.2 s`; effective interval: `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn))`.
+- Station scaling: HP multiplier `1 + 0.01 × stations_completed` and ticket reward multiplier `1 + 0.01 × stations_completed` (both from `BalanceData`).
 - Spawn area: disc of `raio_spawn = 300 px` centered on the station at the bottom center of the screen (`Vector2(640, 520)`). Candidates are constrained to the visible lower region (`spawn_top_limit = 360`, `spawn_margin = 64`), below the train. Ray does not change this radius; it increases the cursor hit radius.
 - Initial wave: `passageiros_iniciais = 4` base, plus `bonus_inicio` from the Start (`inicio`) skill category (`get_passageiros_iniciais(base)`), so each tier adds +1 passenger at station start (maximum 11 with the full category).
 - Spawn positions are uniform within the disc (`sqrt(rand) * radius`), must be inside the visible lower bounds and at least `distancia_minima = 74 px` from other passengers, and use up to `max_tentativas_spawn = 24` attempts. If no free spot is found, that spawn tick is skipped.
@@ -86,6 +93,7 @@ The HUD (`scenes/UI/HUD.tscn`) is visible only during a station and displays in 
 - **XP** (current run XP / XP needed for next level)
 - **Nível** (current run level)
 - **Passivas** (total stacks of run passives acquired)
+- **Combo** (current bonus and stack count)
 - **Timer** (remaining station time plus progress bar)
 
 There is no skills button in the HUD; skills are accessed from the main menu.
@@ -123,10 +131,11 @@ There is no skills button in the HUD; skills are accessed from the main menu.
 
 ### End of Station
 
-1. Timer reaches 0; remaining passengers are removed without rewards.
-2. Tickets convert to coins; station count increments; progress is saved.
+1. Timer reaches 0; remaining passengers are removed without rewards; combo resets.
+2. Tickets convert to coins; station count increments; run XP/level/tickets/passives reset; progress is saved.
 3. After `0.35 s`, the train animates upward off-screen over `0.6 s`.
-4. The main menu appears with updated coins/level/stations; the player can buy skills and start again with all progress and unlocks preserved.
+4. `StationSummary` appears with station number, tickets, coins earned, run level, and total coins.
+5. **Próxima Estação** starts the next station immediately without the menu; **Menu Principal** returns to the main menu. Coins, completed stations, and permanent skills persist across both options.
 
 ## Error Handling
 

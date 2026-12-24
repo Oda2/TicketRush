@@ -7,9 +7,9 @@
 script = ExtResource("1_script")
 id = "forca_punho_firme"
 nome = "Punho Firme"
-descricao = "Aumenta o poder de clique em +5%."
+descricao = "Aumenta o dano por clique em +15%."
 categoria = "forca"
 raridade = "comum"
 peso = 100.0
-efeito_valor = 0.05
+efeito_valor = 0.15
 icone = ExtResource("2_icon")
