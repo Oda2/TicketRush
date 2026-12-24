@@ -54,7 +54,7 @@ The complete Sprint 1 structure was implemented with 7 main files:
 ### CI and Release Pipeline
 
 - Replaced the broken `egorcw/godot-install-action` workflow with official Godot 4.3 stable downloads, binary/template caching, project import validation, startup check, and smoke tests.
-- Added `.github/workflows/release.yml` with a reusable CI test gate, Web export template installation, Web export to `build/`, and `gh-pages` deployment.
+- Added `.github/workflows/release.yml` with a reusable CI test gate, Web export template installation, Web export to `build/`, and `gh-pages` deployment. The deploy job now runs only on tag pushes.
 - Added `export_presets.cfg` with a `Web` preset (no threads/extensions, 1280x720 canvas resize policy).
 - Updated `.gitignore` for Godot builds and local workspace files.
 

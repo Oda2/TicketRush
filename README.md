@@ -63,9 +63,16 @@ The smoke test writes to and deletes the real save file at `user://save.json`.
 GitHub Actions workflows use Godot 4.3 stable:
 
 - **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 125-check smoke test.
-- **`.github/workflows/release.yml`**: runs the CI tests, exports the Web build using the `Web` preset in `export_presets.cfg`, and deploys `build/` to the `gh-pages` branch.
+- **`.github/workflows/release.yml`**: runs only when a tag is pushed (for example `v1.0.0`). It runs the CI tests, exports the Web build using the `Web` preset in `export_presets.cfg`, and deploys `build/` to the `gh-pages` branch.
 
 To enable GitHub Pages, configure the repository to serve from the `gh-pages` branch (`/` root). The deployed build lives at `https://<user>.github.io/TicketRush/`.
+
+To publish a new Web build:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
 
 Local Web export (requires Godot 4.3 Web export templates):
 
