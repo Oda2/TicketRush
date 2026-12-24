@@ -620,6 +620,7 @@ func _test_main_scene_integration() -> void:
 	_check(main_menu.visible == false and station.visible == true and hud.visible == true, "Iniciar Jogo abre estação/HUD")
 	_check(train.visible == true and train.z_index == 100, "trem aparece no topo acima de tudo")
 	_check(station.get_active_passenger_count() == 5, "estação começa com 5 passageiros")
+	(station.get_node("SpawnTimer") as Timer).stop()
 	_check(is_equal_approx(station.tempo_total, 30.0), "duração base da estação = 30s")
 	_check(skill_tree.visible == false, "SkillTree não abre durante a partida")
 	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.1).timeout
@@ -655,6 +656,14 @@ func _test_main_scene_integration() -> void:
 	if passenger == null:
 		main.queue_free()
 		return
+	# Isola o passageiro-alvo: vizinhos dentro do raio de acerto tornariam o teste
+	# dependente da posição aleatória de spawn (crítico/splash/embarque em dobro).
+	passenger.global_position = Vector2(640.0, 480.0)
+	var other_x: float = 90.0
+	for child in passengers_root.get_children():
+		if child is Passenger and child != passenger:
+			(child as Passenger).global_position = Vector2(other_x, 650.0)
+			other_x += 24.0
 	_check(passenger._sprite.texture != null and passenger._sprite.visible and passenger._body.visible, "passageiro com sprite e badge")
 	_check(is_equal_approx(passenger.hp_max, GameManager.get_passenger_hp_max(passenger.data.cliques_base)), "HP máximo = cliques_base x10 escalado")
 	_check(is_equal_approx(passenger.hp_atual, passenger.hp_max), "HP começa cheio")
@@ -683,6 +692,7 @@ func _test_main_scene_integration() -> void:
 	station.process_click_at(miss_click)
 	_check(station.get_combo_stacks() == 0 and combo_label.text.begins_with("Combo: +0%"), "clique vazio zera combo")
 	balance_ref.chance_critico = 1.0
+	station._rng.seed = 12345
 	passenger.hp_max = 500.0
 	passenger.hp_atual = 500.0
 	passenger._refresh_hp_display()
