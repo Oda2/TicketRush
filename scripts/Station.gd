@@ -12,15 +12,17 @@ signal combo_changed(stacks: int, bonus: float)
 const SEGMENTOS_ANEL: int = 64
 
 @export var duracao: float = 12.0
-@export var raio_spawn: float = 300.0
+## Área jogável em coordenadas globais da tela 1280×720: toda a largura
+## abaixo do trem (que ocupa até ~y=255). O topo em y=320 deixa espaço para
+## a barra de HP do passageiro (-50 px) sem encostar no trem, e as margens
+## laterais/inferior mantêm corpo e nome dentro da tela.
+@export var area_jogavel: Rect2 = Rect2(64.0, 320.0, 1152.0, 336.0)
 @export var intervalo_spawn: float = 1.2
 @export var passenger_scene: PackedScene
 @export var passageiros_disponiveis: Array[PassengerData] = []
 @export var passageiros_iniciais: int = 4
 @export var distancia_minima: float = 74.0
 @export var max_tentativas_spawn: int = 24
-@export var spawn_top_limit: float = 360.0
-@export var spawn_margin: float = 64.0
 @export var raio_acerto: float = 55.0
 
 var tempo_total: float = 0.0
@@ -56,6 +58,7 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not _ativa:
 		return
+	_clamp_passengers_to_play_area()
 	_update_hit_ring()
 	_process_conductors(delta)
 	_process_golden(delta)
@@ -174,8 +177,18 @@ func get_effective_duration() -> float:
 	return maxf(GameManager.get_min_station_duration(), duration)
 
 
-func get_effective_spawn_radius() -> float:
-	return maxf(10.0, raio_spawn)
+## Retângulo jogável (coordenadas globais) onde os passageiros nascem e ficam.
+func get_play_area() -> Rect2:
+	return area_jogavel
+
+
+func is_position_in_play_area(global_candidate: Vector2) -> bool:
+	# Bordas inclusivas (Rect2.has_point exclui a borda final, onde o clamp
+	# pode deixar um passageiro encostado).
+	return global_candidate.x >= area_jogavel.position.x \
+		and global_candidate.x <= area_jogavel.end.x \
+		and global_candidate.y >= area_jogavel.position.y \
+		and global_candidate.y <= area_jogavel.end.y
 
 
 func get_effective_initial_passengers() -> int:
@@ -326,7 +339,7 @@ func _spawn_boss() -> void:
 	var data: PassengerData = GameManager.get_boss_passenger_data()
 	if data == null:
 		return
-	_spawn_passenger_with_data(data, false, true, Vector2(0.0, 40.0))
+	_spawn_passenger_with_data(data, false, true, get_play_area().get_center() - global_position)
 
 
 func _spawn_passenger(allow_group_rule: bool = true) -> void:
@@ -373,23 +386,27 @@ func _spawn_passenger_with_data(data: PassengerData, is_golden: bool, is_boss: b
 
 
 func _find_spawn_position() -> Variant:
-	var effective_radius: float = get_effective_spawn_radius()
+	# Distribuição uniforme em toda a área jogável abaixo do trem, sem o
+	# antigo disco de spawn centrado na estação.
 	for _attempt in max_tentativas_spawn:
-		var angle: float = _rng.randf() * TAU
-		var distance: float = sqrt(_rng.randf()) * effective_radius
-		var candidate: Vector2 = Vector2(cos(angle), sin(angle)) * distance
-		if _is_position_in_bounds(candidate) and _is_position_free(candidate):
+		var global_candidate: Vector2 = Vector2(
+			_rng.randf_range(area_jogavel.position.x, area_jogavel.end.x),
+			_rng.randf_range(area_jogavel.position.y, area_jogavel.end.y)
+		)
+		var candidate: Vector2 = global_candidate - global_position
+		if _is_position_free(candidate):
 			return candidate
 	return null
 
 
-func _is_position_in_bounds(candidate: Vector2) -> bool:
-	var viewport_size: Vector2 = get_viewport_rect().size
-	var global_candidate: Vector2 = global_position + candidate
-	return global_candidate.x >= spawn_margin \
-		and global_candidate.x <= viewport_size.x - spawn_margin \
-		and global_candidate.y >= spawn_top_limit \
-		and global_candidate.y <= viewport_size.y - spawn_margin
+## Mantém os passageiros dentro da área jogável mesmo após knockback ou
+## a deriva da regra Ímã, para ninguém sair da região clicável da plataforma.
+func _clamp_passengers_to_play_area() -> void:
+	for child in _passengers_root.get_children():
+		if not (child is Passenger) or child.is_queued_for_deletion():
+			continue
+		var passenger: Passenger = child as Passenger
+		passenger.global_position = passenger.global_position.clamp(area_jogavel.position, area_jogavel.end)
 
 
 func _is_position_free(candidate: Vector2) -> bool:

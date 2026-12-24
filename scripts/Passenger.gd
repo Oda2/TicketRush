@@ -73,7 +73,12 @@ func _process(delta: float) -> void:
 	_idle_time += delta
 	_visual.position.y = sin(_idle_time * 2.4 + _idle_phase) * 3.0
 	if GameManager.has_rule_card("regra_ima_passageiros") and not _boarded and hp_atual > 0.0:
+		# Centro da área jogável abaixo do trem (não o centro da tela, que
+		# fica na altura do trem): a Station expõe o retângulo jogável.
 		var center: Vector2 = get_viewport_rect().size * 0.5
+		var station: Node = get_parent().get_parent() if get_parent() != null else null
+		if station != null and station.has_method("get_play_area"):
+			center = (station.call("get_play_area") as Rect2).get_center()
 		var to_center: Vector2 = center - global_position
 		if to_center.length() > 4.0:
 			global_position += to_center.normalized() * 14.0 * delta
