@@ -8,6 +8,7 @@ extends CanvasLayer
 @onready var _tickets_label: Label = $Root/TopBar/Margin/Row/TicketsLabel
 @onready var _level_label: Label = $Root/TopBar/Margin/Row/LevelLabel
 @onready var _xp_label: Label = $Root/TopBar/Margin/Row/XpLabel
+@onready var _passives_label: Label = $Root/TopBar/Margin/Row/PassivesLabel
 @onready var _station_timer: StationTimer = $Root/TopBar/Margin/Row/StationTimer
 
 
@@ -16,6 +17,7 @@ func _ready() -> void:
 	GameManager.tickets_changed.connect(_on_tickets_changed)
 	GameManager.xp_changed.connect(_on_xp_changed)
 	GameManager.level_changed.connect(_on_level_changed)
+	GameManager.passives_changed.connect(_refresh_passives)
 	_refresh_all()
 
 
@@ -25,6 +27,7 @@ func _refresh_all() -> void:
 	_on_tickets_changed(GameManager.tickets)
 	_on_level_changed(GameManager.level)
 	_refresh_xp()
+	_refresh_passives()
 	_station_timer.set_time(0.0, 0.0)
 
 
@@ -52,3 +55,7 @@ func _on_level_changed(value: int) -> void:
 
 func _refresh_xp() -> void:
 	_xp_label.text = "XP: %d / %d" % [GameManager.xp, GameManager.get_xp_para_proximo_nivel()]
+
+
+func _refresh_passives() -> void:
+	_passives_label.text = "Passivas: %d" % GameManager.get_total_active_passives()

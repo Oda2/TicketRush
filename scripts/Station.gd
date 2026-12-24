@@ -107,7 +107,9 @@ func process_click_at(world_position: Vector2) -> void:
 # =============================================================================
 
 func get_effective_duration() -> float:
-	return maxf(GameManager.get_min_station_duration(), duracao + GameManager.bonus_tempo)
+	var base_duration: float = duracao + GameManager.bonus_tempo
+	var passive_mult: float = 1.0 + GameManager.get_passive_bonus("tempo")
+	return maxf(GameManager.get_min_station_duration(), base_duration * passive_mult)
 
 
 ## Raio da área de spawn ao redor da estação (não é afetado pelo Raio de acerto).
@@ -120,13 +122,34 @@ func get_effective_initial_passengers() -> int:
 	return GameManager.get_passageiros_iniciais(passageiros_iniciais)
 
 
-## Raio de acerto ao redor do cursor: base + bônus da categoria Raio.
+## Raio de acerto ao redor do cursor: (base + bônus da árvore) * bônus de passivas.
 func get_effective_hit_radius() -> float:
-	return maxf(10.0, raio_acerto + float(GameManager.bonus_raio))
+	var base_radius: float = raio_acerto + float(GameManager.bonus_raio)
+	var passive_mult: float = 1.0 + GameManager.get_passive_bonus("raio")
+	return maxf(10.0, base_radius * passive_mult)
 
 
 func get_effective_spawn_interval() -> float:
-	return maxf(GameManager.get_min_spawn_interval(), intervalo_spawn - GameManager.bonus_spawn)
+	var base_interval: float = maxf(0.0, intervalo_spawn - GameManager.bonus_spawn)
+	var passive_speed: float = 1.0 + GameManager.get_passive_bonus("spawn")
+	return maxf(GameManager.get_min_spawn_interval(), base_interval / maxf(0.01, passive_speed))
+
+
+## Reaplica imediatamente passivas de Tempo/Spawn na estação em andamento.
+func apply_passive_timers() -> void:
+	if not _ativa:
+		return
+	var new_total: float = get_effective_duration()
+	var extra_time: float = new_total - tempo_total
+	if extra_time > 0.0:
+		tempo_total = new_total
+		_station_timer.start(_station_timer.time_left + extra_time)
+	var new_interval: float = get_effective_spawn_interval()
+	if new_interval < _spawn_timer.wait_time and _spawn_timer.time_left > 0.0:
+		var ratio: float = clampf(_spawn_timer.time_left / maxf(0.001, _spawn_timer.wait_time), 0.0, 1.0)
+		_spawn_timer.start(new_interval * ratio)
+	else:
+		_spawn_timer.wait_time = new_interval
 
 
 # =============================================================================

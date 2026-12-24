@@ -35,9 +35,10 @@
 
 ### 2. Force (`forca`) - `bonus_forca`
 
-- **Effect per node**: `-1` click required to defeat a passenger.
-- Tiers 1-7: `+1` to `bonus_forca` each (cumulative maximum `+7`).
-- Effective clicks: `max(1, cliques_base - bonus_forca)`.
+- **Effect per node**: increases click power by 10%-20% (tier 1: +10%; tiers 2-7: +20% each).
+- Cumulative bonus: +10%, +30%, +50%, +70%, +90%, +110%, +130% (1.1x to 2.3x click power).
+- Effective click power: `1.0 + bonus_forca + passive_forca`; required clicks: `max(1, ceil(cliques_base / click_power))`.
+- Example: 3-base-click passenger with 3 Force nodes (`+50%`, 1.5x) needs `ceil(3 / 1.5) = 2` clicks.
 - Node IDs: `forca_1` ... `forca_7`.
 
 ### 3. Time (`tempo`) - `bonus_tempo`
@@ -77,18 +78,18 @@
 
 ## Cumulative Effect Examples
 
-### Force (`cliques_necessarios` for a base 12-click passenger)
+### Force (click power and required clicks)
 
-| Tiers Unlocked | `bonus_forca` | Clicks Required |
-|----------------|---------------|-----------------|
-| 0 | 0 | 12 |
-| 1 | 1 | 11 |
-| 2 | 2 | 10 |
-| 3 | 3 | 9 |
-| 4 | 4 | 8 |
-| 5 | 5 | 7 |
-| 6 | 6 | 6 |
-| 7 | 7 | 5 |
+| Tiers Unlocked | `bonus_forca` | Click Power | 3-click Passenger | 12-click Passenger |
+|----------------|---------------|-------------|-------------------|--------------------|
+| 0 | 0% | 1.0x | 3 | 12 |
+| 1 | +10% | 1.1x | 3 | 11 |
+| 2 | +30% | 1.3x | 3 | 10 |
+| 3 | +50% | 1.5x | 2 | 8 |
+| 4 | +70% | 1.7x | 2 | 8 |
+| 5 | +90% | 1.9x | 2 | 7 |
+| 6 | +110% | 2.1x | 2 | 6 |
+| 7 | +130% | 2.3x | 2 | 6 |
 
 ### Ray (effective cursor hit radius, base 55 px)
 

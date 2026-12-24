@@ -50,7 +50,7 @@ Total spawn weight across all 25 active passengers: **695**.
 ### Base Clicks (`cliques_base`)
 
 - Number of clicks needed to defeat the passenger before Force bonuses.
-- Effective clicks at spawn: `max(1, cliques_base - bonus_forca)`.
+- Effective clicks at spawn: `max(1, ceil(cliques_base / (1.0 + bonus_forca + passive_forca)))`.
 - Range: 2 (`comum_veloz`) to 50 (`mega_sorte`) base clicks.
 
 ### Tickets (`bilhetes`)

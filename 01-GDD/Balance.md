@@ -7,9 +7,11 @@
 
 ## Force Formula
 
-- `cliques_necessarios = max(1, cliques_base - bonus_forca)`.
-- `bonus_forca` is the sum of `efeito_valor` (1 per node) from unlocked `forca` skills.
+- `click_power = 1.0 + bonus_forca + passive_forca`.
+- `cliques_necessarios = max(1, ceil(cliques_base / click_power))`.
+- `bonus_forca` is the sum of `efeito_valor` from unlocked `forca` skills: `0.10` for tier 1 and `0.20` for tiers 2-7 (cumulative `1.10` to `2.30` click power; 3 nodes = 1.5x, so 3 base clicks become 2).
 - Minimum of 1 click is always required, even with excessive bonuses.
+- Passive Força abilities add percentage click power during the current station.
 
 ## XP Level Curve
 
@@ -39,9 +41,10 @@ All tiers in a category apply the same flat effect value; see `Skill-Tree.md` fo
 
 ### Force (`bonus_forca`)
 
-- Each node reduces required clicks by `1`.
-- Example: 3 unlocked nodes -> `bonus_forca = 3`.
-- Example: passenger with `cliques_base = 6` needs `3` clicks with 3 Force upgrades.
+- Each node adds click power: tier 1 `+10%`, tiers 2-7 `+20%` each.
+- Example: 3 unlocked nodes -> `bonus_forca = 0.50` (`1.5x` click power).
+- Example: passenger with `cliques_base = 3` needs `ceil(3 / 1.5) = 2` clicks with 3 Force upgrades; `cliques_base = 12` needs `8`.
+- Full category: `bonus_forca = 1.30` (`2.3x` click power).
 
 ### Time (`bonus_tempo`)
 
@@ -75,7 +78,7 @@ All tiers in a category apply the same flat effect value; see `Skill-Tree.md` fo
 
 ## Balance Simulation (`scripts/sim.py`)
 
-The simulation reads the real `.tres` resources and models clicks, spawn placement, initial passenger wave, station timing, skill purchases, XP, and leveling. It uses the fixed 300 px spawn disc clipped to the visible lower region and assumes one passenger hit per click (the cursor hit-radius multi-hit from Ray is not modeled; it is a conservative estimate).
+The simulation reads the real `.tres` resources and models clicks, spawn placement, initial passenger wave, station timing, skill purchases, XP, and leveling. It uses the fixed 300 px spawn disc clipped to the visible lower region, the new multiplicative Force formula, and assumes one passenger hit per click (the cursor hit-radius multi-hit from Ray is not modeled). Run-only passive choices are not modeled, so the real game is faster than the conservative simulation results below.
 
 Run from the project root:
 
@@ -87,22 +90,23 @@ python3 scripts/sim.py --scenario atual --stations 300 --rates 3
 
 - Skill progression:
   - First skill purchased: station 1.
-  - All seven tier-1 nodes (`20` coins each): station 2.
-  - All tier-2 nodes (`50` coins each): station 5.
-  - All tier-4 nodes (`300` coins each): station 13.
-  - First category completed (7 nodes): station 51.
-  - Entire tree (49 nodes): station 77.
+  - All seven tier-1 nodes (`20` coins each): station 3.
+  - All tier-2 nodes (`50` coins each): station 6.
+  - All tier-4 nodes (`300` coins each): station 16.
+  - First category completed (7 nodes): station 79.
+  - Entire tree (49 nodes): station 127.
 - Income:
-  - Average first 10 stations: `157.3` coins/station.
-  - Average last 20 stations: `1142.4` coins/station.
-  - Growth factor: `x7.3`.
+  - Average first 10 stations: `113.6` coins/station.
+  - Average last 20 stations: `585.0` coins/station.
+  - Growth factor: `x5.1`.
 - Effective values at the end:
   - Station duration: `10 s -> 24 s` (`+14 s` from Time).
   - Spawn interval: `1.2 s -> 0.5 s` (`-0.7 s` from Spawn).
   - Ticket value: `5 -> 12` coins (`+7` from Value).
   - Cursor hit radius: `55 px -> 160 px` (`+105 px` from Ray; not modeled in simulation).
   - Initial wave: `4 -> 11` passengers (`+7` from Start).
-  - Level at station 300: `93` (XP accumulation under the linear curve).
+  - Click power: `1.0x -> 2.3x` (`+130%` from Force).
+  - Level at station 300: `65` (XP accumulation under the linear curve; passives not modeled).
 
 ### Alternative scenarios
 
@@ -134,7 +138,8 @@ python3 scripts/sim.py --scenario atual --stations 300 --rates 3
 
 - [Mechanics.md](Mechanics.md): core loop and station flow.
 - [Passenger-Types.md](Passenger-Types.md): detailed passenger definitions.
-- [Skill-Tree.md](Skill-Tree.md): categories, tiers, costs, and effects.
+- [Skill-Tree.md](Skill-Tree.md): permanent categories, tiers, costs, and effects.
+- [Passive-Abilities.md](Passive-Abilities.md): run-only level-up passives and formulas.
 - [Scripts.md](../02-Code/Scripts.md): implementation details and tests.
 - [Devlog.md](../05-Devlog/Devlog.md): development log.
 - `scripts/sim.py`: balance simulation tool.

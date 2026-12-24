@@ -31,6 +31,7 @@ func _run_all() -> void:
 	GameManager.reset_progress()
 
 	_test_catalog()
+	_test_passive_catalog()
 	_test_economy_and_xp()
 	_test_skill_purchase_and_effects()
 	_test_end_station_and_save()
@@ -55,6 +56,44 @@ func _test_catalog() -> void:
 	_check(GameManager.get_skills_by_category("forca")[0].id == "forca_1", "nós ordenados por custo/tier")
 	_check(GameManager.get_min_spawn_interval() == 0.4, "intervalo mínimo de spawn do balance.tres")
 	_check(GameManager.ticket_value == 5, "ticket_value inicial = 5")
+
+
+func _test_passive_catalog() -> void:
+	print("== Habilidades passivas ==")
+	_check(GameManager.passive_catalog.size() == 24, "catálogo deve ter 24 passivas (mínimo 20)")
+	_check(GameManager.passives_by_id.has("tempo_turno_eterno"), "passiva de tempo presente")
+	_check(GameManager.passives_by_id.has("forca_furia"), "passiva de força presente")
+	var rarities: Dictionary = {}
+	var max_time_weight: float = 0.0
+	for passive in GameManager.passive_catalog:
+		rarities[passive.raridade] = true
+		if passive.categoria == "tempo":
+			max_time_weight = maxf(max_time_weight, passive.peso)
+	_check(rarities.has("comum") and rarities.has("incomum") and rarities.has("raro") and rarities.has("epico") and rarities.has("lendario"), "passivas cobrem 5 graus de raridade")
+	_check(max_time_weight < 50.0, "passivas de tempo são raras (peso baixo)")
+
+	var options: Array[PassiveData] = GameManager.roll_passive_options(3)
+	_check(options.size() == 3, "level up sorteia 3 opções de passiva")
+	var seen_ids: Dictionary = {}
+	for option in options:
+		seen_ids[option.id] = true
+	_check(seen_ids.size() == 3, "3 opções sorteadas são distintas")
+
+	GameManager.reset_progress()
+	var tempo_passive: PassiveData = GameManager.passives_by_id["tempo_hora_extra"] as PassiveData
+	var raio_passive: PassiveData = GameManager.passives_by_id["raio_foco_leve"] as PassiveData
+	var forca_passive: PassiveData = GameManager.passives_by_id["forca_furia"] as PassiveData
+	GameManager.apply_passive(tempo_passive)
+	GameManager.apply_passive(raio_passive)
+	GameManager.apply_passive(forca_passive)
+	_check(is_equal_approx(GameManager.get_passive_bonus("tempo"), 0.08), "passiva de tempo aplica +8%")
+	_check(is_equal_approx(GameManager.get_passive_bonus("raio"), 0.04), "passiva de raio aplica +4%")
+	_check(is_equal_approx(GameManager.get_passive_bonus("forca"), 0.20), "passiva de força aplica +20%")
+	_check(GameManager.get_total_active_passives() == 3, "3 passivas ativas na estação")
+	GameManager.apply_passive(forca_passive)
+	_check(is_equal_approx(GameManager.get_passive_bonus("forca"), 0.40), "passivas acumulam stacks")
+	GameManager.start_run_state()
+	_check(GameManager.active_passives.is_empty() and GameManager.xp == 0 and GameManager.level == 1, "iniciar estação zera passivas, XP e nível")
 
 
 func _test_economy_and_xp() -> void:
@@ -103,13 +142,21 @@ func _test_skill_purchase_and_effects() -> void:
 		GameManager.purchase_skill(GameManager.skills_by_id[skill_id] as SkillData)
 	_check(GameManager.ticket_value == 6, "valor_1: ticket_value 5 -> 6")
 	_check(GameManager.bonus_tempo == 2.0, "tempo_1: +2s")
-	_check(GameManager.bonus_forca == 1, "forca_1: +1 de força")
+	_check(is_equal_approx(GameManager.bonus_forca, 0.10), "forca_1: +10% de poder de clique")
 	_check(GameManager.bonus_spawn == 0.1, "spawn_1: -0,10s no intervalo")
 	_check(GameManager.bonus_inicio == 1, "inicio_1: +1 passageiro inicial")
 	_check(GameManager.get_passageiros_iniciais(4) == 5, "passageiros iniciais = base 4 + 1 de início")
 	_check(GameManager.bonus_xp == 0.1, "xp_1: +10% de XP")
-	_check(GameManager.get_cliques_necessarios(3) == 2, "força reduz cliques necessários (3 -> 2)")
-	_check(GameManager.get_cliques_necessarios(1) == 1, "força nunca zera os cliques (mínimo 1)")
+	_check(is_equal_approx(GameManager.get_click_power(), 1.10), "poder de clique = 1.10 com forca_1")
+	_check(GameManager.get_cliques_necessarios(12) == 11, "forca_1: 12 cliques base -> ceil(12/1.1) = 11")
+	_check(GameManager.get_cliques_necessarios(1) == 1, "cliques nunca abaixo de 1")
+
+	# Exemplo de balanceamento: 3 nós de Força = +50% de dano (1,5x poder de clique).
+	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_2"] as SkillData) == true, "compra forca_2")
+	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_3"] as SkillData) == true, "compra forca_3")
+	_check(is_equal_approx(GameManager.bonus_forca, 0.50), "força total = +50% de poder de clique (1,5x)")
+	_check(GameManager.get_cliques_necessarios(3) == 2, "com 1,5x poder, passageiro de 3 cliques morre em 2")
+	_check(GameManager.get_cliques_necessarios(12) == 8, "com 1,5x poder, passageiro de 12 cliques morre em 8")
 
 	GameManager.add_tickets(1)
 	_check(GameManager.tickets == 1 and GameManager.xp == 11, "XP com bônus: 10 * 1,1 = 11")
@@ -125,6 +172,7 @@ func _test_end_station_and_save() -> void:
 	_check(GameManager.tickets == 0, "end_station zera bilhetes")
 	_check(GameManager.coins == coins_before + earned, "end_station soma moedas")
 	_check(GameManager.stations_completed == 1, "end_station incrementa estações completadas")
+	_check(GameManager.xp == 0 and GameManager.level == 1 and GameManager.active_passives.is_empty(), "end_station zera XP, nível e passivas da estação")
 	_check(SaveSystem.has_save(), "auto-save criou user://save.json")
 
 	var raw: Dictionary = SaveSystem.load_game()
@@ -147,11 +195,12 @@ func _test_load_restores_state() -> void:
 	_check(GameManager.coins == expected_coins, "load restaura moedas")
 	_check(GameManager.ticket_value == expected_ticket_value, "load reaplica ticket_value (valor_1)")
 	_check(GameManager.bonus_raio == expected_bonus_raio, "load reaplica bônus de raio")
-	_check(GameManager.bonus_tempo == 2.0 and GameManager.bonus_forca == 1, "load reaplica tempo e força")
+	_check(GameManager.bonus_tempo == 2.0 and is_equal_approx(GameManager.bonus_forca, 0.5), "load reaplica tempo e força (1,5x)")
 	_check(GameManager.bonus_inicio == 1, "load reaplica bônus de início")
+	_check(GameManager.xp == 0 and GameManager.level == 1 and GameManager.tickets == 0, "load inicia XP, nível e bilhetes zerados")
 	_check(GameManager.stations_completed == 1, "load restaura estações completadas")
 	_check(GameManager.is_skill_unlocked("raio_1") and GameManager.is_skill_unlocked("valor_1"), "load restaura habilidades")
-	_check(GameManager.unlocked_skills.size() == 9, "9 habilidades restauradas")
+	_check(GameManager.unlocked_skills.size() == 11, "11 habilidades restauradas")
 
 
 func _test_main_scene_integration() -> void:
@@ -169,8 +218,9 @@ func _test_main_scene_integration() -> void:
 	var skill_tree: SkillTree = main.get_node("SkillTreeLayer/SkillTree") as SkillTree
 	var train: Train = main.get_node("Train") as Train
 	var main_menu: MainMenu = main.get_node("MainMenu") as MainMenu
+	var passive_choice: PassiveChoice = main.get_node("PassiveChoice") as PassiveChoice
 
-	_check(station != null and hud != null and skill_tree != null and train != null and main_menu != null, "Main instancia Station, Train, HUD, SkillTree e MainMenu")
+	_check(station != null and hud != null and skill_tree != null and train != null and main_menu != null and passive_choice != null, "Main instancia Station, Train, HUD, SkillTree, MainMenu e PassiveChoice")
 	_check(main_menu.visible == true and station.visible == false and hud.visible == false and train.visible == false, "menu principal aparece primeiro (jogo oculto)")
 	_check(skill_tree.visible == false, "SkillTree começa oculta")
 	_check(station.get_active_passenger_count() == 0, "nenhum passageiro antes de iniciar o jogo")
@@ -215,7 +265,7 @@ func _test_main_scene_integration() -> void:
 	# Compra forca_1 e inicio_1 para validar efeitos no spawn/quantidade inicial.
 	GameManager.add_coins(20)
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_1"] as SkillData) == true, "compra forca_1")
-	_check(GameManager.bonus_forca == 1, "forca_1 aplica +1 de força")
+	_check(is_equal_approx(GameManager.bonus_forca, 0.10), "forca_1 aplica +10% de poder de clique")
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["inicio_1"] as SkillData) == true, "compra inicio_1")
 	_check(GameManager.bonus_inicio == 1, "inicio_1 aplica +1 passageiro inicial")
 
@@ -248,11 +298,13 @@ func _test_main_scene_integration() -> void:
 	var tickets_label: Label = hud.get_node("Root/TopBar/Margin/Row/TicketsLabel") as Label
 	var xp_label: Label = hud.get_node("Root/TopBar/Margin/Row/XpLabel") as Label
 	var level_label: Label = hud.get_node("Root/TopBar/Margin/Row/LevelLabel") as Label
+	var passives_label: Label = hud.get_node("Root/TopBar/Margin/Row/PassivesLabel") as Label
 	var timer_label: Label = hud.get_node("Root/TopBar/Margin/Row/StationTimer/VBox/TimerLabel") as Label
 	_check(coins_label.text.begins_with("Moedas:"), "HUD exibe Moedas")
 	_check(tickets_label.text.begins_with("Bilhetes:"), "HUD exibe Bilhetes")
 	_check(xp_label.text.begins_with("XP:"), "HUD exibe XP")
 	_check(level_label.text.begins_with("Nível:"), "HUD exibe Nível")
+	_check(passives_label.text.begins_with("Passivas:"), "HUD exibe Passivas")
 	_check(timer_label.text.begins_with("Timer:"), "HUD exibe Timer")
 
 	# --- Clique por raio ao redor do cursor ---
@@ -274,7 +326,7 @@ func _test_main_scene_integration() -> void:
 	_check(passenger._sprite.texture != null and passenger._sprite.visible, "passageiro usa sprite de personagem 2D")
 	_check(passenger._body.visible, "corpo colorido permanece como fundo do personagem")
 	_check(passenger.cliques_restantes == GameManager.get_cliques_necessarios(passenger.data.cliques_base), "HP inicial do passageiro usa get_cliques_necessarios (com força)")
-	_check(passenger.cliques_restantes == maxi(1, passenger.data.cliques_base - 1), "força reduz os cliques do passageiro ao nascer")
+	_check(passenger.cliques_restantes == maxi(1, ceili(float(passenger.data.cliques_base) / 1.1)), "força de +10% aplica poder de clique ao nascer")
 	var bilhetes_do_passageiro: int = passenger.data.bilhetes
 	var cliques_para_derrubar: int = passenger.cliques_restantes
 	var tickets_before: int = GameManager.tickets
@@ -296,6 +348,34 @@ func _test_main_scene_integration() -> void:
 
 	await get_tree().process_frame
 	_check(station.get_active_passenger_count() == 4, "passageiro removido após embarque (restam 4 da onda inicial)")
+
+	# --- Level up durante a estação: 3 opções de passivas e pausa ---
+	GameManager.start_run_state()
+	GameManager.add_xp(100)
+	await get_tree().process_frame
+	_check(passive_choice.visible == true and get_tree().paused == true, "level up abre a escolha de passivas e pausa a estação")
+	_check(passive_choice._current_options.size() == 3, "escolha de level up mostra 3 opções")
+	var option1: Button = passive_choice.get_node("Root/Center/Panel/Margin/VBox/Options/Option1") as Button
+	var option2: Button = passive_choice.get_node("Root/Center/Panel/Margin/VBox/Options/Option2") as Button
+	var option3: Button = passive_choice.get_node("Root/Center/Panel/Margin/VBox/Options/Option3") as Button
+	_check(option1.visible and option2.visible and option3.visible, "3 cards de passiva ficam visíveis")
+	var chosen_passive: PassiveData = passive_choice._current_options[0]
+	option1.pressed.emit()
+	await get_tree().process_frame
+	_check(passive_choice.visible == false and get_tree().paused == false, "escolher passiva fecha a tela e retoma a estação")
+	_check(GameManager.active_passives.has(chosen_passive.id) and GameManager.get_total_active_passives() == 1, "passiva escolhida é aplicada na run")
+	_check(passives_label.text == "Passivas: 1", "HUD atualiza contador de passivas")
+
+	# Passivas percentuais afetam os valores efetivos da estação (delta independente do sorteio).
+	var radius_before: float = station.get_effective_hit_radius()
+	var raio_passive: PassiveData = GameManager.passives_by_id["raio_foco_leve"] as PassiveData
+	GameManager.apply_passive(raio_passive)
+	_check(is_equal_approx(station.get_effective_hit_radius() - radius_before, 70.0 * 0.04), "passiva de raio aumenta o raio de acerto em 4%")
+	var duration_before: float = station.get_effective_duration()
+	var tempo_passive: PassiveData = GameManager.passives_by_id["tempo_hora_extra"] as PassiveData
+	GameManager.apply_passive(tempo_passive)
+	_check(is_equal_approx(station.get_effective_duration() - duration_before, (10.0 + GameManager.bonus_tempo) * 0.08), "passiva de tempo aumenta a duração em 8%")
+	_check(passives_label.text == "Passivas: 3", "HUD atualiza contador com 3 passivas")
 
 	main.queue_free()
 	await get_tree().process_frame
@@ -324,6 +404,7 @@ func _test_station_end_and_autosave() -> void:
 	var menu_start_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/StartButton") as Button
 	menu_start_button.pressed.emit()
 	await get_tree().process_frame
+	GameManager.apply_passive(GameManager.passives_by_id["tempo_ritmo_leve"] as PassiveData)
 
 	# Derruba o primeiro passageiro para garantir bilhetes > 0.
 	var passengers_root: Node2D = station.get_node("Passengers") as Node2D
@@ -342,6 +423,7 @@ func _test_station_end_and_autosave() -> void:
 	_check(GameManager.tickets == 0, "bilhetes zerados no fim da estação")
 	_check(GameManager.coins == coins_before + tickets_esperados * 5, "moedas = bilhetes * 5")
 	_check(GameManager.coins > 0, "moedas creditadas")
+	_check(GameManager.xp == 0 and GameManager.level == 1 and GameManager.active_passives.is_empty(), "fim da estação zera XP, nível e passivas")
 	_check(SaveSystem.has_save(), "auto-save gravado no fim da estação")
 	var saved: Dictionary = SaveSystem.load_game()
 	_check(int(saved.get("stations_completed", 0)) == 1, "save pós-estação contém stations_completed = 1")
@@ -380,6 +462,7 @@ func _test_menu_reset() -> void:
 	GameManager.purchase_skill(GameManager.skills_by_id["inicio_1"] as SkillData)
 	GameManager.add_tickets(2)
 	GameManager.add_xp(120)
+	GameManager.apply_passive(GameManager.passives_by_id["raio_foco_leve"] as PassiveData)
 	_check(SaveSystem.has_save(), "progresso e save existem antes do reset")
 	_check(GameManager.unlocked_skills.has("raio_1") and GameManager.unlocked_skills.has("inicio_1"), "habilidades desbloqueadas antes do reset")
 
@@ -396,6 +479,7 @@ func _test_menu_reset() -> void:
 	_check(GameManager.coins == 0 and GameManager.tickets == 0 and GameManager.xp == 0, "reset zera moedas, bilhetes e XP")
 	_check(GameManager.level == 1 and GameManager.stations_completed == 0, "reset zera nível e estações")
 	_check(GameManager.unlocked_skills.is_empty() and GameManager.bonus_raio == 0 and GameManager.bonus_inicio == 0, "reset apaga habilidades e bônus")
+	_check(GameManager.active_passives.is_empty(), "reset apaga passivas da run")
 	_check(GameManager.ticket_value == 5, "reset restaura ticket_value base")
 	_check(SaveSystem.has_save() == false, "reset apaga o save")
 	var coins_label: Label = main_menu.get_node("Root/Center/Panel/Margin/VBox/Stats/CoinsLabel") as Label

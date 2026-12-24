@@ -6,8 +6,9 @@ TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriv
 
 - **Main menu** with **Iniciar Jogo** (start a station), **Habilidades** (buy upgrades between runs), and **Reiniciar Progresso** (reset coins, skills, level, and stations with confirmation).
 - **Click/tap around passengers**: every click hits all passengers inside the cursor's circular hit radius (the ring follows the mouse).
-- **Force skills** reduce the number of clicks needed to defeat each passenger; **Ray skills** increase the cursor hit radius.
-- **Earn tickets and XP** when a passenger boards the train.
+- **Force skills** increase click power by 10%-20% per node, reducing required clicks proportionally (`cliques = ceil(cliques_base / click_power)`); **Ray skills** increase the cursor hit radius.
+- **Earn tickets and XP** when a passenger boards the train. XP starts at 0 every station; each level up pauses the station and offers **3 passive ability choices**.
+- **Passive abilities** are run-only upgrades (24 variations across 5 rarity grades); they stack during the station and reset when the station ends.
 - **Initial wave**: each station starts with 4 passengers at once (plus the Start/`inicio` skill bonus).
 - **Bottom spawn area**: passengers spawn in a 300 px radius around the lower center of the screen, kept inside the visible area below the train.
 - **End each station** to convert tickets into coins (`1 ticket = 5 base coins`), auto-save, and return to the main menu with your progress preserved.
@@ -18,7 +19,7 @@ TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriv
 | Category | Effect per node | Cap at tier 7 |
 |----------|-----------------|---------------|
 | Ray (`raio`) | +15 px cursor hit radius | +105 px (160 px total) |
-| Force (`forca`) | -1 click required per passenger (minimum 1) | -7 clicks |
+| Force (`forca`) | +10% (tier 1) / +20% (tiers 2-7) click power | +130% (2.3x click power) |
 | Time (`tempo`) | +2 s station duration | +14 s |
 | Value (`valor`) | +1 coin per ticket | +7 coins/ticket |
 | Spawn (`spawn`) | -0.1 s spawn interval (minimum 0.4 s) | -0.7 s |
@@ -65,7 +66,7 @@ The smoke test writes to and deletes the real save file at `user://save.json`.
 
 GitHub Actions workflows use Godot 4.3 stable:
 
-- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 138-check smoke test.
+- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 171-check smoke test.
 - **`.github/workflows/release.yml`**: runs only when a tag is pushed (for example `v1.0.0`). It runs the CI tests, exports the Web build using the `Web` preset in `export_presets.cfg`, and deploys `build/` to the `gh-pages` branch.
 
 To enable GitHub Pages, configure the repository to serve from the `gh-pages` branch (`/` root). The deployed build lives at `https://<user>.github.io/TicketRush/`.
@@ -103,6 +104,7 @@ godot --headless --path . --export-release "Web" build/index.html
 ├── resources/
 │   ├── balance.tres        # BalanceData resource
 │   ├── passengers/         # 25 PassengerData resources
+│   ├── passives/           # 24 run-only PassiveData resources
 │   └── skills/             # 49 SkillData resources (7 categories x 7 tiers)
 ├── scenes/                 # Main, MainMenu, Station, Train, Passenger, SkillTree, UI
 ├── scripts/                # GDScript game logic and simulation tool
@@ -117,7 +119,8 @@ godot --headless --path . --export-release "Web" build/index.html
 - [Design Summary](01-GDD/Design-Summary.md): knowledge base index and architecture overview.
 - [Mechanics](01-GDD/Mechanics.md): core loop, station flow, UI, save system.
 - [Passenger Types](01-GDD/Passenger-Types.md): full passenger table and spawning rules.
-- [Skill Tree](01-GDD/Skill-Tree.md): categories, tiers, costs, and effects.
+- [Skill Tree](01-GDD/Skill-Tree.md): permanent coin-based categories, tiers, costs, and effects.
+- [Passive Abilities](01-GDD/Passive-Abilities.md): run-only level-up passives, rarities, weights, and formulas.
 - [Balance](01-GDD/Balance.md): formulas, constants, and simulation results.
 - [Scripts](02-Code/Scripts.md): script responsibilities and test coverage.
 - [Devlog](05-Devlog/Devlog.md): chronological development notes.

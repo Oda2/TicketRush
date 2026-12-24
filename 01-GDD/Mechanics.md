@@ -15,10 +15,10 @@
 
 ### Clicking, Force, and Ray
 
-- **Hit radius (Ray)**: base `raio_acerto = 55 px`; effective radius is `max(10.0, raio_acerto + bonus_raio)`. Each Ray skill node adds `+15 px` (full category: `+105 px`, total `160 px`).
+- **Hit radius (Ray)**: base `raio_acerto = 55 px`; effective radius is `max(10.0, (raio_acerto + bonus_raio) * (1 + passive_raio))`. Each Ray skill node adds `+15 px` (full category: `+105 px`, total `160 px` before passive multipliers).
 - A visible ring (`HitRing`) follows the mouse cursor and shows the current hit radius.
 - Every left click or touch press calls `Station.process_click_at(world_position)`, which gives one click to every active passenger whose center is within the hit radius. Multiple passengers inside the same ring are hit in the same click.
-- **Force**: formula `cliques_necessarios = max(1, cliques_base - bonus_forca)`, applied when the passenger spawns. Each Force skill node adds 1 to `bonus_forca` (maximum 7), but required clicks never fall below 1.
+- **Force**: each node increases click power by `10%` (tier 1) to `20%` (tiers 2-7). `click_power = 1.0 + bonus_forca + passive_forca`; required clicks are `max(1, ceil(cliques_base / click_power))`. Example: 3 clicks base with 3 Force nodes (`+50%`, power `1.5x`) die in `ceil(3 / 1.5) = 2` hits; full category gives `2.3x` power. Applied when the passenger spawns.
 - Each hit triggers a quick scale tween and a small particle burst; defeat triggers a larger particle burst. The click sound plays once per click that hits at least one passenger.
 - Touch positions are converted through the inverse canvas transform; mouse clicks use the global mouse position.
 - Input is handled by `Station._unhandled_input()` so UI buttons (menus, skill tree) consume their own clicks.
@@ -33,16 +33,18 @@
 
 ### Experience and Leveling
 
-- XP per ticket: `round(bilhetes * xp_per_ticket * (1 + bonus_xp))`, where `xp_per_ticket = 10`.
+- XP per ticket: `round(bilhetes * xp_per_ticket * (1 + bonus_xp) * (1 + passive_xp))`, where `xp_per_ticket = 10`.
 - Each XP skill node adds `0.1` (`+10%`) to `bonus_xp`.
 - Level requirement formula: `max(1, round(xp_base_per_level * level ^ xp_level_exponent))`.
 - Defaults: `xp_base_per_level = 100`, `xp_level_exponent = 1.0` (linear curve).
-- On level up, the requirement is subtracted from current XP; multiple levels can be gained in one call. `level_changed` and `xp_changed` signals update the HUD/menu.
+- **Run-only XP**: XP, level, tickets, and passives always start at zero/level 1 when a station starts and reset when the station ends. They are not restored from the save file.
+- On level up, the requirement is subtracted from current XP; multiple levels can be gained in one call. `level_changed` and `xp_changed` update the HUD, and each new level emits `level_up_gained` to open the passive choice.
+- **Passive choices**: every level up pauses the station and shows `PassiveChoice` with 3 distinct weighted options from the 24 passive abilities; selecting one stacks its percentage bonus for the rest of the station. See `Passive-Abilities.md`.
 
 ### Station Timer and Spawning
 
-- Base duration: `10 s`; effective duration: `max(station_duration_min, duracao + bonus_tempo)` = `max(3.0, 10.0 + bonus_tempo)`.
-- Base spawn interval: `1.2 s`; effective interval: `max(spawn_interval_min, intervalo_spawn - bonus_spawn)` = `max(0.4, 1.2 - bonus_spawn)`.
+- Base duration: `10 s`; effective duration: `max(3.0, (10.0 + bonus_tempo) * (1 + passive_tempo))`.
+- Base spawn interval: `1.2 s`; effective interval: `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn))`.
 - Spawn area: disc of `raio_spawn = 300 px` centered on the station at the bottom center of the screen (`Vector2(640, 520)`). Candidates are constrained to the visible lower region (`spawn_top_limit = 360`, `spawn_margin = 64`), below the train. Ray does not change this radius; it increases the cursor hit radius.
 - Initial wave: `passageiros_iniciais = 4` base, plus `bonus_inicio` from the Start (`inicio`) skill category (`get_passageiros_iniciais(base)`), so each tier adds +1 passenger at station start (maximum 11 with the full category).
 - Spawn positions are uniform within the disc (`sqrt(rand) * radius`), must be inside the visible lower bounds and at least `distancia_minima = 74 px` from other passengers, and use up to `max_tentativas_spawn = 24` attempts. If no free spot is found, that spawn tick is skipped.
@@ -59,10 +61,10 @@
 ### Save System
 
 - Save file: `user://save.json` (JSON, `SAVE_VERSION = 1`).
-- Persisted fields: `coins`, `tickets`, `xp`, `level`, `unlocked_skills`, `stations_completed`, plus `version` and `saved_at`.
-- Auto-save occurs at the end of each station and immediately after purchasing a skill.
-- Load occurs in `GameManager._ready()` after the skill catalog is loaded; unknown skill IDs in older saves are ignored and bonuses are recomputed.
-- Starting a new station from the menu never resets progress. `GameManager.reset_progress()` only clears in-memory state for tests/development.
+- Persisted progress: `coins`, `unlocked_skills`, `stations_completed` (the schema still writes `tickets`/`xp`/`level`, but they are always reset to 0/1 on load and at station end).
+- Auto-save occurs at the end of each station and immediately after purchasing a permanent skill.
+- Load occurs in `GameManager._ready()` after the catalogs are loaded; unknown skill IDs in older saves are ignored and bonuses are recomputed. XP, level, tickets, and active passives are always initialised to zero/level 1.
+- Starting a new station from the menu never resets coins/permanent skills/stations, but resets XP, level, tickets, and passives for the new run. `GameManager.reset_progress()` only clears in-memory state for tests/development.
 
 ## User Interface
 
@@ -81,11 +83,18 @@ The HUD (`scenes/UI/HUD.tscn`) is visible only during a station and displays in 
 
 - **Moedas** (coins)
 - **Bilhetes** (tickets)
-- **XP** (current XP / XP needed for next level)
-- **Nível** (player level)
+- **XP** (current run XP / XP needed for next level)
+- **Nível** (current run level)
+- **Passivas** (total stacks of run passives acquired)
 - **Timer** (remaining station time plus progress bar)
 
 There is no skills button in the HUD; skills are accessed from the main menu.
+
+### Passive Choice (during game)
+
+- `PassiveChoice.tscn` is a modal overlay (layer 50) that appears whenever the player levels up during a station.
+- Shows 3 cards with rarity label, name, and effect; cards are colored by rarity (`comum`, `incomum`, `raro`, `epico`, `lendario`).
+- While visible, the scene tree is paused; choosing a card applies its passive immediately, closes/hides the modal, and resumes the station (or opens the next queued choice if multiple levels were gained at once).
 
 ### Skill Tree
 
@@ -109,7 +118,8 @@ There is no skills button in the HUD; skills are accessed from the main menu.
 2. An initial wave spawns in the lower spawn area; more passengers spawn at intervals and float gently.
 3. Moving the mouse moves the hit radius ring; clicking/tapping hits every passenger inside the ring.
 4. Defeated passengers board the train, granting tickets and XP and updating the HUD.
-5. The player cannot open the skill tree during this phase.
+5. Reaching a new level opens the 3-choice passive modal and pauses the station until a card is chosen.
+6. The player cannot open the permanent skill tree during this phase.
 
 ### End of Station
 

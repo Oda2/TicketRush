@@ -20,6 +20,9 @@ Premissas do modelo (documentadas em 01-GDD/Balance.md):
   distância mínima 74 px e 24 tentativas; se não houver posição, o spawn é pulado.
 - O raio de acerto ao redor do cursor (categoria Raio) não é modelado; a taxa de
   cliques representa cliques em um único passageiro por vez (modelo conservador).
+- Habilidades passivas de level up (XP) não são modeladas; a simulação usa apenas a
+  árvore permanente de moedas (modelo conservador).
+- Força é um multiplicador de poder de clique: cliques = ceil(cliques_base / (1 + bonus_forca)).
 - Após cada estação o bot compra, enquanto puder, a habilidade disponível mais barata
   (empate: valor > forca > tempo > spawn > inicio > raio > xp).
 - XP e nível são rastreados, mas ainda não afetam a renda (não há efeito de nível no GDD).
@@ -241,7 +244,8 @@ class Bot:
         return self.data.balance.ticket_value_base + int(round(self.bonuses["valor"]))
 
     def clicks_needed(self, cliques_base: int) -> int:
-        return max(1, cliques_base - int(round(self.bonuses["forca"])))
+        click_power = max(0.01, 1.0 + self.bonuses["forca"])
+        return max(1, math.ceil(cliques_base / click_power))
 
     # --- Sorteios ---
     def pick_passenger(self) -> PassengerType:
@@ -382,7 +386,7 @@ def apply_scenario(data: GameData, scenario: str) -> GameData:
         new_effects = {
             # efeito do tier n (1..7)
             "raio": [15, 15, 15, 15, 20, 20, 20],
-            "forca": [1, 1, 1, 1, 2, 2, 2],
+            "forca": [0.15, 0.15, 0.15, 0.15, 0.20, 0.20, 0.20],
             "tempo": [2, 2, 2, 2, 3, 3, 3],
             "valor": [1, 1, 1, 2, 2, 3, 3],
             "spawn": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],

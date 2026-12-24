@@ -16,9 +16,12 @@ const TRAIN_HIDDEN_POSITION: Vector2 = Vector2(640, -240)
 @onready var _hud: HUD = $HUD
 @onready var _main_menu: MainMenu = $MainMenu
 @onready var _skill_tree: SkillTree = $SkillTreeLayer/SkillTree
+@onready var _passive_choice: PassiveChoice = $PassiveChoice
 
 ## Evita iniciar duas estações enquanto uma estação ou animação está em andamento.
 var _game_active: bool = false
+## Níveis alcançados durante a estação que ainda precisam abrir a escolha de passiva.
+var _pending_level_ups: Array[int] = []
 
 
 func _ready() -> void:
@@ -29,12 +32,17 @@ func _ready() -> void:
 	_main_menu.start_game_requested.connect(_on_main_menu_start_requested)
 	_main_menu.skills_requested.connect(_on_main_menu_skills_requested)
 	_skill_tree.closed.connect(_on_skill_tree_closed)
+	_passive_choice.passive_selected.connect(_on_passive_selected)
+	GameManager.level_up_gained.connect(_on_level_up_gained)
 	_show_main_menu()
 
 
 ## Volta para o menu principal, escondendo os elementos da estação.
 func _show_main_menu() -> void:
 	_game_active = false
+	_pending_level_ups.clear()
+	_passive_choice.hide_choice()
+	get_tree().paused = false
 	_station.visible = false
 	_train.visible = false
 	_train.position = TRAIN_HIDDEN_POSITION
@@ -48,6 +56,9 @@ func start_run() -> void:
 	if _game_active:
 		return
 	_game_active = true
+	_pending_level_ups.clear()
+	_passive_choice.hide_choice()
+	GameManager.start_run_state()
 	_main_menu.visible = false
 	_station.visible = true
 	_hud.visible = true
@@ -81,6 +92,9 @@ func _on_station_time_changed(time_left: float, time_total: float) -> void:
 
 func _on_station_ended() -> void:
 	_game_active = false
+	_pending_level_ups.clear()
+	_passive_choice.hide_choice()
+	get_tree().paused = false
 	GameManager.end_station()
 	_hud.update_station_timer(0.0, 0.0)
 	# Pequena pausa para o jogador perceber o fim da estação antes do trem partir.
@@ -91,3 +105,32 @@ func _on_station_ended() -> void:
 
 func _on_passenger_boarded(bilhetes: int, _position: Vector2) -> void:
 	_train.notify_boarding(bilhetes)
+
+
+func _on_level_up_gained(new_level: int) -> void:
+	if not _game_active:
+		return
+	_pending_level_ups.append(new_level)
+	_try_show_next_passive_choice()
+
+
+func _try_show_next_passive_choice() -> void:
+	if not _game_active or _passive_choice.visible or _pending_level_ups.is_empty():
+		return
+	var new_level: int = _pending_level_ups.pop_front()
+	var options: Array[PassiveData] = GameManager.roll_passive_options(3)
+	if options.is_empty():
+		_try_show_next_passive_choice()
+		return
+	get_tree().paused = true
+	_passive_choice.show_choice(options, new_level)
+
+
+func _on_passive_selected(passive: PassiveData) -> void:
+	GameManager.apply_passive(passive)
+	_station.apply_passive_timers()
+	_passive_choice.hide_choice()
+	if not _pending_level_ups.is_empty():
+		_try_show_next_passive_choice()
+	else:
+		get_tree().paused = false

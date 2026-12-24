@@ -1,0 +1,103 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/PassiveChoice.gd" id="1_choice"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_passive_panel"]
+bg_color = Color(0.085, 0.11, 0.17, 0.99)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.45, 0.68, 1, 0.7)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+
+[node name="PassiveChoice" type="CanvasLayer"]
+process_mode = 3
+layer = 50
+visible = false
+script = ExtResource("1_choice")
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Dimmer" type="ColorRect" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.02, 0.03, 0.06, 0.82)
+
+[node name="Center" type="CenterContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Root/Center"]
+custom_minimum_size = Vector2(980, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_passive_panel")
+
+[node name="Margin" type="MarginContainer" parent="Root/Center/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
+
+[node name="VBox" type="VBoxContainer" parent="Root/Center/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Root/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 25
+text = "Nível 2 — Escolha uma habilidade passiva"
+horizontal_alignment = 1
+
+[node name="Subtitle" type="Label" parent="Root/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.7)
+theme_override_font_sizes/font_size = 14
+text = "As habilidades passivas valem apenas durante esta estação e são perdidas ao finalizar."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Options" type="HBoxContainer" parent="Root/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="Option1" type="Button" parent="Root/Center/Panel/Margin/VBox/Options"]
+custom_minimum_size = Vector2(290, 190)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Opção 1"
+alignment = 1
+
+[node name="Option2" type="Button" parent="Root/Center/Panel/Margin/VBox/Options"]
+custom_minimum_size = Vector2(290, 190)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Opção 2"
+alignment = 1
+
+[node name="Option3" type="Button" parent="Root/Center/Panel/Margin/VBox/Options"]
+custom_minimum_size = Vector2(290, 190)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "Opção 3"
+alignment = 1
