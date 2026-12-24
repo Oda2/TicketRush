@@ -22,7 +22,9 @@ Premissas do modelo (documentadas em 01-GDD/Balance.md):
   10 × multiplicador multiplicativo de Força (+25% por nó).
 - Crítico, combo, knockback e o multi-hit do raio do cursor não são modelados;
   habilidades passivas de level up (XP) também não. A simulação é conservadora.
-- Escala por estação: +1% de HP e +1% de bilhetes por estação concluída.
+- Escala por estação: HP ×1.04 e bilhetes ×1.05 por estação concluída.
+- Tiers de passageiros, mix/rampa, boss e desbloqueios de linha não são modelados
+  nesta versão da simulação (equivale a ficar no Tier 1).
 - Após cada estação o bot compra, enquanto puder, a habilidade disponível mais barata
   (empate: valor > forca > tempo > spawn > inicio > raio > xp).
 - XP e nível são rastreados, mas ainda não afetam a renda (não há efeito de nível no GDD).
@@ -248,10 +250,10 @@ class Bot:
         return 10.0 * max(0.01, self.bonuses["forca"])
 
     def hp_for(self, cliques_base: int, station_index: int) -> float:
-        return float(cliques_base) * 10.0 * (1.0 + 0.01 * float(station_index - 1))
+        return float(cliques_base) * 10.0 * pow(1.04, float(station_index - 1))
 
     def reward_for(self, base_tickets: int, station_index: int) -> int:
-        return max(1, round(float(base_tickets) * (1.0 + 0.01 * float(station_index - 1))))
+        return max(1, round(float(base_tickets) * pow(1.05, float(station_index - 1))))
 
     # --- Sorteios ---
     def pick_passenger(self) -> PassengerType:

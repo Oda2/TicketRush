@@ -9,5 +9,6 @@ nome = "High Roller"
 cliques_base = 30
 bilhetes = 20
 spawn_weight = 2.0
+tier = 5
 cor = Color(1.000, 0.345, 0.345, 1)
 sprite = ExtResource("2_sprite")

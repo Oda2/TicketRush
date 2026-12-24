@@ -7,14 +7,16 @@
 
 ## Combat and Force Formula (Phase 1)
 
-- Continuous HP: `hp = cliques_base × 10 × (1 + 0.01 × stations_completed)` (scaled from `BalanceData`).
+- Continuous HP: `hp = cliques_base × 10 × 1.04 ^ stations_completed` (scaled from `BalanceData`).
 - Damage per click: `dano = 10 × multiplicador_forca × (1 + passive_forca) × (1 + combo_bonus)`.
 - `multiplicador_forca = 1.25 ^ forca_rank` (`+25%` multiplicative per node): `1.25x` ... `4.77x`.
-- Breakpoint estimate: `cliques_necessarios = max(1, ceil(cliques_base / click_power))`. With 3 Force nodes (`1.25^3 ≈ 1.95x`), a Comum (30 HP) dies in 2 clicks; 5 nodes (`3.05x`) one-shot it.
+- Breakpoint estimate: `cliques_necessarios = max(1, ceil(hp / click_damage))`. With 3 Force nodes (`1.25^3 ≈ 1.95x`), a Comum (30 HP at station 1) dies in 2 clicks; 5 nodes (`3.05x`) one-shot it.
 - Critical: base `5%` chance for `×3` damage.
 - Combo: `+2%` per stack up to `25` stacks (`+50%`); empty clicks reset combo to 0.
 - Knockback pulls survivors toward the click center (grouping for area clicks).
-- Station scaling: HP and ticket rewards multiply by `1 + 0.01 × stations_completed` (+1% per completed station).
+- Station scaling: HP `× 1.04 ^ stations_completed`; ticket rewards `× 1.05 ^ stations_completed`.
+- Tiers: 5 tiers × 5 passengers; mix/ramp targets in `BalanceData.tier_mix`; `tier_starting_share = 0.08` over `tier_ramp_stations = 8`.
+- Boss: every 10 line stations; HP ×20, tickets ×5; boss win unlocks next tier (stations 10/20/30/40), defeat moves line back 5.
 - Passive Força abilities add percentage click damage during the current station (`+15%/+20%/+25%/+40%`).
 
 ## XP Level Curve
@@ -81,27 +83,27 @@ All tiers in a category apply the same flat effect value; see `Skill-Tree.md` fo
 
 ## Balance Simulation (`scripts/sim.py`)
 
-The simulation reads the real `.tres` resources and models continuous HP/damage, spawn placement, initial passenger wave, 30 s station timing, +1%/station HP and reward scaling, multiplicative Force, skill purchases, XP, and leveling. It uses the fixed 300 px spawn disc clipped to the visible lower region and assumes one passenger hit per click. Crit, combo, knockback, cursor multi-hit (Ray), and run-only passive choices are not modeled, so the real game is faster than the conservative simulation results below.
+The simulation reads the real `.tres` resources and models continuous HP/damage, spawn placement, initial passenger wave, 30 s station timing, ×1.04/×1.05 station scaling, multiplicative Force, skill purchases, XP, and leveling. It uses the fixed 300 px spawn disc clipped to the visible lower region and assumes one passenger hit per click. Crit, combo, knockback, cursor multi-hit (Ray), run-only passive choices, passenger tier mix/ramp, bosses, and future infinite upgrades are not modeled yet, so this is a conservative Tier-1-only simulation.
 
 Run from the project root:
 
 ```bash
-python3 scripts/sim.py --scenario atual --stations 300 --rates 3
+python3 scripts/sim.py --scenario atual --stations 50 --rates 3
 ```
 
-### Results: 3 clicks/s, 300 stations, seed 1234 (current scenario)
+### Results: 3 clicks/s, 50 stations, seed 1234 (current scenario)
 
 - Skill progression:
   - First skill purchased: station 1.
   - All seven tier-1 nodes (`20` coins each): station 1.
   - All tier-2 nodes (`50` coins each): station 3.
-  - All tier-4 nodes (`300` coins each): station 8.
-  - First category completed (7 nodes): station 27.
-  - Entire tree (49 nodes): station 42.
+  - All tier-4 nodes (`300` coins each): station 9.
+  - First category completed (7 nodes): station 24.
+  - Entire tree (49 nodes): station 34.
 - Income:
-  - Average first 10 stations: `493.4` coins/station.
-  - Average last 20 stations: `2331.0` coins/station.
-  - Growth factor: `x4.7`.
+  - Average first 10 stations: `513.9` coins/station.
+  - Average last 20 stations (stations 31–50): `3597.0` coins/station.
+  - Growth factor: `x7.0`.
 - Effective values at the end:
   - Station duration: `30 s -> 44 s` (`+14 s` from Time).
   - Spawn interval: `1.2 s -> 0.5 s` (`-0.7 s` from Spawn).
@@ -109,7 +111,7 @@ python3 scripts/sim.py --scenario atual --stations 300 --rates 3
   - Cursor hit radius: `55 px -> 160 px` (`+105 px` from Ray; not modeled in simulation).
   - Initial wave: `4 -> 11` passengers (`+7` from Start).
   - Click damage: `10 -> 47.7` (`1.25^7`, multiplicative Force).
-  - Level at station 300: `133` (XP accumulation under the linear curve; passives not modeled).
+  - Note: beyond ~100 stations, the Tier-1-only model stalls because future blocks add tier progression and infinite upgrades to keep pace with ×1.04 HP growth.
 
 ### Alternative scenarios
 

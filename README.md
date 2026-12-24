@@ -10,7 +10,9 @@ TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriv
 - **Crit, combo, and knockback**: every click has a 5% chance for a ×3 critical hit; consecutive hits build a combo (+2% damage per stack up to +50%, reset on an empty click); hits gently group passengers toward the click center. **Ray skills** increase the cursor hit radius.
 - **Earn tickets and XP** when a passenger boards the train. XP starts at 0 every station; each level up pauses the station and offers **3 passive ability choices**.
 - **Passive abilities** are run-only upgrades (24 variations across 5 rarity grades); they stack during the station and reset when the station ends.
-- **Station flow**: stations last `30 s` base; ending a station shows a summary with **Próxima Estação** (continue the run without the menu) or **Menu Principal**. HP and ticket rewards scale by +1% per completed station.
+- **Station flow**: stations last `30 s` base; ending a station shows a summary with **Próxima Estação** (continue the run without the menu) or **Menu Principal**.
+- **Passenger tiers and bosses**: the 25 passengers are split into 5 tiers of 5. New saves start with Tier 1 only; each tier unlocks at the boss on stations 10/20/30/40 with a "Novo passageiro na plataforma!" screen, enters at 8% spawn share and ramps to its stage mix over 8 stations. Bosses have ×20 HP and ×5 tickets; losing to a boss moves the line back 5 stations. HP scales ×1.04 and ticket rewards ×1.05 per completed station.
+- **Save**: atomic writes (`.tmp` + rename), automatic `.bak` backup, fallback load from backup, and v1→v2 migration with retroactive tiers.
 - **Initial wave**: each station starts with 4 passengers at once (plus the Start/`inicio` skill bonus).
 - **Bottom spawn area**: passengers spawn in a 300 px radius around the lower center of the screen, kept inside the visible area below the train.
 - **End each station** to convert tickets into coins (`1 ticket = 5 base coins`), auto-save, and return to the main menu with your progress preserved.
@@ -68,7 +70,7 @@ The smoke test writes to and deletes the real save file at `user://save.json`.
 
 GitHub Actions workflows use Godot 4.3 stable:
 
-- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 197-check smoke test.
+- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 257-check smoke test.
 - **`.github/workflows/release.yml`**: runs only when a tag is pushed (for example `v1.0.0`). It runs the CI tests, exports the Web build using the `Web` preset in `export_presets.cfg`, and deploys `build/` to the `gh-pages` branch.
 
 To enable GitHub Pages, configure the repository to serve from the `gh-pages` branch (`/` root). The deployed build lives at `https://<user>.github.io/TicketRush/`.
@@ -120,6 +122,7 @@ godot --headless --path . --export-release "Web" build/index.html
 ## Documentation
 
 - [Design Summary](01-GDD/Design-Summary.md): knowledge base index and architecture overview.
+- [Line and Tiers](01-GDD/Line-and-Tiers.md): passenger tiers, spawn mix/ramp, bosses, save v2/migration.
 - [Mechanics](01-GDD/Mechanics.md): core loop, station flow, UI, save system.
 - [Passenger Types](01-GDD/Passenger-Types.md): full passenger table and spawning rules.
 - [Skill Tree](01-GDD/Skill-Tree.md): permanent coin-based categories, tiers, costs, and effects.

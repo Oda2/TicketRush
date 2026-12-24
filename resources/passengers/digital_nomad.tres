@@ -9,5 +9,6 @@ nome = "Digital Nomad"
 cliques_base = 5
 bilhetes = 2
 spawn_weight = 35.0
+tier = 2
 cor = Color(0.784, 0.941, 0.847, 1)
 sprite = ExtResource("2_sprite")

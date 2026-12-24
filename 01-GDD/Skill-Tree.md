@@ -38,7 +38,7 @@
 - **Effect per node**: multiplies click damage by `1.25` (`+25%` multiplicative).
 - Cumulative multiplier: `1.25^1` ... `1.25^7` = `1.25x` ... `4.77x` (damage `10` -> `12.5` ... `47.7`).
 - Effective click power: `multiplicador_forca × (1 + passive_forca)`; `click_damage = dano_base_clique × click_power`.
-- Breakpoints shown on nodes: `Comum 3→2` / `Elite 12→10` etc.; 3 nodes (`1.25^3 ≈ 1.95x`) make a 3-HP-unit (30 HP) Comum die in 2 clicks, and 5 nodes (`3.05x`) one-shot it.
+- Breakpoints shown on nodes: `Comum 3→2` / `Elite 12→10` etc., computed against the actual station-scaled HP (`cliques_base × 10 × 1.04^stations_completed`); 3 nodes (`1.25^3 ≈ 1.95x`) make a 3-HP-unit (30 HP at station 1) Comum die in 2 clicks, and 5 nodes (`3.05x`) one-shot it.
 - Node IDs: `forca_1` ... `forca_7`.
 
 ### 3. Time (`tempo`) - `bonus_tempo`
@@ -134,4 +134,4 @@
 
 - Early game: buy tier-1 nodes across categories, prioritizing Force and Ray for immediate clicking efficiency, plus Value for coin income.
 - Mid game: unlock tier 2-3 nodes in the categories that match your play style (Ray and Spawn increase encounters/hit coverage, Time increases station length, XP speeds leveling).
-- Late game: completing all 49 nodes costs 52780 coins and maximizes every category; Force (`1.25^7 ≈ 4.77x` damage) makes even Mega Sorte (500 HP) die in ~11 clicks, a 160 px hit radius lets one click hit several passengers at once, and the Start category begins each station with up to 11 passengers.
+- Late game: completing all 49 nodes costs 52780 coins and maximizes every category; Force (`1.25^7 ≈ 4.77x` damage) makes even a Tier 5 Mega Sorte (500 HP at station 1, higher with ×1.04 station scaling) take many fewer clicks, a 160 px hit radius lets one click hit several passengers at once, and the Start category begins each station with up to 11 passengers.

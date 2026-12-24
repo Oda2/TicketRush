@@ -10,10 +10,15 @@ var _failures: int = 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Isola o smoke test do save real do jogador.
+	SaveSystem.set_save_path("user://smoke_test_save.json")
+	SaveSystem.delete_save()
 	await get_tree().process_frame
 	await _run_all()
 	print("")
 	print("SMOKE TEST: %d checks, %d falhas" % [_checks, _failures])
+	SaveSystem.delete_save()
+	SaveSystem.reset_save_path()
 	get_tree().quit(1 if _failures > 0 else 0)
 
 
@@ -34,11 +39,15 @@ func _run_all() -> void:
 	_test_passive_catalog()
 	_test_economy_and_xp()
 	_test_combat_and_scaling()
+	_test_tiers_and_ramp()
+	_test_save_atomic_backup_and_migration()
+	_test_line_and_boss_rules()
 	_test_skill_purchase_and_effects()
 	_test_end_station_and_save()
 	_test_load_restores_state()
 	await _test_main_scene_integration()
 	await _test_station_end_and_autosave()
+	await _test_boss_unlock_flow()
 	await _test_menu_reset()
 
 	SaveSystem.delete_save()
@@ -130,8 +139,133 @@ func _test_combat_and_scaling() -> void:
 	_check(is_equal_approx(GameManager.balance.combo_bonus_por_stack, 0.02) and GameManager.balance.combo_max_stacks == 25, "combo: +2% por stack, teto 25 stacks (+50%)")
 	var base_hp: float = GameManager.get_passenger_hp_max(3)
 	GameManager.stations_completed = 10
-	_check(is_equal_approx(GameManager.get_passenger_hp_max(3), base_hp * 1.10), "HP escala +10% em 10 estações")
-	_check(GameManager.get_ticket_reward(10) == 11, "recompensa escala +10% em 10 estações")
+	_check(is_equal_approx(GameManager.get_passenger_hp_max(3), base_hp * pow(1.04, 10)), "HP escala x1.04 por estação (10 estações)")
+	_check(GameManager.get_ticket_reward(10) == roundi(10.0 * pow(1.05, 10)), "recompensa escala x1.05 por estação (10 estações)")
+	GameManager.reset_progress()
+
+
+func _test_tiers_and_ramp() -> void:
+	print("== Tiers de passageiros, mix e rampa ==")
+	GameManager.reset_progress()
+	var tier_counts: Dictionary = {}
+	for passenger in GameManager.passenger_catalog:
+		tier_counts[passenger.tier] = int(tier_counts.get(passenger.tier, 0)) + 1
+	_check(GameManager.passenger_catalog.size() == 25, "catálogo de passageiros tem 25 tipos")
+	_check(tier_counts.size() == 5 and tier_counts.get(1, 0) == 5 and tier_counts.get(5, 0) == 5, "25 passageiros em 5 tiers de 5")
+
+	var weights: Array[float] = GameManager.get_tier_spawn_weights()
+	var sum: float = 0.0
+	for w in weights:
+		sum += w
+	_check(absf(sum - 1.0) < 0.0001, "mix de spawn soma 100% no estágio 1")
+	_check(is_equal_approx(weights[0], 1.0) and is_equal_approx(weights[1], 0.0), "save novo começa só com Tier 1")
+	_check(not GameManager.is_tier_unlocked(2), "Tier 2 começa bloqueado")
+
+	# Desbloqueio do Tier 2 no estágio 2: 8% -> 45% em 8 estações, T1 encolhe proporcionalmente.
+	GameManager.unlocked_tiers = [1, 2]
+	GameManager.stations_completed = 10
+	GameManager.tier_unlock_stations[2] = 10
+	weights = GameManager.get_tier_spawn_weights()
+	_check(absf(weights[0] + weights[1] - 1.0) < 0.0001, "mix soma 100% durante a rampa")
+	_check(is_equal_approx(weights[1], 0.08) and is_equal_approx(weights[0], 0.92), "rampa 0 estações: Tier 2 = 8%, Tier 1 = 92%")
+	_check(weights[2] == 0.0 and weights[3] == 0.0 and weights[4] == 0.0, "tiers travados nunca recebem peso")
+	GameManager.stations_completed = 12
+	weights = GameManager.get_tier_spawn_weights()
+	_check(absf(weights[1] - (0.08 + (0.45 - 0.08) * 2.0 / 8.0)) < 0.0001, "rampa 2 estações: Tier 2 = 17.25%")
+	GameManager.stations_completed = 14
+	weights = GameManager.get_tier_spawn_weights()
+	_check(absf(weights[1] - (0.08 + (0.45 - 0.08) * 4.0 / 8.0)) < 0.0001, "rampa 4 estações: Tier 2 = 26.5%")
+	GameManager.stations_completed = 18
+	weights = GameManager.get_tier_spawn_weights()
+	_check(is_equal_approx(weights[1], 0.45) and is_equal_approx(weights[0], 0.55), "rampa 8 estações: Tier 2 atinge o alvo 45%")
+
+	# Mix-alvo de todos os estágios soma 100% e T1 cai monotonicamente.
+	var expected_mixes: Array = [
+		[1.0, 0.0, 0.0, 0.0, 0.0],
+		[0.55, 0.45, 0.0, 0.0, 0.0],
+		[0.30, 0.40, 0.30, 0.0, 0.0],
+		[0.15, 0.25, 0.35, 0.25, 0.0],
+		[0.05, 0.15, 0.30, 0.32, 0.18],
+	]
+	var previous_t1: float = 1.1
+	for stage in range(1, 6):
+		GameManager.unlocked_tiers = []
+		for t in range(1, stage + 1):
+			GameManager.unlocked_tiers.append(t)
+		GameManager.tier_unlock_stations = [0, -8, -8, -8, -8, -8]
+		GameManager.stations_completed = 0
+		weights = GameManager.get_tier_spawn_weights()
+		var stage_sum: float = 0.0
+		for w in weights:
+			stage_sum += w
+		_check(absf(stage_sum - 1.0) < 0.0001, "estágio %d soma 100%%" % stage)
+		var row: Array = expected_mixes[stage - 1]
+		var row_ok: bool = true
+		for i in range(5):
+			if absf(weights[i] - float(row[i])) > 0.0001:
+				row_ok = false
+		_check(row_ok, "estágio %d usa mix-alvo esperado" % stage)
+		_check(weights[0] <= previous_t1 + 0.0001, "Tier 1 cai monotonicamente no estágio %d" % stage)
+		previous_t1 = weights[0]
+	GameManager.reset_progress()
+
+
+func _test_save_atomic_backup_and_migration() -> void:
+	print("== Save atômico, backup e migração ==")
+	SaveSystem.delete_save()
+	_check(SaveSystem.save_game({"marker": 1}) == true, "primeiro save atômico funciona")
+	_check(SaveSystem.has_save() and not FileAccess.file_exists(SaveSystem.get_temp_path()), "save primário existe e .tmp foi removido")
+	_check(SaveSystem.save_game({"marker": 2}) == true, "segundo save funciona")
+	_check(SaveSystem.has_backup(), "segundo save cria backup .bak")
+	_check(int(SaveSystem.load_game().get("marker", -1)) == 2, "load lê o save primário atual")
+	var corrupt_file: FileAccess = FileAccess.open(SaveSystem.save_path, FileAccess.WRITE)
+	corrupt_file.store_string("{corrompido")
+	corrupt_file.close()
+	_check(int(SaveSystem.load_game().get("marker", -1)) == 1, "load usa backup quando o primário está corrompido")
+
+	# Migração de save legado (sem unlocked_tiers/line_station) com recorde 25.
+	SaveSystem.delete_save()
+	SaveSystem.save_game({
+		"coins": 123,
+		"tickets": 0,
+		"xp": 0,
+		"level": 1,
+		"unlocked_skills": ["raio_1"],
+		"stations_completed": 25,
+	})
+	GameManager.reset_progress()
+	_check(GameManager.load_game() == true, "load de save legado funciona")
+	_check(GameManager.coins == 123 and GameManager.is_skill_unlocked("raio_1"), "migração preserva moedas e habilidades")
+	_check(GameManager.unlocked_tiers == [1, 2, 3], "migração desbloqueia tiers retroativos (recorde 25 -> T2/T3)")
+	_check(GameManager.line_station == 26 and GameManager.best_station == 25, "migração estima linha/recorde")
+	var migrated_weights: Array[float] = GameManager.get_tier_spawn_weights()
+	_check(is_equal_approx(migrated_weights[0], 0.30) and is_equal_approx(migrated_weights[1], 0.40) and is_equal_approx(migrated_weights[2], 0.30), "migração começa no steady-state do maior tier (sem rampa)")
+	SaveSystem.delete_save()
+	GameManager.reset_progress()
+
+
+func _test_line_and_boss_rules() -> void:
+	print("== Linha, boss e recorde ==")
+	GameManager.reset_progress()
+	_check(GameManager.line_station == 1 and not GameManager.is_boss_station(), "linha começa na estação 1 (não-boss)")
+	GameManager.line_station = 9
+	GameManager.end_station()
+	_check(GameManager.line_station == 10 and GameManager.is_boss_station(), "avançar da 9 para a 10 entra em estação de boss")
+	GameManager.line_station = 10
+	GameManager.stations_completed = 9
+	GameManager.best_station = 9
+	GameManager.end_station(false)
+	_check(GameManager.line_station == 5, "derrota no boss volta 5 estações")
+	_check(GameManager.best_station == 10, "recorde de linha permanece após derrota")
+	_check(not GameManager.unlocked_tiers.has(2), "derrota no boss não desbloqueia o próximo tier")
+	GameManager.reset_progress()
+	GameManager.line_station = 10
+	GameManager.stations_completed = 9
+	GameManager.best_station = 9
+	GameManager.end_station(true)
+	_check(GameManager.unlocked_tiers.has(2), "vitória no boss da estação 10 desbloqueia Tier 2")
+	_check(GameManager.line_station == 11, "vitória no boss avança a linha")
+	_check(GameManager.take_pending_tier_unlocks() == [2], "desbloqueio de tier gera evento para a UI")
 	GameManager.reset_progress()
 
 
@@ -217,6 +351,7 @@ func _test_load_restores_state() -> void:
 	_check(GameManager.bonus_inicio == 1, "load reaplica bônus de início")
 	_check(GameManager.xp == 0 and GameManager.level == 1 and GameManager.tickets == 0, "load inicia XP, nível e bilhetes zerados")
 	_check(GameManager.stations_completed == 1, "load restaura estações completadas")
+	_check(GameManager.line_station == 2 and GameManager.unlocked_tiers == [1], "load restaura linha e tiers")
 	_check(GameManager.is_skill_unlocked("raio_1") and GameManager.is_skill_unlocked("valor_1"), "load restaura habilidades")
 	_check(GameManager.unlocked_skills.size() == 11, "11 habilidades restauradas")
 
@@ -239,7 +374,8 @@ func _test_main_scene_integration() -> void:
 	var passive_choice: PassiveChoice = main.get_node("PassiveChoice") as PassiveChoice
 	var station_summary: StationSummary = main.get_node("StationSummary") as StationSummary
 
-	_check(station != null and hud != null and skill_tree != null and train != null and main_menu != null and passive_choice != null and station_summary != null, "Main instancia Station, Train, HUD, SkillTree, MainMenu, PassiveChoice e StationSummary")
+	var tier_unlock: TierUnlock = main.get_node("TierUnlock") as TierUnlock
+	_check(station != null and hud != null and skill_tree != null and train != null and main_menu != null and passive_choice != null and station_summary != null and tier_unlock != null, "Main instancia Station, Train, HUD, SkillTree, MainMenu, PassiveChoice, StationSummary e TierUnlock")
 	_check(main_menu.visible == true and station.visible == false and hud.visible == false and train.visible == false, "menu principal aparece primeiro (jogo oculto)")
 	_check(skill_tree.visible == false, "SkillTree começa oculta")
 	_check(station.get_active_passenger_count() == 0, "nenhum passageiro antes de iniciar o jogo")
@@ -491,6 +627,7 @@ func _test_station_end_and_autosave() -> void:
 	var saved: Dictionary = SaveSystem.load_game()
 	_check(int(saved.get("stations_completed", 0)) == 1, "save pós-estação contém stations_completed = 1")
 	_check(int(saved.get("tickets", -1)) == 0, "save pós-estação contém tickets = 0")
+	_check(saved.has("line_station") and saved.has("unlocked_tiers") and saved.has("tier_unlock_stations"), "save contém linha e tiers")
 
 	# Aguarda o trem partir e o resumo da estação aparecer.
 	var summary_shown: bool = false
@@ -522,6 +659,71 @@ func _test_station_end_and_autosave() -> void:
 	_check(is_equal_approx(station.tempo_total, 30.0), "nova estação usa duração base de 30s")
 
 	balance_ref.station_duration_min = 3.0
+	main.queue_free()
+	await get_tree().process_frame
+
+
+func _test_boss_unlock_flow() -> void:
+	print("== Fluxo de boss e tela de desbloqueio de tier ==")
+	SaveSystem.delete_save()
+	GameManager.reset_progress()
+	GameManager.line_station = 10
+	GameManager.stations_completed = 9
+	GameManager.best_station = 9
+	var balance_ref: BalanceData = GameManager.balance
+	var old_crit: float = balance_ref.chance_critico
+	balance_ref.chance_critico = 0.0
+	var main_scene: PackedScene = load("res://scenes/Main.tscn") as PackedScene
+	var main: Node = main_scene.instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	var station: Station = main.get_node("Station") as Station
+	var main_menu: MainMenu = main.get_node("MainMenu") as MainMenu
+	var station_summary: StationSummary = main.get_node("StationSummary") as StationSummary
+	var tier_unlock: TierUnlock = main.get_node("TierUnlock") as TierUnlock
+	var start_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/StartButton") as Button
+	start_button.pressed.emit()
+	await get_tree().process_frame
+	_check(station.is_boss_station() == true, "estação 10 é marcada como boss")
+	_check(station.get_active_passenger_count() == 1, "estação de boss começa só com o boss")
+	var boss: Passenger = null
+	for child in station.get_node("Passengers").get_children():
+		if child is Passenger:
+			boss = child as Passenger
+			break
+	_check(boss != null and boss.is_boss == true, "passageiro de boss é instanciado com is_boss")
+	if boss == null:
+		main.queue_free()
+		balance_ref.chance_critico = old_crit
+		return
+	_check(is_equal_approx(boss.hp_max, GameManager.get_passenger_hp_max(boss.data.cliques_base) * balance_ref.boss_hp_multiplier), "HP do boss = HP normal x20")
+	_check(boss.bilhetes_recompensa == roundi(float(GameManager.get_ticket_reward(boss.data.bilhetes)) * balance_ref.boss_ticket_multiplier), "recompensa do boss = bilhetes x5")
+	var guard: int = 0
+	while not boss.is_queued_for_deletion() and boss.hp_atual > 0.0 and guard < 500:
+		station.process_click_at(boss.global_position)
+		guard += 1
+	_check(boss.is_queued_for_deletion(), "boss é derrotado")
+	await get_tree().process_frame
+	var unlock_shown: bool = false
+	for _attempt in 60:
+		await get_tree().create_timer(0.05).timeout
+		if tier_unlock.visible:
+			unlock_shown = true
+			break
+	_check(unlock_shown, "tela 'Novo passageiro na plataforma!' aparece após vencer o boss")
+	_check(GameManager.unlocked_tiers.has(2), "Tier 2 é desbloqueado ao vencer o boss da estação 10")
+	_check(GameManager.line_station == 11 and GameManager.stations_completed == 10, "boss vencido avança linha e contagem")
+	var unlock_title: Label = tier_unlock.get_node("Root/Center/Panel/Margin/VBox/Title") as Label
+	var unlock_subtitle: Label = tier_unlock.get_node("Root/Center/Panel/Margin/VBox/Subtitle") as Label
+	var unlock_passengers: Label = tier_unlock.get_node("Root/Center/Panel/Margin/VBox/PassengersLabel") as Label
+	_check(unlock_title.text == "Novo passageiro na plataforma!", "título do desbloqueio correto")
+	_check(unlock_subtitle.text.contains("Tier 2"), "subtítulo mostra Tier 2")
+	_check(unlock_passengers.text.contains("Viajante"), "tela de desbloqueio lista passageiros do Tier 2")
+	var continue_button: Button = tier_unlock.get_node("Root/Center/Panel/Margin/VBox/ContinueButton") as Button
+	continue_button.pressed.emit()
+	await get_tree().process_frame
+	_check(tier_unlock.visible == false and station_summary.visible == true, "Continuar fecha desbloqueio e mostra o resumo")
+	balance_ref.chance_critico = old_crit
 	main.queue_free()
 	await get_tree().process_frame
 

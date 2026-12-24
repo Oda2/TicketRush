@@ -9,5 +9,6 @@ nome = "Empreendedor"
 cliques_base = 7
 bilhetes = 3
 spawn_weight = 22.0
+tier = 3
 cor = Color(0.784, 0.910, 0.659, 1)
 sprite = ExtResource("2_sprite")

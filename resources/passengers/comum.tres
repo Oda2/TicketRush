@@ -9,5 +9,6 @@ nome = "Comum"
 cliques_base = 3
 bilhetes = 1
 spawn_weight = 60.0
+tier = 1
 cor = Color(0.357, 0.608, 0.835, 1)
 sprite = ExtResource("2_sprite")

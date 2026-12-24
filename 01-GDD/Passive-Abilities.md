@@ -11,10 +11,10 @@ XP and levels are **run-only** progression: at the start of every station, `xp =
 
 | System | Formula |
 |--------|---------|
-| Time | `max(3.0, (duracao + bonus_tempo) * (1 + passive_tempo))` |
+| Time | `max(3.0, (30.0 + bonus_tempo) * (1 + passive_tempo))` |
 | Ray (hit radius) | `max(10.0, (55.0 + bonus_raio) * (1 + passive_raio))` |
-| Force / click damage | `click_power = multiplicador_forca × (1 + passive_forca)`; `click_damage = 10 × click_power` (HP = `cliques_base × 10 × escala_hp`) |
-| Value | `ticket_value = max(1, round((5.0 + bonus_valor) * (1 + passive_valor)))` |
+| Force / click damage | `click_power = multiplicador_forca × (1 + passive_forca)`; `click_damage = 10 × click_power` (HP = `cliques_base × 10 × 1.04 ^ stations_completed`) |
+| Value | `ticket_value = max(1, round((5.0 + bonus_valor) * (1 + passive_valor)))`; ticket rewards scale `× 1.05 ^ stations_completed` |
 | Spawn | `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn))` |
 | XP | `xp_gained = round(bilhetes * 10 * (1 + bonus_xp) * (1 + passive_xp))` |
 

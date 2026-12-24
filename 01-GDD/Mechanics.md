@@ -4,18 +4,18 @@
 
 1. **Main menu**: the game opens on the main menu with **Iniciar Jogo**, **Habilidades**, and **Reiniciar Progresso** (plus current coins, level, and completed stations).
 2. **Station starts**: pressing **Iniciar Jogo** shows the station/HUD and starts the station timer with the effective duration (`30 s` base, modified by Time skills, minimum `3 s`). The train enters from above the screen to the top position.
-3. **Passengers spawn**: an initial wave of `4 + bonus_inicio` passengers spawns immediately; further passengers spawn at the effective interval within the bottom spawn area. HP and ticket rewards scale by +1% per completed station.
+3. **Passengers spawn**: an initial wave of `4 + bonus_inicio` passengers spawns immediately; further passengers spawn at the effective interval within the bottom spawn area. Spawning rolls the tier first (unlocked tiers, mix/ramp) then the type by `spawn_weight`. HP scales ×1.04 and ticket rewards ×1.05 per completed station. Boss stations (multiples of 10) spawn only the boss.
 4. **Player clicks**: the cursor has a circular hit radius; clicking/tapping deals continuous damage to every passenger inside that radius (with combo, critical hits, and knockback).
 5. **Passenger boards**: when HP reaches 0, the passenger emits `passenger_boarded`, grants tickets and XP, plays feedback effects, and is removed.
 6. **Station ends**: when the timer expires, remaining passengers are removed without reward and `station_ended` is emitted.
-7. **Coins convert and save**: `GameManager.end_station()` converts `tickets * ticket_value` into coins, increments `stations_completed`, resets run state, and auto-saves.
-8. **Station summary**: the train leaves upward off-screen and `StationSummary` appears with **Próxima Estação** (starts a new station directly, preserving coins/permanent skills) or **Menu Principal** (returns to the main menu).
+7. **Coins convert and save**: `GameManager.end_station(boss_won)` converts `tickets * ticket_value` into coins, increments `stations_completed`, advances the line (or moves back 5 on boss defeat), unlocks the next tier on boss victory, resets run state, and auto-saves atomically.
+8. **Unlock + summary**: after the train exits, any newly unlocked tier shows `TierUnlock` ("Novo passageiro na plataforma!"), then `StationSummary` appears with **Próxima Estação** (starts a new station directly, preserving coins/permanent skills) or **Menu Principal** (returns to the main menu).
 
 ## Detailed Systems
 
 ### Clicking, Force, Crit, Combo, and Ray
 
-- **Continuous HP**: passenger HP is `cliques_base × 10 × (1 + 0.01 × stations_completed)`. Damage is a float, so every percentage bonus matters (no click quantization). Passengers show an HP bar and a numeric HP label.
+- **Continuous HP**: passenger HP is `cliques_base × 10 × 1.04 ^ stations_completed`. Damage is a float, so every percentage bonus matters (no click quantization). Passengers show an HP bar and a numeric HP label.
 - **Base damage**: `10` per click (`dano_base_clique`), multiplied by Force/passives/combo and critical hits.
 - **Force**: each node multiplies click damage by `1.25` (`+25%` multiplicative). `click_power = multiplicador_forca × (1 + passive_forca)`; `click_damage = dano_base_clique × click_power`. Three nodes = `1.25^3 ≈ 1.95x`; full category = `1.25^7 ≈ 4.77x`. Skill nodes show breakpoints such as `Comum 3→2` / `Elite 12→10` in the tooltip.
 - **Critical**: base `5%` chance for `×3` damage (`chance_critico`, `multiplicador_critico`); critical hits show a golden `CRIT N` floating number.
@@ -51,7 +51,7 @@
 
 - Base duration: `30 s`; effective duration: `max(3.0, (30.0 + bonus_tempo) * (1 + passive_tempo))`.
 - Base spawn interval: `1.2 s`; effective interval: `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn))`.
-- Station scaling: HP multiplier `1 + 0.01 × stations_completed` and ticket reward multiplier `1 + 0.01 × stations_completed` (both from `BalanceData`).
+- Station scaling: HP multiplier `1.04 ^ stations_completed` and ticket reward multiplier `1.05 ^ stations_completed` (from `BalanceData`).
 - Spawn area: disc of `raio_spawn = 300 px` centered on the station at the bottom center of the screen (`Vector2(640, 520)`). Candidates are constrained to the visible lower region (`spawn_top_limit = 360`, `spawn_margin = 64`), below the train. Ray does not change this radius; it increases the cursor hit radius.
 - Initial wave: `passageiros_iniciais = 4` base, plus `bonus_inicio` from the Start (`inicio`) skill category (`get_passageiros_iniciais(base)`), so each tier adds +1 passenger at station start (maximum 11 with the full category).
 - Spawn positions are uniform within the disc (`sqrt(rand) * radius`), must be inside the visible lower bounds and at least `distancia_minima = 74 px` from other passengers, and use up to `max_tentativas_spawn = 24` attempts. If no free spot is found, that spawn tick is skipped.
@@ -67,11 +67,12 @@
 
 ### Save System
 
-- Save file: `user://save.json` (JSON, `SAVE_VERSION = 1`).
-- Persisted progress: `coins`, `unlocked_skills`, `stations_completed` (the schema still writes `tickets`/`xp`/`level`, but they are always reset to 0/1 on load and at station end).
+- Save file: `user://save.json` (JSON, `SAVE_VERSION = 2`), written atomically via `save.json.tmp` + rename, keeping the previous file as `save.json.bak`; `load_game()` falls back to `.bak` if the primary is missing/corrupt.
+- Persisted progress: `coins`, `unlocked_skills`, `stations_completed`, `line_station`, `best_station`, `unlocked_tiers`, `tier_unlock_stations` (the schema still writes `tickets`/`xp`/`level`, but they are always reset to 0/1 on load and at station end).
 - Auto-save occurs at the end of each station and immediately after purchasing a permanent skill.
-- Load occurs in `GameManager._ready()` after the catalogs are loaded; unknown skill IDs in older saves are ignored and bonuses are recomputed. XP, level, tickets, and active passives are always initialised to zero/level 1.
-- Starting a new station from the menu never resets coins/permanent skills/stations, but resets XP, level, tickets, and passives for the new run. `GameManager.reset_progress()` only clears in-memory state for tests/development.
+- Legacy saves without `unlocked_tiers` migrate retroactively: record `stations_completed ≥ 10/20/30/40` unlocks Tiers 2/3/4/5 at steady-state (no ramp); `line_station = record + 1`.
+- Load occurs in `GameManager._ready()` after the catalogs are loaded; unknown skill IDs in older saves are ignored and bonuses are recomputed. XP, level, tickets, and active passives always start at zero/level 1.
+- Starting a new station from the menu never resets coins/permanent skills/stations/tiers, but resets XP, level, tickets, and passives for the new run. `GameManager.reset_progress()` only clears in-memory state for tests/development.
 
 ## User Interface
 

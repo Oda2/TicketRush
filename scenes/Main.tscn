@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/Station.tscn" id="2_station"]
@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" path="res://scenes/MainMenu.tscn" id="6_main_menu"]
 [ext_resource type="PackedScene" path="res://scenes/UI/PassiveChoice.tscn" id="7_passive_choice"]
 [ext_resource type="PackedScene" path="res://scenes/UI/StationSummary.tscn" id="8_station_summary"]
+[ext_resource type="PackedScene" path="res://scenes/UI/TierUnlock.tscn" id="9_tier_unlock"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -32,3 +33,5 @@ position = Vector2(0, 0)
 [node name="PassiveChoice" parent="." instance=ExtResource("7_passive_choice")]
 
 [node name="StationSummary" parent="." instance=ExtResource("8_station_summary")]
+
+[node name="TierUnlock" parent="." instance=ExtResource("9_tier_unlock")]

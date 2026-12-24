@@ -13,6 +13,8 @@ signal skills_changed()
 signal passives_changed()
 ## Emitido a cada nível alcançado durante a estação (abre a escolha de 3 passivas).
 signal level_up_gained(new_level: int)
+## Emitido quando um novo tier de passageiro é desbloqueado.
+signal tier_unlocked(tier: int)
 
 ## Caminho dos valores-base de balanceamento (Resource, nunca hardcoded na lógica).
 ## Obs.: é carregado em runtime (var) e não como const preload, pois o GDScript
@@ -22,6 +24,8 @@ const BALANCE_PATH: String = "res://resources/balance.tres"
 const SKILLS_DIR: String = "res://resources/skills"
 ## Pasta com os recursos de habilidades passivas (.tres).
 const PASSIVES_DIR: String = "res://resources/passives"
+## Pasta com os recursos de passageiros (.tres).
+const PASSENGERS_DIR: String = "res://resources/passengers"
 ## Ordem de exibição das categorias na árvore de habilidades.
 const CATEGORY_ORDER: Array[String] = ["raio", "forca", "tempo", "valor", "spawn", "inicio", "xp"]
 
@@ -34,6 +38,18 @@ var level: int = 1
 var stations_completed: int = 0
 var ticket_value: int = 5
 var unlocked_skills: Array[String] = []
+
+# --- Linha, tiers de passageiros e bosses (persistidos) ---
+## Estação atual da linha (começa em 1; múltiplos de 10 são boss).
+var line_station: int = 1
+## Maior estação alcançada na linha (recorde).
+var best_station: int = 1
+## Tiers de passageiros desbloqueados (sempre inclui 1; até 5).
+var unlocked_tiers: Array[int] = [1]
+## Estação concluída em que cada tier foi desbloqueado (índice = tier; 0 = base).
+var tier_unlock_stations: Array[int] = [0, 0, 0, 0, 0, 0]
+## Tiers desbloqueados desde o último end_station (consumido pelo Main para UI).
+var pending_tier_unlocks: Array[int] = []
 
 # --- Bônus derivados das habilidades desbloqueadas ---
 ## Multiplicador de dano por clique (1.25 = 1.25x; cresce 1.25x por nó de Força).
@@ -52,6 +68,9 @@ var balance: BalanceData
 var skill_catalog: Array[SkillData] = []
 var skills_by_id: Dictionary = {}
 
+# --- Catálogo de passageiros (para tiers, boss e tela de desbloqueio) ---
+var passenger_catalog: Array[PassengerData] = []
+
 # --- Catálogo de passivas e passivas ativas apenas na estação atual ---
 var passive_catalog: Array[PassiveData] = []
 var passives_by_id: Dictionary = {}
@@ -67,6 +86,7 @@ func _ready() -> void:
 		push_error("GameManager: falha ao carregar %s; usando valores padrão." % BALANCE_PATH)
 		balance = BalanceData.new()
 	_load_skill_catalog()
+	_load_passenger_catalog()
 	_load_passive_catalog()
 	_recompute_bonuses()
 	load_game()
@@ -107,14 +127,28 @@ func spend_coins(amount: int) -> bool:
 
 
 ## Encerra a estação: converte bilhetes em moedas (tickets * ticket_value), zera os
-## bilhetes, incrementa o contador de estações e faz o auto-save. Retorna as moedas ganhas.
-func end_station() -> int:
+## bilhetes, incrementa a linha/contadores, aplica boss/desbloqueios e faz o auto-save.
+## Retorna as moedas ganhas.
+func end_station(boss_won: bool = false) -> int:
 	var earned: int = tickets * ticket_value
 	tickets = 0
 	tickets_changed.emit(tickets)
 	if earned > 0:
 		add_coins(earned)
 	stations_completed += 1
+	var station_number: int = line_station
+	var was_boss: bool = is_boss_station()
+	best_station = maxi(best_station, station_number)
+	if was_boss:
+		if boss_won:
+			var next_tier: int = _tier_for_boss_station(station_number)
+			if next_tier > 0 and not unlocked_tiers.has(next_tier):
+				unlock_tier(next_tier)
+			line_station = station_number + 1
+		else:
+			line_station = maxi(1, station_number - 5)
+	else:
+		line_station = station_number + 1
 	# XP, nível e passivas são apenas da estação atual: zeram ao finalizar.
 	xp = 0
 	level = 1
@@ -175,14 +209,14 @@ func get_cliques_necessarios(cliques_base: int) -> int:
 	return maxi(1, ceili(float(cliques_base) / get_click_power()))
 
 
-## Multiplicador de HP por estação concluída (escala de dificuldade suave).
+## Multiplicador de HP por estação concluída (×1.04 por estação).
 func get_hp_multiplier() -> float:
-	return 1.0 + balance.escala_hp_por_estacao * float(stations_completed)
+	return pow(1.0 + balance.escala_hp_por_estacao, float(maxi(0, stations_completed)))
 
 
-## Multiplicador de bilhetes por estação concluída (escala de recompensa suave).
+## Multiplicador de bilhetes por estação concluída (×1.05 por estação).
 func get_reward_multiplier() -> float:
-	return 1.0 + balance.escala_recompensa_por_estacao * float(stations_completed)
+	return pow(1.0 + balance.escala_recompensa_por_estacao, float(maxi(0, stations_completed)))
 
 
 ## HP máximo de um passageiro: cliques_base × hp_scale × escala da estação.
@@ -193,6 +227,141 @@ func get_passenger_hp_max(cliques_base: int) -> float:
 ## Bilhetes concedidos ao embarcar (base × escala de recompensa da estação).
 func get_ticket_reward(base_tickets: int) -> int:
 	return maxi(1, roundi(float(base_tickets) * get_reward_multiplier()))
+
+
+# =============================================================================
+# Tiers de passageiros, mix/rampa e linha/boss
+# =============================================================================
+
+func is_tier_unlocked(tier: int) -> bool:
+	return unlocked_tiers.has(tier)
+
+
+func get_highest_unlocked_tier() -> int:
+	var highest: int = 1
+	for tier in unlocked_tiers:
+		highest = maxi(highest, tier)
+	return highest
+
+
+## Mix atual de spawn por tier (5 valores que somam 1), com rampa de 8% ao alvo
+## ao longo de `tier_ramp_stations` estações após o desbloqueio.
+func get_tier_spawn_weights() -> Array[float]:
+	var shares: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+	var highest: int = get_highest_unlocked_tier()
+	var stage: int = clampi(highest - 1, 0, 4)
+	var offset: int = stage * 5
+	var ramping: Array[int] = []
+	var ramping_total: float = 0.0
+	for i in range(5):
+		var tier: int = i + 1
+		if not unlocked_tiers.has(tier):
+			continue
+		var target_share: float = balance.tier_mix[offset + i]
+		if target_share <= 0.0:
+			continue
+		if tier > 1:
+			var ramp_len: int = maxi(1, balance.tier_ramp_stations)
+			var since: int = stations_completed - tier_unlock_stations[tier]
+			if since < ramp_len:
+				var ramp_share: float = minf(target_share,
+					balance.tier_starting_share + (target_share - balance.tier_starting_share) * float(maxi(0, since)) / float(ramp_len))
+				shares[i] = ramp_share
+				ramping.append(i)
+				ramping_total += ramp_share
+				continue
+		shares[i] = target_share
+	if not ramping.is_empty():
+		var remaining: float = maxf(0.0, 1.0 - ramping_total)
+		var fixed_total: float = 0.0
+		for i in range(5):
+			if shares[i] > 0.0 and not ramping.has(i):
+				fixed_total += shares[i]
+		if fixed_total > 0.0:
+			for i in range(5):
+				if shares[i] > 0.0 and not ramping.has(i):
+					shares[i] = shares[i] / fixed_total * remaining
+		elif ramping_total > 0.0:
+			for i in ramping:
+				shares[i] = shares[i] / ramping_total
+	var total: float = 0.0
+	for share in shares:
+		total += share
+	if total <= 0.0:
+		shares[0] = 1.0
+	elif absf(total - 1.0) > 0.0001:
+		for i in range(5):
+			shares[i] /= total
+	return shares
+
+
+## Desbloqueia um tier permanentemente (usado por boss/migração/testes).
+func unlock_tier(tier: int) -> void:
+	if tier < 1 or tier > 5 or unlocked_tiers.has(tier):
+		return
+	unlocked_tiers.append(tier)
+	unlocked_tiers.sort()
+	tier_unlock_stations[tier] = stations_completed
+	pending_tier_unlocks.append(tier)
+	tier_unlocked.emit(tier)
+
+
+## Retorna e limpa os tiers desbloqueados desde a última chamada (para a UI).
+func take_pending_tier_unlocks() -> Array[int]:
+	var result: Array[int] = []
+	result.assign(pending_tier_unlocks)
+	pending_tier_unlocks.clear()
+	return result
+
+
+func is_boss_station() -> bool:
+	return line_station > 0 and line_station % 10 == 0
+
+
+func _tier_for_boss_station(station_number: int) -> int:
+	for i in balance.tier_unlock_stations.size():
+		if station_number == balance.tier_unlock_stations[i]:
+			return i + 2
+	return 0
+
+
+## Tipo mais forte (maior cliques_base) do maior tier atualmente desbloqueado.
+func get_boss_passenger_data() -> PassengerData:
+	var highest: int = get_highest_unlocked_tier()
+	var best: PassengerData = null
+	for passenger in passenger_catalog:
+		if passenger.tier != highest:
+			continue
+		if best == null or passenger.cliques_base > best.cliques_base:
+			best = passenger
+	if best == null and not passenger_catalog.is_empty():
+		best = passenger_catalog[0]
+	return best
+
+
+func get_passenger_names_for_tier(tier: int) -> Array[String]:
+	var names: Array[String] = []
+	for passenger in passenger_catalog:
+		if passenger.tier == tier:
+			names.append(passenger.nome)
+	return names
+
+
+func _load_passenger_catalog() -> void:
+	passenger_catalog.clear()
+	var dir: DirAccess = DirAccess.open(PASSENGERS_DIR)
+	if dir == null:
+		push_error("GameManager: não foi possível abrir %s." % PASSENGERS_DIR)
+		return
+	for raw_name in dir.get_files():
+		var file_name: String = String(raw_name)
+		if file_name.ends_with(".remap"):
+			file_name = file_name.trim_suffix(".remap")
+		if not file_name.ends_with(".tres"):
+			continue
+		var res: Resource = load(PASSENGERS_DIR + "/" + file_name)
+		if res is PassengerData:
+			passenger_catalog.append(res as PassengerData)
 
 
 ## Passageiros presentes no início da estação: base + bônus da categoria Início.
@@ -465,6 +634,10 @@ func get_save_data() -> Dictionary:
 		"level": level,
 		"unlocked_skills": unlocked_skills.duplicate(),
 		"stations_completed": stations_completed,
+		"line_station": line_station,
+		"best_station": best_station,
+		"unlocked_tiers": unlocked_tiers.duplicate(),
+		"tier_unlock_stations": tier_unlock_stations.duplicate(),
 	}
 
 
@@ -476,8 +649,6 @@ func save_game() -> bool:
 ## Carrega o save (se existir) e reaplica os bônus das habilidades. Retorna true se carregou.
 ## XP, nível, bilhetes e passivas são estado da estação atual e sempre começam zerados.
 func load_game() -> bool:
-	if not SaveSystem.has_save():
-		return false
 	var data: Dictionary = SaveSystem.load_game()
 	if data.is_empty():
 		return false
@@ -488,6 +659,8 @@ func load_game() -> bool:
 	xp = 0
 	stations_completed = maxi(0, int(data.get("stations_completed", 0)))
 	active_passives.clear()
+	pending_tier_unlocks.clear()
+	tier_unlock_stations = [0, 0, 0, 0, 0, 0]
 
 	unlocked_skills.clear()
 	var raw_unlocked: Variant = data.get("unlocked_skills", [])
@@ -498,9 +671,45 @@ func load_game() -> bool:
 			if skills_by_id.has(skill_id) and not unlocked_skills.has(skill_id):
 				unlocked_skills.append(skill_id)
 
+	if data.has("unlocked_tiers"):
+		line_station = maxi(1, int(data.get("line_station", 1)))
+		best_station = maxi(1, int(data.get("best_station", stations_completed)))
+		unlocked_tiers.clear()
+		var raw_tiers: Variant = data.get("unlocked_tiers", [1])
+		if raw_tiers is Array:
+			for entry in (raw_tiers as Array):
+				var tier: int = int(entry)
+				if tier >= 1 and tier <= 5 and not unlocked_tiers.has(tier):
+					unlocked_tiers.append(tier)
+		if not unlocked_tiers.has(1):
+			unlocked_tiers.append(1)
+		unlocked_tiers.sort()
+		var raw_station_for_tier: Variant = data.get("tier_unlock_stations", [])
+		if raw_station_for_tier is Array:
+			var stations_array: Array = raw_station_for_tier as Array
+			for tier in range(1, 6):
+				if tier < stations_array.size():
+					tier_unlock_stations[tier] = int(stations_array[tier])
+	else:
+		_migrate_legacy_save(stations_completed)
+
 	_recompute_bonuses()
 	_emit_all()
 	return true
+
+
+## Migra saves v1 (sem tiers/linha): recorde de estações desbloqueia tiers retroativos
+## e o mix começa no steady-state do maior tier (sem rampa).
+func _migrate_legacy_save(legacy_record: int) -> void:
+	line_station = maxi(1, legacy_record + 1)
+	best_station = maxi(1, legacy_record)
+	unlocked_tiers = [1]
+	for i in balance.tier_unlock_stations.size():
+		if legacy_record >= balance.tier_unlock_stations[i]:
+			var tier: int = i + 2
+			unlocked_tiers.append(tier)
+			tier_unlock_stations[tier] = -maxi(1, balance.tier_ramp_stations)
+	pending_tier_unlocks.clear()
 
 
 ## Zera o progresso em memória (usado em testes/desenvolvimento; não apaga o arquivo).
@@ -510,6 +719,11 @@ func reset_progress() -> void:
 	xp = 0
 	level = 1
 	stations_completed = 0
+	line_station = 1
+	best_station = 1
+	unlocked_tiers = [1]
+	tier_unlock_stations = [0, 0, 0, 0, 0, 0]
+	pending_tier_unlocks.clear()
 	unlocked_skills.clear()
 	active_passives.clear()
 	_recompute_bonuses()
