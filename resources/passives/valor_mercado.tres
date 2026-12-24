@@ -9,6 +9,7 @@ id = "valor_mercado"
 nome = "Mercado Aquecido"
 descricao = "Aumenta o valor dos bilhetes em +25%."
 categoria = "valor"
+tipo = "percentual"
 raridade = "incomum"
 peso = 48.0
 efeito_valor = 0.25

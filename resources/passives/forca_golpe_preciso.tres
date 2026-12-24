@@ -9,6 +9,7 @@ id = "forca_golpe_preciso"
 nome = "Golpe Preciso"
 descricao = "Aumenta o dano por clique em +20%."
 categoria = "forca"
+tipo = "percentual"
 raridade = "comum"
 peso = 85.0
 efeito_valor = 0.2

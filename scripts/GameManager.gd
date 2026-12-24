@@ -1,58 +1,66 @@
 extends Node
 ## GameManager (autoload) — estado econômico e de progressão do jogador.
-## Toda a regra de moedas, bilhetes, XP, níveis e habilidades vive aqui.
-## A UI apenas escuta os sinais emitidos por este nó (nunca acessa regras diretamente).
+## Toda a regra de moedas, bilhetes, XP, níveis, skills, passivas, tiers, contratos,
+## linha/boss, prestígio, álbum e offline vive aqui.
 
 signal coins_changed(value: int)
 signal tickets_changed(value: int)
 signal xp_changed(value: int)
 signal level_changed(value: int)
-## Emitido quando o conjunto de habilidades desbloqueadas muda (compra ou load).
 signal skills_changed()
-## Emitido quando uma habilidade passiva é adquirida/removida ou o estado da run muda.
 signal passives_changed()
-## Emitido a cada nível alcançado durante a estação (abre a escolha de 3 passivas).
 signal level_up_gained(new_level: int)
-## Emitido quando um novo tier de passageiro é desbloqueado.
 signal tier_unlocked(tier: int)
+signal conductor_changed(level: int, xp: int)
+signal contracts_changed()
+signal album_changed()
+signal seals_changed(value: int)
 
-## Caminho dos valores-base de balanceamento (Resource, nunca hardcoded na lógica).
-## Obs.: é carregado em runtime (var) e não como const preload, pois o GDScript
-## pode dobrar propriedades de recursos pré-carregados em constantes de compilação.
 const BALANCE_PATH: String = "res://resources/balance.tres"
-## Pasta com os recursos de habilidade (.tres).
 const SKILLS_DIR: String = "res://resources/skills"
-## Pasta com os recursos de habilidades passivas (.tres).
 const PASSIVES_DIR: String = "res://resources/passives"
-## Pasta com os recursos de passageiros (.tres).
 const PASSENGERS_DIR: String = "res://resources/passengers"
-## Ordem de exibição das categorias na árvore de habilidades.
-const CATEGORY_ORDER: Array[String] = ["raio", "forca", "tempo", "valor", "spawn", "inicio", "xp"]
+const CATEGORY_ORDER: Array[String] = ["forca", "raio", "tempo", "valor", "fluxo"]
+const BRANCH_ORDER: Array[String] = ["punho", "maestro", "magnata"]
+const META_UPGRADE_KEYS: Array[String] = ["renda", "pontos", "condutor", "offline"]
 
 # --- Estado persistido ---
 var coins: int = 0
 var tickets: int = 0
-## XP acumulado dentro do nível atual (zera ao subir de nível).
 var xp: int = 0
 var level: int = 1
 var stations_completed: int = 0
 var ticket_value: int = 5
 var unlocked_skills: Array[String] = []
 
-# --- Linha, tiers de passageiros e bosses (persistidos) ---
-## Estação atual da linha (começa em 1; múltiplos de 10 são boss).
+# --- Linha, tiers, boss ---
 var line_station: int = 1
-## Maior estação alcançada na linha (recorde).
 var best_station: int = 1
-## Tiers de passageiros desbloqueados (sempre inclui 1; até 5).
 var unlocked_tiers: Array[int] = [1]
-## Estação concluída em que cada tier foi desbloqueado (índice = tier; 0 = base).
 var tier_unlock_stations: Array[int] = [0, 0, 0, 0, 0, 0]
-## Tiers desbloqueados desde o último end_station (consumido pelo Main para UI).
 var pending_tier_unlocks: Array[int] = []
+var bosses_defeated: Array[int] = []
 
-# --- Bônus derivados das habilidades desbloqueadas ---
-## Multiplicador de dano por clique (1.25 = 1.25x; cresce 1.25x por nó de Força).
+# --- Condutor, prestígio e árvore v3 ---
+var conductor_level: int = 1
+var conductor_xp: int = 0
+var special_points: int = 0
+var prestige_count: int = 0
+var seals: int = 0
+var meta_upgrades: Dictionary = {"renda": 0, "pontos": 0, "condutor": 0, "offline": 0}
+var infinite_forca_level: int = 0
+var respec_free_used: bool = false
+
+# --- Contratos, álbum e offline ---
+var contracts: Array[Dictionary] = []
+var daily_contract_date: String = ""
+var daily_contract_rerolled: bool = false
+var contract_seq: int = 0
+var album_counts: Dictionary = {}
+var last_seen_at: float = 0.0
+var pending_offline_tickets: int = 0
+
+# --- Bônus derivados ---
 var multiplicador_forca: float = 1.0
 var bonus_raio: int = 0
 var bonus_tempo: float = 0.0
@@ -61,22 +69,33 @@ var bonus_spawn: float = 0.0
 var bonus_inicio: int = 0
 var bonus_xp: float = 0.0
 
-## Valores-base de balanceamento (carregado de BALANCE_PATH no _ready).
 var balance: BalanceData
-
-# --- Catálogo de habilidades carregado de res://resources/skills ---
 var skill_catalog: Array[SkillData] = []
 var skills_by_id: Dictionary = {}
-
-# --- Catálogo de passageiros (para tiers, boss e tela de desbloqueio) ---
 var passenger_catalog: Array[PassengerData] = []
-
-# --- Catálogo de passivas e passivas ativas apenas na estação atual ---
 var passive_catalog: Array[PassiveData] = []
 var passives_by_id: Dictionary = {}
-## id da passiva -> quantidade de stacks adquiridos na estação atual.
 var active_passives: Dictionary = {}
 var _passive_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _next_premiado_threshold: int = 20
+
+const CONTRACT_TEMPLATES: Array[Dictionary] = [
+	{"tipo": "board_tier", "base": 8, "inc": 4, "texto": "Embarque %d passageiros do Tier %d"},
+	{"tipo": "board_total", "base": 20, "texto": "Embarque %d passageiros"},
+	{"tipo": "board_total", "base": 45, "texto": "Embarque %d passageiros"},
+	{"tipo": "tickets", "base": 40, "texto": "Ganhe %d bilhetes"},
+	{"tipo": "tickets", "base": 100, "texto": "Ganhe %d bilhetes"},
+	{"tipo": "stations", "base": 1, "texto": "Conclua %d estação"},
+	{"tipo": "stations", "base": 2, "texto": "Conclua %d estações"},
+	{"tipo": "combo", "base": 8, "texto": "Alcance combo de %d stacks"},
+	{"tipo": "combo", "base": 15, "texto": "Alcance combo de %d stacks"},
+	{"tipo": "boss", "base": 1, "texto": "Derrote %d boss"},
+	{"tipo": "spend", "base": 50, "texto": "Gaste %d moedas"},
+	{"tipo": "spend", "base": 150, "texto": "Gaste %d moedas"},
+	{"tipo": "clicks", "base": 60, "texto": "Acerte %d cliques em passageiros"},
+	{"tipo": "board_tier", "base": 12, "inc": 6, "texto": "Embarque %d passageiros do Tier %d"},
+	{"tipo": "board_tier", "base": 16, "inc": 8, "texto": "Embarque %d passageiros do Tier %d"},
+]
 
 
 func _ready() -> void:
@@ -93,10 +112,9 @@ func _ready() -> void:
 
 
 # =============================================================================
-# Economia e XP
+# Economia, XP da run e condutor
 # =============================================================================
 
-## Adiciona bilhetes e concede o XP correspondente (10 XP por bilhete, ajustado por bonus_xp).
 func add_tickets(amount: int) -> void:
 	if amount <= 0:
 		return
@@ -105,9 +123,15 @@ func add_tickets(amount: int) -> void:
 	var gained_xp: int = roundi(float(amount) * float(balance.xp_per_ticket) \
 		* (1.0 + bonus_xp) * (1.0 + get_passive_bonus("xp")))
 	add_xp(gained_xp)
+	notify_contract_event("tickets", amount)
+	if has_rule_card("regra_bilhete_premiado"):
+		while tickets >= _next_premiado_threshold:
+			_next_premiado_threshold += 20
+			var needed: int = get_xp_para_proximo_nivel() - xp
+			if needed > 0:
+				add_xp(needed)
 
 
-## Adiciona (ou remove, se negativo) moedas, nunca deixando o total abaixo de zero.
 func add_coins(amount: int) -> void:
 	if amount == 0:
 		return
@@ -115,7 +139,6 @@ func add_coins(amount: int) -> void:
 	coins_changed.emit(coins)
 
 
-## Tenta gastar moedas. Retorna false (sem alterar nada) se o saldo for insuficiente.
 func spend_coins(amount: int) -> bool:
 	if amount < 0:
 		return false
@@ -123,12 +146,10 @@ func spend_coins(amount: int) -> bool:
 		return false
 	coins -= amount
 	coins_changed.emit(coins)
+	notify_contract_event("spend", amount)
 	return true
 
 
-## Encerra a estação: converte bilhetes em moedas (tickets * ticket_value), zera os
-## bilhetes, incrementa a linha/contadores, aplica boss/desbloqueios e faz o auto-save.
-## Retorna as moedas ganhas.
 func end_station(boss_won: bool = false) -> int:
 	var earned: int = tickets * ticket_value
 	tickets = 0
@@ -139,36 +160,43 @@ func end_station(boss_won: bool = false) -> int:
 	var station_number: int = line_station
 	var was_boss: bool = is_boss_station()
 	best_station = maxi(best_station, station_number)
+	var base_xp: int = 20 + 2 * station_number
 	if was_boss:
 		if boss_won:
-			var next_tier: int = _tier_for_boss_station(station_number)
-			if next_tier > 0 and not unlocked_tiers.has(next_tier):
-				unlock_tier(next_tier)
+			if not bosses_defeated.has(station_number):
+				bosses_defeated.append(station_number)
 			line_station = station_number + 1
+			notify_contract_event("boss", 1)
 		else:
 			line_station = maxi(1, station_number - 5)
+			base_xp = int(round(float(base_xp) * 0.5))
 	else:
 		line_station = station_number + 1
-	# XP, nível e passivas são apenas da estação atual: zeram ao finalizar.
+	var expected_level: int = clampi(1 + int(stations_completed / 4), 1, get_conductor_level_cap())
+	if conductor_level < expected_level:
+		base_xp = int(round(float(base_xp) * (1.0 + balance.conductor_catchup_bonus)))
+	add_conductor_xp(base_xp)
+	notify_contract_event("stations", 1)
+	# XP, nível e passivas são apenas da estação atual.
 	xp = 0
 	level = 1
 	active_passives.clear()
+	_next_premiado_threshold = 20
 	_recompute_bonuses()
 	xp_changed.emit(xp)
 	level_changed.emit(level)
 	passives_changed.emit()
+	refresh_contracts_if_needed()
 	save_game()
 	return earned
 
 
-## XP necessário para passar do nível informado para o próximo (padrão: nível atual).
 func get_xp_para_proximo_nivel(for_level: int = -1) -> int:
 	var target_level: int = level if for_level < 0 else for_level
 	var raw: float = float(balance.xp_base_per_level) * pow(float(maxi(1, target_level)), balance.xp_level_exponent)
 	return maxi(1, roundi(raw))
 
 
-## Adiciona XP e sobe de nível quantas vezes forem necessárias (loop para overshoot).
 func add_xp(amount: int) -> void:
 	if amount <= 0:
 		return
@@ -185,52 +213,286 @@ func add_xp(amount: int) -> void:
 	xp_changed.emit(xp)
 
 
-## Multiplicador de dano por clique da árvore + passivas de Força.
+func get_conductor_level_cap() -> int:
+	return balance.conductor_level_cap + prestige_count * balance.prestige_level_cap_increment
+
+
+func get_conductor_xp_required(for_level: int = -1) -> int:
+	var lvl: int = conductor_level if for_level < 0 else for_level
+	var raw: float = balance.conductor_xp_base * (pow(float(lvl + 1), balance.conductor_xp_exponent) \
+		- pow(float(lvl), balance.conductor_xp_exponent))
+	return maxi(1, roundi(raw))
+
+
+func add_conductor_xp(amount: int) -> void:
+	if amount <= 0:
+		return
+	var cap: int = get_conductor_level_cap()
+	if conductor_level >= cap:
+		conductor_xp = 0
+		return
+	conductor_xp += amount
+	while conductor_level < cap and conductor_xp >= get_conductor_xp_required(conductor_level):
+		conductor_xp -= get_conductor_xp_required(conductor_level)
+		conductor_level += 1
+		if conductor_level % 2 == 0:
+			special_points += 1
+	if conductor_level >= cap:
+		conductor_xp = 0
+	refresh_contracts_if_needed()
+	conductor_changed.emit(conductor_level, conductor_xp)
+
+
+# =============================================================================
+# Combate, Força, passivas e regras
+# =============================================================================
+
+func get_passive_bonus(category: String) -> float:
+	var total: float = 0.0
+	for passive_id in active_passives.keys():
+		var passive: PassiveData = passives_by_id.get(passive_id) as PassiveData
+		if passive != null and passive.categoria == category:
+			total += passive.efeito_valor * float(int(active_passives[passive_id]))
+	return maxf(0.0, total)
+
+
+func get_total_active_passives() -> int:
+	var total: int = 0
+	for passive_id in active_passives.keys():
+		total += int(active_passives[passive_id])
+	return total
+
+
+func has_rule_node(node_id: String) -> bool:
+	return unlocked_skills.has(node_id)
+
+
+func has_rule_card(card_id: String) -> bool:
+	return active_passives.has(card_id)
+
+
 func get_click_power() -> float:
-	return maxf(0.01, multiplicador_forca * (1.0 + get_passive_bonus("forca")))
+	var mult: float = multiplicador_forca * (1.0 + get_passive_bonus("forca"))
+	if has_rule_node("punho_1"):
+		mult *= 1.25
+	if has_rule_node("punho_4"):
+		mult *= 1.25
+	if infinite_forca_level > 0:
+		mult *= pow(1.10, float(infinite_forca_level))
+	return maxf(0.01, mult)
 
 
-## Poder de clique considerando um nó de Força ainda não comprado (preview da árvore).
 func get_click_power_with_skill(skill: SkillData) -> float:
-	if skill == null or skill.categoria != "forca":
+	if skill == null or skill.tipo != "indicador" or skill.categoria != "forca":
 		return get_click_power()
-	return maxf(0.01, multiplicador_forca * (1.0 + skill.efeito_valor) \
-		* (1.0 + get_passive_bonus("forca")))
+	return maxf(0.01, get_click_power() * (1.0 + skill.efeito_valor))
 
 
-## Dano aplicado por clique (dano base × multiplicadores de Força/passivas).
 func get_click_damage() -> float:
 	return balance.dano_base_clique * get_click_power()
 
 
-## Cliques necessários para derrubar um passageiro (usado como breakpoint/estimativa).
-## Fórmula: max(1, ceil(cliques_base / poder_de_clique)).
 func get_cliques_necessarios(cliques_base: int) -> int:
-	return maxi(1, ceili(float(cliques_base) / get_click_power()))
+	return maxi(1, ceili(get_passenger_hp_max(cliques_base) / maxf(0.01, get_click_damage())))
 
 
-## Multiplicador de HP por estação concluída (×1.04 por estação).
+func get_crit_chance() -> float:
+	var chance: float = balance.chance_critico
+	if has_rule_node("punho_2"):
+		chance += 0.10
+	return clampf(chance, 0.0, 1.0)
+
+
+func get_crit_multiplier() -> float:
+	return 4.0 if has_rule_node("punho_6") else balance.multiplicador_critico
+
+
+func get_crit_ticket_bonus() -> int:
+	return 1 if has_rule_node("punho_6") else 0
+
+
+func get_knockback_multiplier() -> float:
+	var mult: float = 1.0
+	if has_rule_node("punho_3"):
+		mult *= 2.0
+	if has_rule_card("regra_mao_pesada"):
+		mult *= 3.0
+	return mult
+
+
+func get_overkill_splash_ratio() -> float:
+	if has_rule_node("punho_5") or has_rule_card("regra_mao_pesada"):
+		return 1.0
+	return balance.overkill_splash_ratio
+
+
+func get_combo_bonus_per_stack() -> float:
+	var base: float = balance.combo_bonus_por_stack
+	if has_rule_node("maestro_3"):
+		base += 0.02
+	return base
+
+
+func get_combo_max_stacks() -> int:
+	var base: int = balance.combo_max_stacks
+	if has_rule_node("maestro_3"):
+		base += 25
+	return base
+
+
+func get_auto_conductor_count() -> int:
+	if has_rule_node("maestro_orquestra"):
+		return 3
+	if has_rule_node("maestro_5"):
+		return 1
+	return 0
+
+
 func get_hp_multiplier() -> float:
-	return pow(1.0 + balance.escala_hp_por_estacao, float(maxi(0, stations_completed)))
+	var mult: float = pow(1.0 + balance.escala_hp_por_estacao, float(maxi(0, stations_completed)))
+	if has_rule_card("regra_plataforma_lotada"):
+		mult *= 1.30
+	if has_rule_card("regra_turma_escola"):
+		mult *= 0.60
+	return mult
 
 
-## Multiplicador de bilhetes por estação concluída (×1.05 por estação).
 func get_reward_multiplier() -> float:
 	return pow(1.0 + balance.escala_recompensa_por_estacao, float(maxi(0, stations_completed)))
 
 
-## HP máximo de um passageiro: cliques_base × hp_scale × escala da estação.
 func get_passenger_hp_max(cliques_base: int) -> float:
 	return float(cliques_base) * balance.hp_scale * get_hp_multiplier()
 
 
-## Bilhetes concedidos ao embarcar (base × escala de recompensa da estação).
+func get_meta_level(key: String) -> int:
+	return int(meta_upgrades.get(key, 0))
+
+
+func get_meta_income_multiplier() -> float:
+	return 1.0 + 0.05 * float(get_meta_level("renda"))
+
+
+func get_album_milestones_achieved() -> int:
+	var total: int = 0
+	for passenger in passenger_catalog:
+		var count: int = int(album_counts.get(passenger.nome, 0))
+		for milestone in balance.album_milestones:
+			if count >= milestone:
+				total += 1
+	return total
+
+
+func is_album_complete() -> bool:
+	if passenger_catalog.is_empty():
+		return false
+	for passenger in passenger_catalog:
+		if int(album_counts.get(passenger.nome, 0)) <= 0:
+			return false
+	return true
+
+
+func get_album_income_multiplier() -> float:
+	var mult: float = 1.0 + float(get_album_milestones_achieved()) * balance.album_milestone_bonus
+	if has_rule_node("magnata_colecionador") and is_album_complete():
+		mult *= 1.5
+	return mult
+
+
+func can_use_album() -> bool:
+	return conductor_level >= balance.album_unlock_level
+
+
+func get_album_unlock_level() -> int:
+	return balance.album_unlock_level
+
+
+## Média ponderada de bilhetes por passageiro de um tier (peso = spawn_weight).
+func get_tier_avg_tickets(tier: int) -> float:
+	var total_weight: float = 0.0
+	var weighted: float = 0.0
+	for passenger in passenger_catalog:
+		if passenger.tier != tier:
+			continue
+		var weight: float = maxf(0.0, passenger.spawn_weight)
+		weighted += float(passenger.bilhetes) * weight
+		total_weight += weight
+	if total_weight <= 0.0:
+		return 0.0
+	return weighted / total_weight
+
+
+## Média ponderada de bilhetes por passageiro no mix-alvo de um estágio.
+func get_stage_avg_tickets(stage: int) -> float:
+	var offset: int = (clampi(stage, 1, 5) - 1) * 5
+	if offset + 5 > balance.tier_mix.size():
+		return 0.0
+	var total_share: float = 0.0
+	var weighted: float = 0.0
+	for i in range(5):
+		var share: float = maxf(0.0, balance.tier_mix[offset + i])
+		weighted += share * get_tier_avg_tickets(i + 1)
+		total_share += share
+	if total_share <= 0.0:
+		return 0.0
+	return weighted / total_share
+
+
+## Ganho percentual de bilhetes/passageiro do estágio `tier` sobre o anterior.
+func get_tier_ticket_gain_percent(tier: int) -> int:
+	if tier < 2:
+		return 0
+	var before: float = get_stage_avg_tickets(tier - 1)
+	var after: float = get_stage_avg_tickets(tier)
+	if before <= 0.0:
+		return 0
+	return int(round((after / before - 1.0) * 100.0))
+
+
+func get_income_multiplier() -> float:
+	return get_meta_income_multiplier() * get_album_income_multiplier()
+
+
 func get_ticket_reward(base_tickets: int) -> int:
-	return maxi(1, roundi(float(base_tickets) * get_reward_multiplier()))
+	var reward: float = float(base_tickets) * get_reward_multiplier() * get_income_multiplier()
+	if has_rule_card("regra_trem_expresso"):
+		reward *= 2.0
+	return maxi(1, roundi(reward))
+
+
+func get_shiny_chance() -> float:
+	if not can_use_album():
+		return 0.0
+	var chance: float = balance.shiny_chance
+	if has_rule_node("magnata_colecionador"):
+		chance *= 5.0
+	return clampf(chance, 0.0, 1.0)
+
+
+func get_passageiros_iniciais(passageiros_base: int) -> int:
+	return maxi(1, passageiros_base + bonus_inicio)
+
+
+func get_min_spawn_interval() -> float:
+	return balance.spawn_interval_min
+
+
+func get_min_station_duration() -> float:
+	return balance.station_duration_min
+
+
+func start_run_state() -> void:
+	tickets = 0
+	xp = 0
+	level = 1
+	active_passives.clear()
+	_next_premiado_threshold = 20
+	_recompute_bonuses()
+	_emit_all()
 
 
 # =============================================================================
-# Tiers de passageiros, mix/rampa e linha/boss
+# Tiers, linha, boss e prestige mix ramp
 # =============================================================================
 
 func is_tier_unlocked(tier: int) -> bool:
@@ -244,25 +506,38 @@ func get_highest_unlocked_tier() -> int:
 	return highest
 
 
-## Mix atual de spawn por tier (5 valores que somam 1), com rampa de 8% ao alvo
-## ao longo de `tier_ramp_stations` estações após o desbloqueio.
+func get_effective_tier_stage() -> int:
+	if prestige_count > 0:
+		var stage: int = 1
+		for threshold in balance.tier_unlock_stations:
+			if stations_completed >= int(ceil(float(threshold) / 2.0)):
+				stage += 1
+		return clampi(stage, 1, 5)
+	return clampi(get_highest_unlocked_tier(), 1, 5)
+
+
 func get_tier_spawn_weights() -> Array[float]:
 	var shares: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
-	var highest: int = get_highest_unlocked_tier()
-	var stage: int = clampi(highest - 1, 0, 4)
-	var offset: int = stage * 5
+	var stage: int = get_effective_tier_stage()
+	var offset: int = (stage - 1) * 5
 	var ramping: Array[int] = []
 	var ramping_total: float = 0.0
 	for i in range(5):
 		var tier: int = i + 1
-		if not unlocked_tiers.has(tier):
+		if not unlocked_tiers.has(tier) or tier > stage:
 			continue
 		var target_share: float = balance.tier_mix[offset + i]
 		if target_share <= 0.0:
 			continue
 		if tier > 1:
 			var ramp_len: int = maxi(1, balance.tier_ramp_stations)
-			var since: int = stations_completed - tier_unlock_stations[tier]
+			var since: int = 0
+			if prestige_count > 0:
+				ramp_len = maxi(1, int(balance.tier_ramp_stations / 2))
+				var threshold: int = int(balance.tier_unlock_stations[mini(tier - 2, balance.tier_unlock_stations.size() - 1)])
+				since = stations_completed - int(ceil(float(threshold) / 2.0))
+			else:
+				since = stations_completed - tier_unlock_stations[tier]
 			if since < ramp_len:
 				var ramp_share: float = minf(target_share,
 					balance.tier_starting_share + (target_share - balance.tier_starting_share) * float(maxi(0, since)) / float(ramp_len))
@@ -295,7 +570,6 @@ func get_tier_spawn_weights() -> Array[float]:
 	return shares
 
 
-## Desbloqueia um tier permanentemente (usado por boss/migração/testes).
 func unlock_tier(tier: int) -> void:
 	if tier < 1 or tier > 5 or unlocked_tiers.has(tier):
 		return
@@ -303,10 +577,12 @@ func unlock_tier(tier: int) -> void:
 	unlocked_tiers.sort()
 	tier_unlock_stations[tier] = stations_completed
 	pending_tier_unlocks.append(tier)
+	if can_use_contracts():
+		refresh_contracts_if_needed()
+		contracts_changed.emit()
 	tier_unlocked.emit(tier)
 
 
-## Retorna e limpa os tiers desbloqueados desde a última chamada (para a UI).
 func take_pending_tier_unlocks() -> Array[int]:
 	var result: Array[int] = []
 	result.assign(pending_tier_unlocks)
@@ -325,7 +601,6 @@ func _tier_for_boss_station(station_number: int) -> int:
 	return 0
 
 
-## Tipo mais forte (maior cliques_base) do maior tier atualmente desbloqueado.
 func get_boss_passenger_data() -> PassengerData:
 	var highest: int = get_highest_unlocked_tier()
 	var best: PassengerData = null
@@ -347,147 +622,154 @@ func get_passenger_names_for_tier(tier: int) -> Array[String]:
 	return names
 
 
-func _load_passenger_catalog() -> void:
-	passenger_catalog.clear()
-	var dir: DirAccess = DirAccess.open(PASSENGERS_DIR)
-	if dir == null:
-		push_error("GameManager: não foi possível abrir %s." % PASSENGERS_DIR)
-		return
-	for raw_name in dir.get_files():
-		var file_name: String = String(raw_name)
-		if file_name.ends_with(".remap"):
-			file_name = file_name.trim_suffix(".remap")
-		if not file_name.ends_with(".tres"):
-			continue
-		var res: Resource = load(PASSENGERS_DIR + "/" + file_name)
-		if res is PassengerData:
-			passenger_catalog.append(res as PassengerData)
+func find_passenger_by_name(passenger_name: String) -> PassengerData:
+	for passenger in passenger_catalog:
+		if passenger.nome == passenger_name:
+			return passenger
+	return null
 
 
-## Passageiros presentes no início da estação: base + bônus da categoria Início.
-func get_passageiros_iniciais(passageiros_base: int) -> int:
-	return maxi(1, passageiros_base + bonus_inicio)
+# =============================================================================
+# Árvore v3: indicadores, linha, regras, respec e upgrade infinito
+# =============================================================================
 
-
-## Prepara o estado da estação atual: XP/nível/tickets/passivas começam zerados.
-func start_run_state() -> void:
-	tickets = 0
-	xp = 0
-	level = 1
-	active_passives.clear()
-	_recompute_bonuses()
-	_emit_all()
-
-
-## Limites vindos do balanceamento (usados por Station).
-func get_min_spawn_interval() -> float:
-	return balance.spawn_interval_min
-
-
-func get_min_station_duration() -> float:
-	return balance.station_duration_min
-
-
-func get_category_order() -> Array[String]:
+func get_skill_category_order() -> Array[String]:
 	var order: Array[String] = []
 	order.assign(CATEGORY_ORDER)
 	return order
 
 
-# =============================================================================
-# Habilidades
-# =============================================================================
-
-## Carrega todos os SkillData de res://resources/skills, ordenados por categoria e custo.
-func _load_skill_catalog() -> void:
-	skill_catalog.clear()
-	skills_by_id.clear()
-
-	var dir: DirAccess = DirAccess.open(SKILLS_DIR)
-	if dir == null:
-		push_error("GameManager: não foi possível abrir %s." % SKILLS_DIR)
-		return
-
-	var file_names: Array[String] = []
-	for raw_name in dir.get_files():
-		var file_name: String = String(raw_name)
-		# Em builds exportados os recursos podem aparecer com sufixo .remap.
-		if file_name.ends_with(".remap"):
-			file_name = file_name.trim_suffix(".remap")
-		if file_name.ends_with(".tres") and not file_names.has(file_name):
-			file_names.append(file_name)
-
-	for file_name in file_names:
-		var res: Resource = load(SKILLS_DIR + "/" + file_name)
-		if res is SkillData:
-			var skill: SkillData = res as SkillData
-			if skill.id.is_empty():
-				skill.id = file_name.get_basename()
-			skill_catalog.append(skill)
-			skills_by_id[skill.id] = skill
-
-	skill_catalog.sort_custom(_sort_skills)
+func get_branch_order() -> Array[String]:
+	var order: Array[String] = []
+	order.assign(BRANCH_ORDER)
+	return order
 
 
-## Critério de ordenação: ordem da categoria, depois custo (tier), depois id.
-func _sort_skills(a: SkillData, b: SkillData) -> bool:
-	var order_a: int = CATEGORY_ORDER.find(a.categoria)
-	var order_b: int = CATEGORY_ORDER.find(b.categoria)
-	if order_a != order_b:
-		return order_a < order_b
-	if a.custo != b.custo:
-		return a.custo < b.custo
-	return a.id < b.id
+func get_category_order() -> Array[String]:
+	return get_skill_category_order()
 
 
-## Carrega todas as passivas de res://resources/passives.
-func _load_passive_catalog() -> void:
-	passive_catalog.clear()
-	passives_by_id.clear()
-
-	var dir: DirAccess = DirAccess.open(PASSIVES_DIR)
-	if dir == null:
-		push_error("GameManager: não foi possível abrir %s." % PASSIVES_DIR)
-		return
-
-	var file_names: Array[String] = []
-	for raw_name in dir.get_files():
-		var file_name: String = String(raw_name)
-		if file_name.ends_with(".remap"):
-			file_name = file_name.trim_suffix(".remap")
-		if file_name.ends_with(".tres") and not file_names.has(file_name):
-			file_names.append(file_name)
-
-	for file_name in file_names:
-		var res: Resource = load(PASSIVES_DIR + "/" + file_name)
-		if res is PassiveData:
-			var passive: PassiveData = res as PassiveData
-			if passive.id.is_empty():
-				passive.id = file_name.get_basename()
-			passive_catalog.append(passive)
-			passives_by_id[passive.id] = passive
-
-	passive_catalog.sort_custom(_sort_passives)
-
-
-func _sort_passives(a: PassiveData, b: PassiveData) -> bool:
-	return a.id < b.id
-
-
-## Retorna as habilidades de uma categoria já ordenadas por tier (custo crescente).
 func get_skills_by_category(category: String) -> Array[SkillData]:
 	var result: Array[SkillData] = []
 	for skill in skill_catalog:
-		if skill.categoria == category:
+		if skill.categoria == category and skill.tipo == "indicador":
 			result.append(skill)
 	return result
+
+
+func get_indicator_nodes(category: String) -> Array[SkillData]:
+	return get_skills_by_category(category)
+
+
+func get_line_nodes() -> Array[SkillData]:
+	var result: Array[SkillData] = []
+	for skill in skill_catalog:
+		if skill.tipo == "linha":
+			result.append(skill)
+	return result
+
+
+func get_branch_nodes(branch: String) -> Array[SkillData]:
+	var result: Array[SkillData] = []
+	for skill in skill_catalog:
+		if skill.tipo == "regra" and skill.ramo == branch:
+			result.append(skill)
+	return result
+
+
+func get_indicator_rank(category: String) -> int:
+	var rank: int = 0
+	for i in range(1, 11):
+		if unlocked_skills.has("%s_%d" % [category, i]):
+			rank = i
+	return rank
+
+
+func get_foundation_points(exclude_category: String, cap_rank: int) -> int:
+	var total: int = 0
+	for category in CATEGORY_ORDER:
+		if category == exclude_category:
+			continue
+		var rank: int = get_indicator_rank(category)
+		total += mini(rank, cap_rank)
+	return total
+
+
+func get_foundation_points_total() -> int:
+	var total: int = 0
+	for category in CATEGORY_ORDER:
+		total += get_indicator_rank(category)
+	return total
+
+
+func _foundation_extra_met(skill: SkillData) -> bool:
+	if skill.tipo != "indicador":
+		return true
+	if skill.rank == 4:
+		var count: int = 0
+		for category in CATEGORY_ORDER:
+			if category != skill.categoria and get_indicator_rank(category) >= 2:
+				count += 1
+		return count >= 3
+	if skill.rank == 7:
+		var count: int = 0
+		for category in CATEGORY_ORDER:
+			if category != skill.categoria and get_indicator_rank(category) >= 3:
+				count += 1
+		return count >= 4
+	return true
+
+
+func get_skill_lock_reason(skill: SkillData) -> String:
+	if skill == null:
+		return "Inválido"
+	if unlocked_skills.has(skill.id):
+		return "Desbloqueado"
+	if skill.tipo == "indicador":
+		if conductor_level < skill.nivel_requisito:
+			return "Nv. %d" % skill.nivel_requisito
+		if skill.rank > 1 and not unlocked_skills.has("%s_%d" % [skill.categoria, skill.rank - 1]):
+			return "Requer rank anterior"
+		var foundation: int = get_foundation_points(skill.categoria, skill.rank)
+		if foundation < skill.fundacao_requisito or not _foundation_extra_met(skill):
+			return "Fundação %d/%d" % [foundation, skill.fundacao_requisito]
+		if coins < skill.custo:
+			return "Custo: %d" % skill.custo
+		return "Custo: %d" % skill.custo
+	if skill.tipo == "linha":
+		var threshold: int = 0
+		if skill.tier_desbloqueado >= 2 and skill.tier_desbloqueado - 2 < balance.tier_unlock_stations.size():
+			threshold = balance.tier_unlock_stations[skill.tier_desbloqueado - 2]
+		if threshold > 0 and not bosses_defeated.has(threshold):
+			return "Boss da estação %d" % threshold
+		if conductor_level < skill.nivel_requisito:
+			return "Nv. %d" % skill.nivel_requisito
+		var foundation_line: int = get_foundation_points_total()
+		if foundation_line < skill.fundacao_requisito:
+			return "Fundação %d/%d" % [foundation_line, skill.fundacao_requisito]
+		if coins < skill.custo:
+			return "Custo: %d" % skill.custo
+		return "Custo: %d" % skill.custo
+	# regra
+	if conductor_level < skill.nivel_requisito:
+		return "Nv. %d" % skill.nivel_requisito
+	for required_id in skill.pre_requisito:
+		if not unlocked_skills.has(required_id):
+			return "Requer nó anterior"
+	if not skill.exclusivo_grupo.is_empty():
+		for other_id in unlocked_skills:
+			var other: SkillData = skills_by_id.get(other_id) as SkillData
+			if other != null and other.exclusivo_grupo == skill.exclusivo_grupo:
+				return "Capstone exclusivo"
+	if special_points < skill.custo_pontos:
+		return "Pontos: %d/%d" % [special_points, skill.custo_pontos]
+	return "%d ponto(s)" % skill.custo_pontos
 
 
 func is_skill_unlocked(skill_id: String) -> bool:
 	return unlocked_skills.has(skill_id)
 
 
-## Retorna true se todos os pré-requisitos da habilidade estão desbloqueados.
 func are_prerequisites_met(skill: SkillData) -> bool:
 	if skill == null:
 		return false
@@ -497,32 +779,110 @@ func are_prerequisites_met(skill: SkillData) -> bool:
 	return true
 
 
-## Retorna true se a habilidade pode ser comprada agora (não comprada, pré-requisitos ok, moedas).
 func can_purchase_skill(skill: SkillData) -> bool:
-	if skill == null:
+	if skill == null or unlocked_skills.has(skill.id):
 		return false
-	if unlocked_skills.has(skill.id):
+	if skill.tipo == "indicador":
+		if conductor_level < skill.nivel_requisito:
+			return false
+		if skill.rank > 1 and not unlocked_skills.has("%s_%d" % [skill.categoria, skill.rank - 1]):
+			return false
+		if get_foundation_points(skill.categoria, skill.rank) < skill.fundacao_requisito:
+			return false
+		if not _foundation_extra_met(skill):
+			return false
+		return coins >= skill.custo
+	if skill.tipo == "linha":
+		var threshold: int = 0
+		if skill.tier_desbloqueado >= 2 and skill.tier_desbloqueado - 2 < balance.tier_unlock_stations.size():
+			threshold = balance.tier_unlock_stations[skill.tier_desbloqueado - 2]
+		if threshold > 0 and not bosses_defeated.has(threshold):
+			return false
+		if conductor_level < skill.nivel_requisito:
+			return false
+		if get_foundation_points_total() < skill.fundacao_requisito:
+			return false
+		return coins >= skill.custo
+	# regra
+	if conductor_level < skill.nivel_requisito:
 		return false
 	if not are_prerequisites_met(skill):
 		return false
-	return coins >= skill.custo
+	if not skill.exclusivo_grupo.is_empty():
+		for other_id in unlocked_skills:
+			var other: SkillData = skills_by_id.get(other_id) as SkillData
+			if other != null and other.exclusivo_grupo == skill.exclusivo_grupo:
+				return false
+	return special_points >= skill.custo_pontos
 
 
-## Compra a habilidade: valida, desconta moedas, aplica efeitos e persiste.
 func purchase_skill(skill: SkillData) -> bool:
 	if not can_purchase_skill(skill):
 		return false
+	if skill.tipo == "regra":
+		special_points -= skill.custo_pontos
+		unlocked_skills.append(skill.id)
+		if skill.id == "magnata_6":
+			for contract in contracts:
+				contract["recompensa_selos"] = int(contract.get("recompensa_selos", 0)) + 1
+		_recompute_bonuses()
+		refresh_contracts_if_needed()
+		skills_changed.emit()
+		save_game()
+		return true
 	if not spend_coins(skill.custo):
 		return false
 	unlocked_skills.append(skill.id)
+	if skill.tipo == "linha" and skill.tier_desbloqueado >= 2:
+		unlock_tier(skill.tier_desbloqueado)
 	_recompute_bonuses()
 	skills_changed.emit()
-	# Persiste imediatamente para não perder a compra se o jogo fechar.
 	save_game()
 	return true
 
 
-## Recalcula todos os bônus a partir do catálogo e das habilidades desbloqueadas.
+func respec_ranks() -> int:
+	var ratio: float = 1.0 if not respec_free_used else balance.respec_refund_ratio
+	var refund: int = 0
+	var removed_ranks: int = 0
+	var kept: Array[String] = []
+	for skill_id in unlocked_skills:
+		var skill: SkillData = skills_by_id.get(skill_id) as SkillData
+		if skill != null and skill.tipo == "indicador":
+			removed_ranks += 1
+			refund += int(round(float(skill.custo) * ratio))
+		else:
+			kept.append(skill_id)
+	if removed_ranks <= 0:
+		return 0
+	if not respec_free_used:
+		respec_free_used = true
+	unlocked_skills.clear()
+	for skill_id in kept:
+		unlocked_skills.append(skill_id)
+	if refund > 0:
+		add_coins(refund)
+	_recompute_bonuses()
+	skills_changed.emit()
+	save_game()
+	return refund
+
+
+func get_infinite_forca_cost() -> int:
+	return maxi(1, roundi(50.0 * pow(1.6, float(infinite_forca_level))))
+
+
+func buy_infinite_forca() -> bool:
+	var cost: int = get_infinite_forca_cost()
+	if not spend_coins(cost):
+		return false
+	infinite_forca_level += 1
+	_recompute_bonuses()
+	skills_changed.emit()
+	save_game()
+	return true
+
+
 func _recompute_bonuses() -> void:
 	multiplicador_forca = 1.0
 	bonus_raio = 0
@@ -531,31 +891,37 @@ func _recompute_bonuses() -> void:
 	bonus_spawn = 0.0
 	bonus_inicio = 0
 	bonus_xp = 0.0
-
 	for skill_id in unlocked_skills:
 		if not skills_by_id.has(skill_id):
 			continue
-		var skill: SkillData = skills_by_id[skill_id] as SkillData
+		var skill: SkillData = skills_by_id.get(skill_id) as SkillData
 		if skill == null:
 			continue
-		match skill.categoria:
-			"raio":
-				bonus_raio += int(round(skill.efeito_valor))
-			"forca":
-				multiplicador_forca *= (1.0 + skill.efeito_valor)
-			"tempo":
-				bonus_tempo += skill.efeito_valor
-			"valor":
-				bonus_valor += int(round(skill.efeito_valor))
-			"spawn":
-				bonus_spawn += skill.efeito_valor
-			"inicio":
-				bonus_inicio += int(round(skill.efeito_valor))
-			"xp":
-				bonus_xp += skill.efeito_valor
-			_:
-				push_warning("GameManager: categoria desconhecida '%s' na habilidade '%s'." % [skill.categoria, skill.id])
-
+		if skill.tipo == "indicador":
+			match skill.categoria:
+				"forca":
+					multiplicador_forca *= (1.0 + skill.efeito_valor)
+				"raio":
+					bonus_raio += int(round(skill.efeito_valor))
+				"tempo":
+					bonus_tempo += skill.efeito_valor
+				"valor":
+					bonus_valor += int(round(skill.efeito_valor))
+				"fluxo":
+					bonus_spawn += skill.efeito_valor
+					bonus_inicio += 1
+		elif skill.tipo == "regra":
+			match skill.id:
+				"maestro_1", "maestro_4":
+					bonus_raio += 20
+				"maestro_2":
+					bonus_spawn += 0.15
+				"magnata_1":
+					bonus_valor += 1
+				"magnata_4":
+					bonus_valor += 2
+				"magnata_2":
+					bonus_xp += 0.25
 	bonus_raio = maxi(0, bonus_raio)
 	multiplicador_forca = maxf(1.0, multiplicador_forca)
 	bonus_tempo = maxf(0.0, bonus_tempo)
@@ -568,65 +934,345 @@ func _recompute_bonuses() -> void:
 
 
 # =============================================================================
-# Habilidades passivas da estação (XP/nível)
+# Passivas e cartas de regra (level up)
 # =============================================================================
 
-## Soma os bônus da categoria informada entre as passivas ativas na estação.
-func get_passive_bonus(category: String) -> float:
-	var total: float = 0.0
-	for passive_id in active_passives.keys():
-		var passive: PassiveData = passives_by_id.get(passive_id) as PassiveData
-		if passive != null and passive.categoria == category:
-			total += passive.efeito_valor * float(int(active_passives[passive_id]))
-	return maxf(0.0, total)
-
-
-## Quantidade total de stacks de passivas ativas na estação.
-func get_total_active_passives() -> int:
-	var total: int = 0
-	for passive_id in active_passives.keys():
-		total += int(active_passives[passive_id])
-	return total
-
-
-## Sorteia até `count` passivas distintas ponderadas pelo peso/raridade.
 func roll_passive_options(count: int = 3) -> Array[PassiveData]:
 	var options: Array[PassiveData] = []
-	var pool: Array[PassiveData] = []
-	pool.assign(passive_catalog)
-	while options.size() < count and not pool.is_empty():
-		var total_weight: float = 0.0
-		for passive in pool:
-			total_weight += maxf(0.0, passive.peso)
-		if total_weight <= 0.0:
+	var rule_pool: Array[PassiveData] = []
+	var percent_pool: Array[PassiveData] = []
+	for passive in passive_catalog:
+		if passive.tipo == "regra":
+			if not active_passives.has(passive.id):
+				rule_pool.append(passive)
+		else:
+			percent_pool.append(passive)
+	var want_rules: int = mini(rule_pool.size(), maxi(0, count - 1))
+	for _i in want_rules:
+		var picked: PassiveData = _pick_weighted(rule_pool)
+		if picked == null:
 			break
-		var roll: float = _passive_rng.randf() * total_weight
-		var chosen_index: int = pool.size() - 1
-		for i in pool.size():
-			roll -= maxf(0.0, pool[i].peso)
-			if roll <= 0.0:
-				chosen_index = i
-				break
-		options.append(pool[chosen_index])
-		pool.remove_at(chosen_index)
+		options.append(picked)
+		rule_pool.erase(picked)
+	if options.size() < count:
+		var picked_percent: PassiveData = _pick_weighted(percent_pool)
+		if picked_percent != null:
+			options.append(picked_percent)
+	while options.size() < count:
+		var remaining: Array[PassiveData] = []
+		for passive in passive_catalog:
+			if not options.has(passive):
+				remaining.append(passive)
+		if remaining.is_empty():
+			break
+		var picked_fill: PassiveData = _pick_weighted(remaining)
+		if picked_fill == null:
+			break
+		options.append(picked_fill)
 	return options
 
 
-## Aplica uma passiva escolhida no level up (adiciona stack e recalcula bônus).
+func _pick_weighted(pool: Array[PassiveData]) -> PassiveData:
+	if pool.is_empty():
+		return null
+	var total: float = 0.0
+	for passive in pool:
+		total += maxf(0.0, passive.peso)
+	if total <= 0.0:
+		return pool[_passive_rng.randi() % pool.size()]
+	var roll: float = _passive_rng.randf() * total
+	for passive in pool:
+		roll -= maxf(0.0, passive.peso)
+		if roll <= 0.0:
+			return passive
+	return pool[pool.size() - 1]
+
+
 func apply_passive(passive: PassiveData) -> void:
 	if passive == null or passive.id.is_empty():
 		return
-	active_passives[passive.id] = int(active_passives.get(passive.id, 0)) + 1
+	if passive.tipo == "regra":
+		if active_passives.has(passive.id):
+			return
+		active_passives[passive.id] = 1
+	else:
+		active_passives[passive.id] = int(active_passives.get(passive.id, 0)) + 1
 	_recompute_bonuses()
 	passives_changed.emit()
+
+
+# =============================================================================
+# Contratos, álbum, prestígio, meta e offline
+# =============================================================================
+
+func can_use_contracts() -> bool:
+	return conductor_level >= 4 or has_rule_node("magnata_3")
+
+
+func get_max_contracts() -> int:
+	return 4 if has_rule_node("magnata_3") else 3
+
+
+func refresh_contracts_if_needed() -> void:
+	if not can_use_contracts():
+		if not contracts.is_empty():
+			contracts.clear()
+			contracts_changed.emit()
+		return
+	var today: String = Time.get_date_string_from_system()
+	var changed: bool = false
+	for contract in contracts:
+		if bool(contract.get("diario", false)) and daily_contract_date != today:
+			contracts.erase(contract)
+			changed = true
+			break
+	if daily_contract_date != today:
+		daily_contract_date = today
+		daily_contract_rerolled = false
+	var target_count: int = get_max_contracts()
+	while contracts.size() < target_count:
+		var is_daily: bool = not _has_daily_contract()
+		contracts.append(_generate_contract(is_daily))
+		changed = true
+	if changed:
+		contracts_changed.emit()
+
+
+func _has_daily_contract() -> bool:
+	for contract in contracts:
+		if bool(contract.get("diario", false)):
+			return true
+	return false
+
+
+func _generate_contract(daily: bool = false, template_index: int = -1) -> Dictionary:
+	if template_index < 0:
+		template_index = _passive_rng.randi() % CONTRACT_TEMPLATES.size()
+	var template: Dictionary = CONTRACT_TEMPLATES[template_index]
+	var tipo: String = str(template["tipo"])
+	var tier: int = 0
+	var target: int = int(template["base"])
+	if tipo == "board_tier":
+		var choices: Array[int] = []
+		for t in unlocked_tiers:
+			choices.append(t)
+		tier = choices[_passive_rng.randi() % choices.size()] if not choices.is_empty() else 1
+		target = int(template["base"]) + int(template.get("inc", 0)) * tier
+	var step: int = maxi(1, line_station)
+	var reward_coins: int = maxi(20, 30 + step * 5)
+	var reward_seals: int = 1 if has_rule_node("magnata_6") else 0
+	var reward_xp: int = maxi(3, 5 + int(step / 2))
+	if daily:
+		reward_coins *= 2
+		reward_seals += 1
+		reward_xp *= 2
+	var description: String = ""
+	if tipo == "board_tier":
+		description = str(template["texto"]) % [target, tier]
+	else:
+		description = str(template["texto"]) % target
+	contract_seq += 1
+	return {
+		"id": "%s_%d" % [tipo, contract_seq],
+		"tipo": tipo,
+		"alvo": target,
+		"progresso": 0,
+		"descricao": description,
+		"recompensa_moedas": reward_coins,
+		"recompensa_selos": reward_seals,
+		"recompensa_xp": reward_xp,
+		"diario": daily,
+		"tier": tier,
+	}
+
+
+func reroll_daily_contract() -> bool:
+	refresh_contracts_if_needed()
+	if not can_use_contracts() or daily_contract_rerolled:
+		return false
+	for i in range(contracts.size()):
+		if bool(contracts[i].get("diario", false)):
+			contracts[i] = _generate_contract(true)
+			daily_contract_rerolled = true
+			contracts_changed.emit()
+			return true
+	return false
+
+
+func notify_contract_event(event_type: String, data: Variant) -> void:
+	if not can_use_contracts():
+		return
+	if contracts.is_empty():
+		refresh_contracts_if_needed()
+	if contracts.is_empty():
+		return
+	var changed: bool = false
+	for i in range(contracts.size()):
+		var contract: Dictionary = contracts[i]
+		var tipo: String = str(contract.get("tipo", ""))
+		var target: int = int(contract.get("alvo", 1))
+		var progress: int = int(contract.get("progresso", 0))
+		var add: int = 0
+		match tipo:
+			"board_tier":
+				if event_type == "board" and int(data.get("tier", 0)) == int(contract.get("tier", 0)):
+					add = 1
+			"board_total":
+				if event_type == "board":
+					add = 1
+			"tickets":
+				if event_type == "tickets":
+					add = int(data)
+			"stations":
+				if event_type == "stations":
+					add = int(data)
+			"combo":
+				if event_type == "combo" and int(data) >= target and progress < target:
+					add = target - progress
+			"boss":
+				if event_type == "boss":
+					add = int(data)
+			"spend":
+				if event_type == "spend":
+					add = int(data)
+			"clicks":
+				if event_type == "hit":
+					add = int(data)
+		var completed_now: bool = false
+		if add > 0:
+			progress = mini(target, progress + add)
+			contract["progresso"] = progress
+			changed = true
+			if progress >= target:
+				completed_now = true
+		if completed_now:
+			contract["concluido"] = true
+			add_coins(int(contract.get("recompensa_moedas", 0)))
+			var seal_reward: int = int(contract.get("recompensa_selos", 0))
+			if seal_reward > 0:
+				seals += seal_reward
+				seals_changed.emit(seals)
+			var xp_reward: int = int(contract.get("recompensa_xp", maxi(3, 5 + int(maxi(1, line_station) / 2))))
+			if xp_reward > 0:
+				add_conductor_xp(xp_reward)
+			contracts[i] = _generate_contract(bool(contract.get("diario", false)))
+			changed = true
+	if changed:
+		contracts_changed.emit()
+
+
+func record_boarding(passenger: PassengerData) -> void:
+	if passenger == null:
+		return
+	var key: String = passenger.nome
+	album_counts[key] = int(album_counts.get(key, 0)) + 1
+	album_changed.emit()
+
+
+func get_prestige_reward() -> int:
+	return maxi(1, int(best_station / 10) + int(conductor_level / 2))
+
+
+func can_prestige() -> bool:
+	return best_station >= 50 or conductor_level >= get_conductor_level_cap()
+
+
+func prestige() -> bool:
+	if not can_prestige():
+		return false
+	var reward: int = get_prestige_reward()
+	seals += reward
+	prestige_count += 1
+	coins = 0
+	var kept: Array[String] = []
+	for skill_id in unlocked_skills:
+		var skill: SkillData = skills_by_id.get(skill_id) as SkillData
+		if skill != null and skill.tipo == "linha":
+			kept.append(skill_id)
+	unlocked_skills.clear()
+	for skill_id in kept:
+		unlocked_skills.append(skill_id)
+	active_passives.clear()
+	line_station = 1
+	best_station = 1
+	stations_completed = 0
+	infinite_forca_level = 0
+	conductor_xp = 0
+	respec_free_used = false
+	special_points = int(conductor_level / 2) + get_meta_level("pontos")
+	bosses_defeated.clear()
+	contracts.clear()
+	daily_contract_date = ""
+	daily_contract_rerolled = false
+	pending_offline_tickets = 0
+	_recompute_bonuses()
+	_emit_all()
+	seals_changed.emit(seals)
+	refresh_contracts_if_needed()
+	save_game()
+	return true
+
+
+func get_meta_upgrade_cost(key: String) -> int:
+	var level: int = get_meta_level(key)
+	var index: int = mini(level, balance.meta_upgrade_costs.size() - 1)
+	return balance.meta_upgrade_costs[index]
+
+
+func buy_meta_upgrade(key: String) -> bool:
+	if not META_UPGRADE_KEYS.has(key):
+		return false
+	var cost: int = get_meta_upgrade_cost(key)
+	if seals < cost:
+		return false
+	seals -= cost
+	meta_upgrades[key] = get_meta_level(key) + 1
+	if key == "pontos":
+		special_points += 1
+	elif key == "condutor":
+		conductor_level = mini(get_conductor_level_cap(), conductor_level + 1)
+		if conductor_level % 2 == 0:
+			special_points += 1
+	_recompute_bonuses()
+	seals_changed.emit(seals)
+	save_game()
+	return true
+
+
+func calculate_offline_tickets(elapsed_seconds: float) -> int:
+	var conductors: int = get_auto_conductor_count()
+	if conductors <= 0:
+		return 0
+	var cap_seconds: float = balance.offline_cap_hours * 3600.0
+	var seconds: float = clampf(elapsed_seconds, 0.0, cap_seconds)
+	if seconds <= 0.0:
+		return 0
+	var stage: int = get_effective_tier_stage()
+	var tier_mult: float = 1.0 + balance.offline_tier_bonus * float(maxi(0, stage - 1))
+	var meta_mult: float = 1.0 + 0.25 * float(get_meta_level("offline"))
+	if has_rule_node("magnata_imperio"):
+		meta_mult *= 2.0
+	var rate: float = balance.offline_base_tickets_per_hour * balance.offline_active_fraction \
+		* float(conductors) * tier_mult * meta_mult
+	return maxi(0, floori(rate * seconds / 3600.0))
+
+
+func collect_offline() -> int:
+	var tickets_offline: int = pending_offline_tickets
+	pending_offline_tickets = 0
+	if tickets_offline <= 0:
+		return 0
+	add_coins(tickets_offline * ticket_value)
+	save_game()
+	return tickets_offline
 
 
 # =============================================================================
 # Save / Load
 # =============================================================================
 
-## Monta o dicionário persistido pelo SaveSystem.
 func get_save_data() -> Dictionary:
+	last_seen_at = Time.get_unix_time_from_system()
 	return {
 		"coins": coins,
 		"tickets": tickets,
@@ -638,39 +1284,55 @@ func get_save_data() -> Dictionary:
 		"best_station": best_station,
 		"unlocked_tiers": unlocked_tiers.duplicate(),
 		"tier_unlock_stations": tier_unlock_stations.duplicate(),
+		"bosses_defeated": bosses_defeated.duplicate(),
+		"conductor_level": conductor_level,
+		"conductor_xp": conductor_xp,
+		"special_points": special_points,
+		"prestige_count": prestige_count,
+		"seals": seals,
+		"meta_upgrades": meta_upgrades.duplicate(),
+		"infinite_forca_level": infinite_forca_level,
+		"respec_free_used": respec_free_used,
+		"contracts": contracts.duplicate(true),
+		"daily_contract_date": daily_contract_date,
+		"daily_contract_rerolled": daily_contract_rerolled,
+		"contract_seq": contract_seq,
+		"album_counts": album_counts.duplicate(),
+		"last_seen_at": last_seen_at,
 	}
 
 
-## Salva o progresso atual via SaveSystem.
 func save_game() -> bool:
 	return SaveSystem.save_game(get_save_data())
 
 
-## Carrega o save (se existir) e reaplica os bônus das habilidades. Retorna true se carregou.
-## XP, nível, bilhetes e passivas são estado da estação atual e sempre começam zerados.
 func load_game() -> bool:
 	var data: Dictionary = SaveSystem.load_game()
 	if data.is_empty():
 		return false
-
+	var legacy_version: int = int(data.get("version", 1))
+	var needs_migration: bool = legacy_version < SaveSystem.SAVE_VERSION or not data.has("conductor_level")
+	if needs_migration:
+		SaveSystem.backup_current()
+	var legacy_record: int = maxi(0, int(data.get("stations_completed", 0)))
 	coins = maxi(0, int(data.get("coins", 0)))
 	tickets = 0
 	level = 1
 	xp = 0
-	stations_completed = maxi(0, int(data.get("stations_completed", 0)))
+	stations_completed = legacy_record
 	active_passives.clear()
 	pending_tier_unlocks.clear()
+	respec_free_used = false
 	tier_unlock_stations = [0, 0, 0, 0, 0, 0]
-
 	unlocked_skills.clear()
 	var raw_unlocked: Variant = data.get("unlocked_skills", [])
+	var raw_skill_ids: Array[String] = []
 	if raw_unlocked is Array:
 		for entry in (raw_unlocked as Array):
 			var skill_id: String = str(entry)
-			# Ignora IDs que não existem mais no catálogo e evita duplicatas.
-			if skills_by_id.has(skill_id) and not unlocked_skills.has(skill_id):
-				unlocked_skills.append(skill_id)
-
+			if not raw_skill_ids.has(skill_id):
+				raw_skill_ids.append(skill_id)
+	# Carrega campos da linha/tiers primeiro.
 	if data.has("unlocked_tiers"):
 		line_station = maxi(1, int(data.get("line_station", 1)))
 		best_station = maxi(1, int(data.get("best_station", stations_completed)))
@@ -691,16 +1353,72 @@ func load_game() -> bool:
 				if tier < stations_array.size():
 					tier_unlock_stations[tier] = int(stations_array[tier])
 	else:
-		_migrate_legacy_save(stations_completed)
-
+		_migrate_legacy_line(legacy_record)
+	bosses_defeated.clear()
+	var raw_bosses: Variant = data.get("bosses_defeated", [])
+	if raw_bosses is Array:
+		for entry in (raw_bosses as Array):
+			var station_num: int = int(entry)
+			if not bosses_defeated.has(station_num):
+				bosses_defeated.append(station_num)
+	if needs_migration:
+		_migrate_skills_and_conductor(raw_skill_ids, legacy_record, legacy_version)
+		# Tiers desbloqueados em saves v1/v2 pressupõem os bosses e nós de linha correspondentes.
+		var line_ids: Array[String] = ["linha_regular", "linha_premium", "linha_elite", "linha_lendaria"]
+		for i in balance.tier_unlock_stations.size():
+			var migrated_tier: int = i + 2
+			if unlocked_tiers.has(migrated_tier):
+				var boss_station: int = balance.tier_unlock_stations[i]
+				if not bosses_defeated.has(boss_station):
+					bosses_defeated.append(boss_station)
+				var line_id: String = line_ids[i] if i < line_ids.size() else ""
+				if skills_by_id.has(line_id) and not unlocked_skills.has(line_id):
+					unlocked_skills.append(line_id)
+	else:
+		for skill_id in raw_skill_ids:
+			if skills_by_id.has(skill_id):
+				unlocked_skills.append(skill_id)
+		conductor_level = clampi(int(data.get("conductor_level", 1)), 1, 200)
+		conductor_xp = maxi(0, int(data.get("conductor_xp", 0)))
+		special_points = maxi(0, int(data.get("special_points", 0)))
+		prestige_count = maxi(0, int(data.get("prestige_count", 0)))
+		seals = maxi(0, int(data.get("seals", 0)))
+		infinite_forca_level = maxi(0, int(data.get("infinite_forca_level", 0)))
+		respec_free_used = bool(data.get("respec_free_used", false))
+		meta_upgrades = {"renda": 0, "pontos": 0, "condutor": 0, "offline": 0}
+		var raw_meta: Variant = data.get("meta_upgrades", {})
+		if raw_meta is Dictionary:
+			for key in META_UPGRADE_KEYS:
+				meta_upgrades[key] = maxi(0, int((raw_meta as Dictionary).get(key, 0)))
+	album_counts.clear()
+	var raw_album: Variant = data.get("album_counts", {})
+	if raw_album is Dictionary:
+		for key in (raw_album as Dictionary).keys():
+			album_counts[str(key)] = maxi(0, int((raw_album as Dictionary)[key]))
+	contracts.clear()
+	var raw_contracts: Variant = data.get("contracts", [])
+	if raw_contracts is Array:
+		for entry in (raw_contracts as Array):
+			if entry is Dictionary:
+				contracts.append((entry as Dictionary).duplicate(true))
+	daily_contract_date = str(data.get("daily_contract_date", ""))
+	daily_contract_rerolled = bool(data.get("daily_contract_rerolled", false))
+	contract_seq = maxi(0, int(data.get("contract_seq", 0)))
+	last_seen_at = float(data.get("last_seen_at", Time.get_unix_time_from_system()))
 	_recompute_bonuses()
+	var elapsed: float = Time.get_unix_time_from_system() - last_seen_at
+	if elapsed < 0.0:
+		elapsed = 0.0
+	pending_offline_tickets = calculate_offline_tickets(elapsed)
+	if has_rule_node("magnata_imperio") and pending_offline_tickets > 0:
+		add_coins(pending_offline_tickets * ticket_value)
+		pending_offline_tickets = 0
+	refresh_contracts_if_needed()
 	_emit_all()
 	return true
 
 
-## Migra saves v1 (sem tiers/linha): recorde de estações desbloqueia tiers retroativos
-## e o mix começa no steady-state do maior tier (sem rampa).
-func _migrate_legacy_save(legacy_record: int) -> void:
+func _migrate_legacy_line(legacy_record: int) -> void:
 	line_station = maxi(1, legacy_record + 1)
 	best_station = maxi(1, legacy_record)
 	unlocked_tiers = [1]
@@ -709,10 +1427,61 @@ func _migrate_legacy_save(legacy_record: int) -> void:
 			var tier: int = i + 2
 			unlocked_tiers.append(tier)
 			tier_unlock_stations[tier] = -maxi(1, balance.tier_ramp_stations)
+			var line_id: String = ["linha_regular", "linha_premium", "linha_elite", "linha_lendaria"][i]
+			if skills_by_id.has(line_id) and not unlocked_skills.has(line_id):
+				unlocked_skills.append(line_id)
 	pending_tier_unlocks.clear()
 
 
-## Zera o progresso em memória (usado em testes/desenvolvimento; não apaga o arquivo).
+func _migrate_skills_and_conductor(raw_skill_ids: Array[String], legacy_record: int, _legacy_version: int) -> void:
+	var counts: Dictionary = {}
+	var refund: int = 0
+	var legacy_costs: Array[int] = [20, 50, 120, 300, 750, 1800, 4500]
+	for skill_id in raw_skill_ids:
+		if skill_id.ends_with("_linha") or skill_id.begins_with("linha_") or skills_by_id.has(skill_id):
+			# Se já existe na nova árvore, mantém (regras/linha/indicador).
+			if skills_by_id.has(skill_id):
+				var existing: SkillData = skills_by_id[skill_id] as SkillData
+				if existing.tipo == "regra" or existing.tipo == "linha":
+					if not unlocked_skills.has(skill_id):
+						unlocked_skills.append(skill_id)
+					continue
+		var base: String = skill_id
+		var tier_index: int = 0
+		var parts: PackedStringArray = skill_id.rsplit("_", true, 1)
+		if parts.size() == 2:
+			base = parts[0]
+			tier_index = maxi(0, int(parts[1]) - 1)
+		if base == "xp":
+			if tier_index < legacy_costs.size():
+				refund += legacy_costs[tier_index]
+			continue
+		if base in ["spawn", "inicio"]:
+			counts["fluxo"] = int(counts.get("fluxo", 0)) + 1
+			continue
+		if base in ["forca", "raio", "tempo", "valor"]:
+			counts[base] = int(counts.get(base, 0)) + 1
+	if refund > 0:
+		coins += refund
+	for category in CATEGORY_ORDER:
+		var old_count: int = int(counts.get(category, 0))
+		if old_count <= 0:
+			continue
+		var max_old: int = 14 if category == "fluxo" else 7
+		var new_rank: int = clampi(int(round(float(old_count) / float(max_old) * 10.0)), 1, 10)
+		for rank in range(1, new_rank + 1):
+			var id: String = "%s_%d" % [category, rank]
+			if not unlocked_skills.has(id):
+				unlocked_skills.append(id)
+	var score: float = float(legacy_record * 30 + raw_skill_ids.size() * 50)
+	var estimated: int = 1
+	if score > 0.0:
+		estimated = int(round(pow(score / balance.conductor_xp_base, 1.0 / balance.conductor_xp_exponent)))
+	conductor_level = clampi(estimated, 1, balance.conductor_level_cap)
+	conductor_xp = 0
+	special_points = int(conductor_level / 2)
+
+
 func reset_progress() -> void:
 	coins = 0
 	tickets = 0
@@ -724,10 +1493,28 @@ func reset_progress() -> void:
 	unlocked_tiers = [1]
 	tier_unlock_stations = [0, 0, 0, 0, 0, 0]
 	pending_tier_unlocks.clear()
+	bosses_defeated.clear()
+	conductor_level = 1
+	conductor_xp = 0
+	special_points = 0
+	prestige_count = 0
+	seals = 0
+	meta_upgrades = {"renda": 0, "pontos": 0, "condutor": 0, "offline": 0}
+	infinite_forca_level = 0
+	respec_free_used = false
+	contracts.clear()
+	daily_contract_date = ""
+	daily_contract_rerolled = false
+	contract_seq = 0
+	album_counts.clear()
+	last_seen_at = Time.get_unix_time_from_system()
+	pending_offline_tickets = 0
 	unlocked_skills.clear()
 	active_passives.clear()
+	_next_premiado_threshold = 20
 	_recompute_bonuses()
 	_emit_all()
+	seals_changed.emit(seals)
 
 
 func _emit_all() -> void:
@@ -737,3 +1524,100 @@ func _emit_all() -> void:
 	level_changed.emit(level)
 	skills_changed.emit()
 	passives_changed.emit()
+	conductor_changed.emit(conductor_level, conductor_xp)
+	contracts_changed.emit()
+	album_changed.emit()
+
+
+func _load_skill_catalog() -> void:
+	skill_catalog.clear()
+	skills_by_id.clear()
+	var dir: DirAccess = DirAccess.open(SKILLS_DIR)
+	if dir == null:
+		push_error("GameManager: não foi possível abrir %s." % SKILLS_DIR)
+		return
+	var file_names: Array[String] = []
+	for raw_name in dir.get_files():
+		var file_name: String = String(raw_name)
+		if file_name.ends_with(".remap"):
+			file_name = file_name.trim_suffix(".remap")
+		if file_name.ends_with(".tres") and not file_names.has(file_name):
+			file_names.append(file_name)
+	for file_name in file_names:
+		var res: Resource = load(SKILLS_DIR + "/" + file_name)
+		if res is SkillData:
+			var skill: SkillData = res as SkillData
+			if skill.id.is_empty():
+				skill.id = file_name.get_basename()
+			skill_catalog.append(skill)
+			skills_by_id[skill.id] = skill
+	skill_catalog.sort_custom(_sort_skills)
+
+
+func _sort_skills(a: SkillData, b: SkillData) -> bool:
+	var tipo_order: Array[String] = ["indicador", "linha", "regra"]
+	var order_a: int = tipo_order.find(a.tipo)
+	var order_b: int = tipo_order.find(b.tipo)
+	if order_a != order_b:
+		return order_a < order_b
+	if a.tipo == "indicador":
+		var cat_a: int = CATEGORY_ORDER.find(a.categoria)
+		var cat_b: int = CATEGORY_ORDER.find(b.categoria)
+		if cat_a != cat_b:
+			return cat_a < cat_b
+		return a.rank < b.rank
+	if a.tipo == "linha":
+		return a.tier_desbloqueado < b.tier_desbloqueado
+	var branch_a: int = BRANCH_ORDER.find(a.ramo)
+	var branch_b: int = BRANCH_ORDER.find(b.ramo)
+	if branch_a != branch_b:
+		return branch_a < branch_b
+	if a.rank != b.rank:
+		return a.rank < b.rank
+	return a.id < b.id
+
+
+func _load_passenger_catalog() -> void:
+	passenger_catalog.clear()
+	var dir: DirAccess = DirAccess.open(PASSENGERS_DIR)
+	if dir == null:
+		push_error("GameManager: não foi possível abrir %s." % PASSENGERS_DIR)
+		return
+	for raw_name in dir.get_files():
+		var file_name: String = String(raw_name)
+		if file_name.ends_with(".remap"):
+			file_name = file_name.trim_suffix(".remap")
+		if not file_name.ends_with(".tres"):
+			continue
+		var res: Resource = load(PASSENGERS_DIR + "/" + file_name)
+		if res is PassengerData:
+			passenger_catalog.append(res as PassengerData)
+
+
+func _load_passive_catalog() -> void:
+	passive_catalog.clear()
+	passives_by_id.clear()
+	var dir: DirAccess = DirAccess.open(PASSIVES_DIR)
+	if dir == null:
+		push_error("GameManager: não foi possível abrir %s." % PASSIVES_DIR)
+		return
+	var file_names: Array[String] = []
+	for raw_name in dir.get_files():
+		var file_name: String = String(raw_name)
+		if file_name.ends_with(".remap"):
+			file_name = file_name.trim_suffix(".remap")
+		if file_name.ends_with(".tres") and not file_names.has(file_name):
+			file_names.append(file_name)
+	for file_name in file_names:
+		var res: Resource = load(PASSIVES_DIR + "/" + file_name)
+		if res is PassiveData:
+			var passive: PassiveData = res as PassiveData
+			if passive.id.is_empty():
+				passive.id = file_name.get_basename()
+			passive_catalog.append(passive)
+			passives_by_id[passive.id] = passive
+	passive_catalog.sort_custom(_sort_passives)
+
+
+func _sort_passives(a: PassiveData, b: PassiveData) -> bool:
+	return a.id < b.id

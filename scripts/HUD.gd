@@ -10,6 +10,7 @@ extends CanvasLayer
 @onready var _xp_label: Label = $Root/TopBar/Margin/Row/XpLabel
 @onready var _passives_label: Label = $Root/TopBar/Margin/Row/PassivesLabel
 @onready var _combo_label: Label = $Root/TopBar/Margin/Row/ComboLabel
+@onready var _conductor_label: Label = $Root/TopBar/Margin/Row/ConductorLabel
 @onready var _station_timer: StationTimer = $Root/TopBar/Margin/Row/StationTimer
 
 
@@ -19,6 +20,7 @@ func _ready() -> void:
 	GameManager.xp_changed.connect(_on_xp_changed)
 	GameManager.level_changed.connect(_on_level_changed)
 	GameManager.passives_changed.connect(_refresh_passives)
+	GameManager.conductor_changed.connect(_on_conductor_changed)
 	_refresh_all()
 
 
@@ -29,6 +31,7 @@ func _refresh_all() -> void:
 	_on_level_changed(GameManager.level)
 	_refresh_xp()
 	_refresh_passives()
+	_refresh_conductor()
 	update_combo(0, 0.0)
 	_station_timer.set_time(0.0, 0.0)
 
@@ -66,3 +69,11 @@ func _refresh_xp() -> void:
 
 func _refresh_passives() -> void:
 	_passives_label.text = "Passivas: %d" % GameManager.get_total_active_passives()
+
+
+func _on_conductor_changed(_level: int, _xp: int) -> void:
+	_refresh_conductor()
+
+
+func _refresh_conductor() -> void:
+	_conductor_label.text = "Condutor: Nv. %d" % GameManager.conductor_level

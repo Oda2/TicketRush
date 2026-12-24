@@ -9,6 +9,7 @@ id = "spawn_onda_extra"
 nome = "Onda Extra"
 descricao = "Acelera o spawn em +6%."
 categoria = "spawn"
+tipo = "percentual"
 raridade = "comum"
 peso = 85.0
 efeito_valor = 0.06

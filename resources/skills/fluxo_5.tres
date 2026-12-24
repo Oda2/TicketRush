@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/SkillData.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/icons/skill_fluxo.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "fluxo_5"
+nome = "Fluxo V"
+categoria = "fluxo"
+tipo = "indicador"
+rank = 5
+nivel_requisito = 9
+fundacao_requisito = 9
+custo = 200
+custo_pontos = 0
+ramo = ""
+tier_desbloqueado = 0
+payback_estacoes = 4.0
+exclusivo_grupo = ""
+efeito_valor = 0.1
+pre_requisito = Array[String](["fluxo_4"])
+icone = ExtResource("2_icon")
+descricao = "Reduz o intervalo entre spawns em 0,10 s e adiciona +1 passageiro inicial."

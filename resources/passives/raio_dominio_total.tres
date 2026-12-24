@@ -9,6 +9,7 @@ id = "raio_dominio_total"
 nome = "Domínio Total"
 descricao = "Aumenta o raio de acerto em +16%."
 categoria = "raio"
+tipo = "percentual"
 raridade = "raro"
 peso = 18.0
 efeito_valor = 0.16

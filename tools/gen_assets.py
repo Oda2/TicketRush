@@ -117,6 +117,11 @@ def generate_icons() -> None:
   <path d="M13 47 C13 38 18 34 24 34 C30 34 35 38 35 47 Z" fill="{c}"/>
   <path d="M31 47 C31 38 36 34 42 34 C48 34 52 38 52 47 Z" fill="{c}" opacity="0.65"/>"""))
 
+    write_text(os.path.join(ICONS, "skill_fluxo.svg"), skill_svg("#9EE8C8", """
+  <path d="M12 22 H40 C47 22 47 12 40 12" fill="none" stroke="{c}" stroke-width="4" stroke-linecap="round"/>
+  <path d="M12 32 H46 C53 32 53 42 46 42" fill="none" stroke="{c}" stroke-width="4" stroke-linecap="round"/>
+  <path d="M12 52 H34 C41 52 41 42 34 42" fill="none" stroke="{c}" stroke-width="4" stroke-linecap="round"/>"""))
+
     write_text(os.path.join(ICONS, "skill_xp.svg"), skill_svg("#BFA0FF", """
   <path d="M32 9 L38 24 L54 25 L41.5 35.5 L46 51 L32 42 L18 51 L22.5 35.5 L10 25 L26 24 Z" fill="{c}"/>"""))
 

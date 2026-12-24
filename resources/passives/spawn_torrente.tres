@@ -9,6 +9,7 @@ id = "spawn_torrente"
 nome = "Torrente"
 descricao = "Acelera o spawn em +16%."
 categoria = "spawn"
+tipo = "percentual"
 raridade = "raro"
 peso = 18.0
 efeito_valor = 0.16

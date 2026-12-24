@@ -9,6 +9,7 @@ id = "tempo_hora_extra"
 nome = "Hora Extra"
 descricao = "Aumenta a duração da estação em +8%."
 categoria = "tempo"
+tipo = "percentual"
 raridade = "epico"
 peso = 7.0
 efeito_valor = 0.08

@@ -9,6 +9,7 @@ id = "raio_onda_expansiva"
 nome = "Onda Expansiva"
 descricao = "Aumenta o raio de acerto em +10%."
 categoria = "raio"
+tipo = "percentual"
 raridade = "incomum"
 peso = 50.0
 efeito_valor = 0.1

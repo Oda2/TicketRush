@@ -9,6 +9,7 @@ id = "valor_moeda_extra"
 nome = "Moeda Extra"
 descricao = "Aumenta o valor dos bilhetes em +10%."
 categoria = "valor"
+tipo = "percentual"
 raridade = "comum"
 peso = 100.0
 efeito_valor = 0.1

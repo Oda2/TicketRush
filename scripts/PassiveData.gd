@@ -11,7 +11,9 @@ extends Resource
 @export_multiline var descricao: String = ""
 ## Categoria do efeito: tempo, raio, forca, valor, spawn ou xp.
 @export var categoria: String = ""
-## Raridade: comum, incomum, raro, epico ou lendario.
+## Tipo: percentual (bônus numérico) ou regra (carta que muda mecânica).
+@export var tipo: String = "percentual"
+## Raridade: comum, incomum, raro, epico, lendario ou regra.
 @export var raridade: String = "comum"
 ## Peso no sorteio das 3 opções (quanto maior, mais frequente).
 @export var peso: float = 1.0

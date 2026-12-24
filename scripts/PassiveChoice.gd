@@ -11,6 +11,7 @@ const RARITY_LABELS: Dictionary = {
 	"raro": "RARO",
 	"epico": "ÉPICO",
 	"lendario": "LENDÁRIO",
+	"regra": "CARTA DE REGRA",
 }
 const RARITY_COLORS: Dictionary = {
 	"comum": Color(0.86, 0.88, 0.92),
@@ -18,6 +19,7 @@ const RARITY_COLORS: Dictionary = {
 	"raro": Color(0.5, 0.72, 1.0),
 	"epico": Color(0.82, 0.58, 1.0),
 	"lendario": Color(1.0, 0.8, 0.3),
+	"regra": Color(1.0, 0.74, 0.32),
 }
 
 @onready var _title: Label = $Root/Center/Panel/Margin/VBox/Title

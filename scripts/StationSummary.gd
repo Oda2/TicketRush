@@ -10,6 +10,7 @@ signal menu_requested
 @onready var _tickets_label: Label = $Root/Center/Panel/Margin/VBox/Stats/TicketsLabel
 @onready var _coins_label: Label = $Root/Center/Panel/Margin/VBox/Stats/CoinsLabel
 @onready var _level_label: Label = $Root/Center/Panel/Margin/VBox/Stats/LevelLabel
+@onready var _conductor_label: Label = $Root/Center/Panel/Margin/VBox/Stats/ConductorLabel
 @onready var _total_label: Label = $Root/Center/Panel/Margin/VBox/Stats/TotalLabel
 @onready var _next_station_button: Button = $Root/Center/Panel/Margin/VBox/Buttons/NextStationButton
 @onready var _menu_button: Button = $Root/Center/Panel/Margin/VBox/Buttons/MenuButton
@@ -26,6 +27,11 @@ func show_summary(station_number: int, tickets: int, coins_earned: int, level_re
 	_tickets_label.text = "Bilhetes embarcados: %d" % tickets
 	_coins_label.text = "Moedas ganhas: %d" % coins_earned
 	_level_label.text = "Nível da run: %d" % level_reached
+	_conductor_label.text = "Condutor: Nv. %d (%d/%d XP)" % [
+		GameManager.conductor_level,
+		GameManager.conductor_xp,
+		GameManager.get_conductor_xp_required(),
+	]
 	_total_label.text = "Moedas totais: %d" % total_coins
 	visible = true
 

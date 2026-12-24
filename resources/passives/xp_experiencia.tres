@@ -9,6 +9,7 @@ id = "xp_experiencia"
 nome = "Experiência"
 descricao = "Aumenta o XP ganho em +12%."
 categoria = "xp"
+tipo = "percentual"
 raridade = "incomum"
 peso = 50.0
 efeito_valor = 0.12

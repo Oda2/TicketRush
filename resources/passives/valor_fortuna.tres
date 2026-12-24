@@ -9,6 +9,7 @@ id = "valor_fortuna"
 nome = "Fortuna"
 descricao = "Aumenta o valor dos bilhetes em +40%."
 categoria = "valor"
+tipo = "percentual"
 raridade = "raro"
 peso = 14.0
 efeito_valor = 0.4
