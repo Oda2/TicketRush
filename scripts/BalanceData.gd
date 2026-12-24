@@ -18,3 +18,21 @@ extends Resource
 @export var spawn_interval_min: float = 0.4
 ## Duração mínima da estação, mesmo com penalidades futuras de "tempo".
 @export var station_duration_min: float = 3.0
+## Esqueleto de HP por unidade de cliques_base (HP = cliques_base * hp_scale).
+@export var hp_scale: float = 10.0
+## Escala de dificuldade: +1% de HP por estação concluída (10% a cada 10).
+@export var escala_hp_por_estacao: float = 0.01
+## Escala de recompensa: +1% de bilhetes por estação concluída.
+@export var escala_recompensa_por_estacao: float = 0.01
+
+@export_group("Combate")
+## Dano base por clique (antes dos multiplicadores de Força/passivas).
+@export var dano_base_clique: float = 10.0
+## Chance base de crítico (0.05 = 5%).
+@export var chance_critico: float = 0.05
+## Multiplicador de dano do crítico.
+@export var multiplicador_critico: float = 3.0
+## Bônus de dano por stack de combo (0.02 = +2% por stack).
+@export var combo_bonus_por_stack: float = 0.02
+## Teto de stacks do combo (+50% em 25 stacks).
+@export var combo_max_stacks: int = 25

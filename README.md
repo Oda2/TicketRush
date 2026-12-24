@@ -6,9 +6,11 @@ TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriv
 
 - **Main menu** with **Iniciar Jogo** (start a station), **Habilidades** (buy upgrades between runs), and **Reiniciar Progresso** (reset coins, skills, level, and stations with confirmation).
 - **Click/tap around passengers**: every click hits all passengers inside the cursor's circular hit radius (the ring follows the mouse).
-- **Force skills** increase click power by 10%-20% per node, reducing required clicks proportionally (`cliques = ceil(cliques_base / click_power)`); **Ray skills** increase the cursor hit radius.
+- **Continuous combat**: passengers have continuous HP (`cliques_base × 10`) with HP bars and floating damage numbers; **Force skills** multiply click damage by `+25%` per node (multiplicative) and the skill nodes show breakpoints (e.g. `Comum 3→2`).
+- **Crit, combo, and knockback**: every click has a 5% chance for a ×3 critical hit; consecutive hits build a combo (+2% damage per stack up to +50%, reset on an empty click); hits gently group passengers toward the click center. **Ray skills** increase the cursor hit radius.
 - **Earn tickets and XP** when a passenger boards the train. XP starts at 0 every station; each level up pauses the station and offers **3 passive ability choices**.
 - **Passive abilities** are run-only upgrades (24 variations across 5 rarity grades); they stack during the station and reset when the station ends.
+- **Station flow**: stations last `30 s` base; ending a station shows a summary with **Próxima Estação** (continue the run without the menu) or **Menu Principal**. HP and ticket rewards scale by +1% per completed station.
 - **Initial wave**: each station starts with 4 passengers at once (plus the Start/`inicio` skill bonus).
 - **Bottom spawn area**: passengers spawn in a 300 px radius around the lower center of the screen, kept inside the visible area below the train.
 - **End each station** to convert tickets into coins (`1 ticket = 5 base coins`), auto-save, and return to the main menu with your progress preserved.
@@ -19,7 +21,7 @@ TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriv
 | Category | Effect per node | Cap at tier 7 |
 |----------|-----------------|---------------|
 | Ray (`raio`) | +15 px cursor hit radius | +105 px (160 px total) |
-| Force (`forca`) | +10% (tier 1) / +20% (tiers 2-7) click power | +130% (2.3x click power) |
+| Force (`forca`) | +25% click damage (multiplicative) | ×4.77 damage (1.25^7) |
 | Time (`tempo`) | +2 s station duration | +14 s |
 | Value (`valor`) | +1 coin per ticket | +7 coins/ticket |
 | Spawn (`spawn`) | -0.1 s spawn interval (minimum 0.4 s) | -0.7 s |
@@ -66,7 +68,7 @@ The smoke test writes to and deletes the real save file at `user://save.json`.
 
 GitHub Actions workflows use Godot 4.3 stable:
 
-- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 171-check smoke test.
+- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 197-check smoke test.
 - **`.github/workflows/release.yml`**: runs only when a tag is pushed (for example `v1.0.0`). It runs the CI tests, exports the Web build using the `Web` preset in `export_presets.cfg`, and deploys `build/` to the `gh-pages` branch.
 
 To enable GitHub Pages, configure the repository to serve from the `gh-pages` branch (`/` root). The deployed build lives at `https://<user>.github.io/TicketRush/`.
@@ -89,6 +91,7 @@ godot --headless --path . --export-release "Web" build/index.html
 - **Mouse**: move the cursor to position the hit radius ring; **left click** hits all passengers inside the ring.
 - **Touch**: tap to hit all passengers inside the hit radius around the touch position.
 - **Main menu**: **Iniciar Jogo** starts a station; **Habilidades** opens the skill tree (unavailable during a station); **Reiniciar Progresso** asks for confirmation and wipes the save/progress.
+- **Station summary**: **Próxima Estação** starts the next station immediately; **Menu Principal** returns to the main menu.
 
 ## Project Structure
 
@@ -106,7 +109,7 @@ godot --headless --path . --export-release "Web" build/index.html
 │   ├── passengers/         # 25 PassengerData resources
 │   ├── passives/           # 24 run-only PassiveData resources
 │   └── skills/             # 49 SkillData resources (7 categories x 7 tiers)
-├── scenes/                 # Main, MainMenu, Station, Train, Passenger, SkillTree, UI
+├── scenes/                 # Main, MainMenu, Station, Train, Passenger, SkillTree, UI (HUD, SkillNode, StationTimer, PassiveChoice, StationSummary)
 ├── scripts/                # GDScript game logic and simulation tool
 ├── tests/                  # SmokeTest scene and script
 ├── tools/                  # Procedural asset and resource generators

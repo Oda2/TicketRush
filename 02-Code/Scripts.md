@@ -14,11 +14,11 @@
 
 - Owns player state: `coins`, `tickets`, `xp`, `level`, `stations_completed`, `ticket_value`, `unlocked_skills`.
 - Run-only state: `xp`, `level`, `tickets`, `active_passives` (id -> stacks); resets at start and end of every station.
-- Derived bonuses: `bonus_forca` (fraction click power), `bonus_raio`, `bonus_tempo`, `bonus_valor`, `bonus_spawn`, `bonus_inicio`, `bonus_xp`.
+- Derived bonuses: `multiplicador_forca` (1.0 × 1.25 per Force node), `bonus_raio`, `bonus_tempo`, `bonus_valor`, `bonus_spawn`, `bonus_inicio`, `bonus_xp`.
 - Signals: `coins_changed(value)`, `tickets_changed(value)`, `xp_changed(value)`, `level_changed(value)`, `skills_changed()`, `passives_changed()`, `level_up_gained(new_level)`.
 - Loads `resources/balance.tres`, `resources/skills/*.tres`, and `resources/passives/*.tres` in `_ready()` (supports `.remap` files in exported builds).
 - Economy API: `add_tickets`, `add_coins`, `spend_coins`, `end_station`, `add_xp`, `get_xp_para_proximo_nivel`, `get_passageiros_iniciais(base)`, `start_run_state`.
-- Force API: `get_click_power()` and `get_cliques_necessarios(base)` using `ceil(base / (1 + bonus_forca + passive_forca))`.
+- Combat/scaling API: `get_click_power()`, `get_click_power_with_skill(skill)`, `get_click_damage()`, `get_cliques_necessarios(base)` (breakpoint estimate `ceil(base / click_power)`), `get_hp_multiplier()`, `get_reward_multiplier()`, `get_passenger_hp_max(cliques_base)`, `get_ticket_reward(base_tickets)`.
 - Passive API: `get_passive_bonus(category)`, `get_total_active_passives()`, `roll_passive_options(count=3)`, `apply_passive(passive)`.
 - Skill API: `get_category_order`, `get_skills_by_category`, `is_skill_unlocked`, `are_prerequisites_met`, `can_purchase_skill`, `purchase_skill`, plus bonus recomputation.
 - Save API: `get_save_data`, `save_game`, `load_game`, `reset_progress`. Persistent: coins, unlocked skills, stations; XP/level/tickets/passives load zeroed.
@@ -28,7 +28,9 @@
 
 ### `scripts/BalanceData.gd` (`BalanceData extends Resource`)
 
-- `@export`: `ticket_value_base`, `xp_per_ticket`, `xp_base_per_level`, `xp_level_exponent`, `spawn_interval_min`, `station_duration_min`.
+- Economy: `ticket_value_base`, `xp_per_ticket`, `xp_base_per_level`, `xp_level_exponent`.
+- Station: `spawn_interval_min`, `station_duration_min`, `hp_scale` (10), `escala_hp_por_estacao` (0.01), `escala_recompensa_por_estacao` (0.01).
+- Combat: `dano_base_clique` (10), `chance_critico` (0.05), `multiplicador_critico` (3), `combo_bonus_por_stack` (0.02), `combo_max_stacks` (25).
 
 ### `scripts/PassengerData.gd` (`PassengerData extends Resource`)
 
@@ -51,15 +53,18 @@
 - Starts on the main menu with station/train/HUD hidden.
 - `start_run()` clears pending level-ups/choice UI, calls `GameManager.start_run_state()` (resets XP/level/tickets/passives), hides the menu, shows station/HUD, plays the train entrance tween, and starts a station while preserving coins/permanent skills.
 - `_on_main_menu_start_requested()` -> `start_run()`; `_on_main_menu_skills_requested()` opens the skill tree only while not in a station.
-- `GameManager.level_up_gained` queues levels; `_try_show_next_passive_choice()` pauses the tree and calls `_passive_choice.show_choice(options, level)`; `_on_passive_selected()` applies the passive and either shows the next queued choice or unpauses.
-- `station_ended` -> `GameManager.end_station()` (which resets run XP/level/tickets/passives and saves), resets timer HUD, waits `RETURN_TO_MENU_DELAY = 0.35`, plays the train exit tween (`TRAIN_LEAVE_DURATION = 0.6`), then returns to the menu.
+- `GameManager.level_up_gained` queues levels; `_try_show_next_passive_choice()` pauses the tree and calls `_passive_choice.show_choice(options, level)`; `_on_passive_selected()` applies the passive, updates station timers, and either shows the next queued choice or unpauses.
+- `station_ended` captures tickets/level, calls `GameManager.end_station()` (resets run state and saves), waits `RETURN_TO_MENU_DELAY = 0.35`, plays the train exit tween (`TRAIN_LEAVE_DURATION = 0.6`), hides game nodes, and shows `StationSummary`; summary buttons call `start_run()` (**Próxima Estação**) or `_show_main_menu()` (**Menu Principal**).
+- `_on_station_combo_changed()` forwards combo updates to HUD.
 - Train positions: `TRAIN_TOP_POSITION = Vector2(640, 190)`, `TRAIN_HIDDEN_POSITION = Vector2(640, -240)`; entrance duration `0.5 s`.
 - `_show_main_menu()` restores hidden/visible flags and refreshes menu labels.
 
 ### `scripts/Station.gd` (`Station`, attached to `scenes/Station.tscn`)
 
 - Exports: `duracao = 10.0`, `raio_spawn = 300.0`, `intervalo_spawn = 1.2`, `passenger_scene`, `passageiros_disponiveis`, `passageiros_iniciais = 4`, `distancia_minima = 74.0`, `max_tentativas_spawn = 24`, `spawn_top_limit = 360.0`, `spawn_margin = 64.0`, `raio_acerto = 55.0`.
-- Signals: `station_started(total)`, `station_time_changed(remaining, total)`, `station_ended`, `passenger_boarded(bilhetes, global_position)`.
+- Signals: `station_started(total)`, `station_time_changed(remaining, total)`, `station_ended`, `passenger_boarded(bilhetes, global_position)`, `combo_changed(stacks, bonus)`.
+- Combat: `process_click_at()` computes click damage (`10 × Força × passivas × combo`), rolls crit (`chance_critico`, `multiplicador_critico`), applies damage via `Passenger.receber_dano()`, applies knockback to survivors, increments combo on hit (`+1` stack capped at `combo_max_stacks`), or resets combo to 0 on miss. `get_combo_stacks()` / `get_combo_bonus()` expose combo state.
+- Base `duracao = 30.0` in `Station.tscn`.
 - Effective values: duration `max(3.0, (duracao + bonus_tempo) * (1 + passive_tempo))`, spawn radius `max(10.0, raio_spawn)` (fixed 300), hit radius `max(10.0, (raio_acerto + bonus_raio) * (1 + passive_raio))`, interval `max(0.4, (intervalo_spawn - bonus_spawn) / (1 + passive_spawn))`, initial passengers `GameManager.get_passageiros_iniciais(passageiros_iniciais)` (`4 + bonus_inicio`).
 - `start_station()` spawns the initial wave of `get_effective_initial_passengers()` passengers immediately.
 - `_find_spawn_position()` uses `_is_position_in_bounds()` to keep passengers inside the visible lower region (`y >= spawn_top_limit`, margins from viewport edges) below the train.
@@ -73,9 +78,10 @@
 ### `scripts/Passenger.gd` (`Passenger`, attached to `scenes/Passenger.tscn`)
 
 - Signals: `passenger_boarded(bilhetes)`.
-- Receives `data: PassengerData` before entering the tree; `_ready()` applies `GameManager.get_cliques_necessarios(data.cliques_base)`.
-- `receber_clique()` decrements `cliques_restantes`, updates the HP label, plays scale tween and particle bursts.
-- On zero clicks, emits `passenger_boarded` and calls `queue_free()`.
+- Continuous HP: `hp_max = GameManager.get_passenger_hp_max(data.cliques_base)` (cliques_base × 10 × station scale), `hp_atual = hp_max`; `bilhetes_recompensa = GameManager.get_ticket_reward(data.bilhetes)`.
+- `receber_dano(dano, is_crit)` subtracts continuous damage, spawns a floating `Label` (`CRIT N` in gold for crits), plays scale/particle feedback, refreshes `HpBar` + `HpLabel`, and boards at HP ≤ 0. `receber_clique()` remains as a compatibility wrapper using `GameManager.get_click_damage()`.
+- `aplicar_knockback(world_position, intensidade)` pulls surviving passengers toward the click center (`min(distance × 0.35, intensidade)`).
+- On zero HP, emits `passenger_boarded(bilhetes_recompensa)` and calls `queue_free()`.
 - `_apply_data()` shows the character `Sprite2D` (nearest filtering, `1.9x` scale) while keeping the colored `Polygon2D` body visible as a badge; sprites come from `assets/sprites/passengers/*.png`.
 - Input is centralized in `Station`, not handled per-passenger.
 
@@ -109,6 +115,16 @@
 - `show_choice(options, new_level)` shows 3 cards with rarity label, passive name, description, and rarity color.
 - `hide_choice()` hides the modal; pressing a card emits `passive_selected(passive)`.
 
+### `scripts/StationSummary.gd` (`StationSummary`, attached to `scenes/UI/StationSummary.tscn`)
+
+- CanvasLayer 35 end-of-station summary; hidden until station end.
+- `show_summary(station_number, tickets, coins_earned, level_reached, total_coins)` fills the labels and shows the panel; `hide_summary()` hides it.
+- Signals `next_station_requested` and `menu_requested` from **Próxima Estação** / **Menu Principal** buttons.
+
+### `scripts/SkillNode.gd` (`SkillNode`, attached to `scenes/UI/SkillNode.tscn`)
+
+- For Force nodes, `_breakpoint_short()`/`_update_tooltip()` show click breakpoints (e.g. `Comum 3→2`, `Elite 12→10`) using `GameManager.get_click_power_with_skill(skill)`.
+
 ### `scripts/StationTimer.gd` (`StationTimer`, attached to `scenes/UI/StationTimer.tscn`)
 
 - `set_time(remaining, total)` updates the `Timer: X.Xs` label, progress bar, and red alert state under 3 seconds.
@@ -136,15 +152,16 @@ Run with:
 godot --headless --path . res://tests/SmokeTest.tscn
 ```
 
-Coverage (171 checks, 0 failures):
+Coverage (197 checks, 0 failures):
 
 - Skill catalog: 49 nodes across 7 categories, category order, tier ordering, default balance values.
 - Passive catalog: 24 passives, 5 rarities, low Time weights, 3 distinct weighted options, stacking, bonus sums, run reset.
 - Economy and XP: tickets, coins, spending, level curve, click requirements.
-- Skills: purchase validation, prerequisites, bonuses, XP bonus, effective values, Force 10%/20% tiers (1.5x example: 3 -> 2 clicks).
+- Combat and scaling: continuous HP/scale x10, base damage 10, crit 5% x3, combo +2%/stack cap 25, +10% HP/reward at 10 completed stations.
+- Skills: purchase validation, prerequisites, bonuses, XP bonus, effective values, Force multiplicative +25% (`1.25^3`, 3 clicks -> 2), breakpoints in tooltip.
 - Station end and save: coin conversion, counters, JSON fields, timestamp.
 - Load: state restoration, bonus recomputation, unlocked skills.
-- Main integration: menu-first flow, menu skills/purchase/deny, hidden game state, start run, train sprite/z-order and entrance to top, initial wave of 5 (4 base + 1 Start), spawn bounds in the lower screen area, character sprite and body badge on passengers, cursor hit-radius click (hit and miss), Force click power at spawn, HUD updates (including Passivas), passenger boarding, level-up passive modal (pause, 3 visible cards, selection, resume, Effects on radius/duration), return to menu after station end, run state reset, train hidden above screen, progress preservation on next run, auto-save.
+- Main integration: menu-first flow, menu skills/purchase/deny, hidden game state, start run, train sprite/z-order and entrance to top, initial wave of 5 (4 base + 1 Start), spawn bounds in the lower screen area, character sprite/body badge/HP bar on passengers, continuous damage click + miss + knockback + floating damage number + crit x3 + combo increment/reset, HUD updates (including Passivas and Combo), passenger boarding, level-up passive modal (pause, 3 visible cards, selection, resume, Effects on radius/duration), station summary instead of immediate menu, Next Station continues the run, run state reset, train hidden above screen, progress preservation on next run, auto-save.
 - Progress reset: confirmation dialog, zeroing coins/tickets/XP/level/stations/skills/bonuses, restoring base ticket value, deleting the save, and refreshing the menu.
 
 The smoke test uses and deletes the real `user://save.json`.

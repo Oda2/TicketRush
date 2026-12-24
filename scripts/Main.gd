@@ -17,6 +17,7 @@ const TRAIN_HIDDEN_POSITION: Vector2 = Vector2(640, -240)
 @onready var _main_menu: MainMenu = $MainMenu
 @onready var _skill_tree: SkillTree = $SkillTreeLayer/SkillTree
 @onready var _passive_choice: PassiveChoice = $PassiveChoice
+@onready var _station_summary: StationSummary = $StationSummary
 
 ## Evita iniciar duas estações enquanto uma estação ou animação está em andamento.
 var _game_active: bool = false
@@ -33,6 +34,9 @@ func _ready() -> void:
 	_main_menu.skills_requested.connect(_on_main_menu_skills_requested)
 	_skill_tree.closed.connect(_on_skill_tree_closed)
 	_passive_choice.passive_selected.connect(_on_passive_selected)
+	_station.combo_changed.connect(_on_station_combo_changed)
+	_station_summary.next_station_requested.connect(_on_station_summary_next_requested)
+	_station_summary.menu_requested.connect(_on_station_summary_menu_requested)
 	GameManager.level_up_gained.connect(_on_level_up_gained)
 	_show_main_menu()
 
@@ -42,6 +46,7 @@ func _show_main_menu() -> void:
 	_game_active = false
 	_pending_level_ups.clear()
 	_passive_choice.hide_choice()
+	_station_summary.hide_summary()
 	get_tree().paused = false
 	_station.visible = false
 	_train.visible = false
@@ -58,6 +63,7 @@ func start_run() -> void:
 	_game_active = true
 	_pending_level_ups.clear()
 	_passive_choice.hide_choice()
+	_station_summary.hide_summary()
 	GameManager.start_run_state()
 	_main_menu.visible = false
 	_station.visible = true
@@ -95,12 +101,37 @@ func _on_station_ended() -> void:
 	_pending_level_ups.clear()
 	_passive_choice.hide_choice()
 	get_tree().paused = false
-	GameManager.end_station()
+	var tickets_estacao: int = GameManager.tickets
+	var level_alcancado: int = GameManager.level
+	var moedas_ganhas: int = GameManager.end_station()
 	_hud.update_station_timer(0.0, 0.0)
 	# Pequena pausa para o jogador perceber o fim da estação antes do trem partir.
 	await get_tree().create_timer(RETURN_TO_MENU_DELAY).timeout
 	await _train.leave_station(TRAIN_HIDDEN_POSITION, TRAIN_LEAVE_DURATION).finished
+	_station.visible = false
+	_hud.visible = false
+	_train.visible = false
+	_station_summary.show_summary(
+		GameManager.stations_completed,
+		tickets_estacao,
+		moedas_ganhas,
+		level_alcancado,
+		GameManager.coins
+	)
+
+
+func _on_station_summary_next_requested() -> void:
+	_station_summary.hide_summary()
+	start_run()
+
+
+func _on_station_summary_menu_requested() -> void:
+	_station_summary.hide_summary()
 	_show_main_menu()
+
+
+func _on_station_combo_changed(stacks: int, bonus: float) -> void:
+	_hud.update_combo(stacks, bonus)
 
 
 func _on_passenger_boarded(bilhetes: int, _position: Vector2) -> void:

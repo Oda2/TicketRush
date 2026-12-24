@@ -77,15 +77,13 @@ PASSENGER_SPRITES = {
 SKILL_COSTS = [20, 50, 120, 300, 750, 1800, 4500]
 ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"]
 
-# Valores por tier para categorias com efeito variável (Força: 10% a 20% por nó).
-SKILL_EFFECT_OVERRIDES = {
-    "forca": [0.10, 0.20, 0.20, 0.20, 0.20, 0.20, 0.20],
-}
+# Valores por tier para categorias com efeito variável.
+SKILL_EFFECT_OVERRIDES = {}
 
 # categoria: (título, efeito por nível, unidade/descrição)
 SKILL_CATEGORIES = {
     "raio": ("Raio", 15.0, "Aumenta o raio de acerto ao redor do cursor em +15 px."),
-    "forca": ("Força", 0.10, "Aumenta o poder de clique (reduz os cliques necessários proporcionalmente)."),
+    "forca": ("Força", 0.25, "Aumenta o dano por clique em +25% (multiplicativo)."),
     "tempo": ("Tempo", 2.0, "Aumenta a duração da estação em +2 s."),
     "valor": ("Valor", 1.0, "Aumenta o valor de cada bilhete em +1 moeda."),
     "spawn": ("Spawn", 0.1, "Reduz o intervalo entre spawns em 0,10 s (mínimo 0,40 s)."),
@@ -106,11 +104,11 @@ PASSIVES = [
     ("raio_alcance_amplo", "Alcance Amplo", "raio", "comum", 85.0, 0.06, "Aumenta o raio de acerto em +6%."),
     ("raio_onda_expansiva", "Onda Expansiva", "raio", "incomum", 50.0, 0.10, "Aumenta o raio de acerto em +10%."),
     ("raio_dominio_total", "Domínio Total", "raio", "raro", 18.0, 0.16, "Aumenta o raio de acerto em +16%."),
-    # Força (poder de clique)
-    ("forca_punho_firme", "Punho Firme", "forca", "comum", 100.0, 0.05, "Aumenta o poder de clique em +5%."),
-    ("forca_golpe_preciso", "Golpe Preciso", "forca", "comum", 85.0, 0.08, "Aumenta o poder de clique em +8%."),
-    ("forca_impacto_brutal", "Impacto Brutal", "forca", "incomum", 50.0, 0.12, "Aumenta o poder de clique em +12%."),
-    ("forca_furia", "Fúria", "forca", "raro", 16.0, 0.20, "Aumenta o poder de clique em +20%."),
+    # Força (dano por clique)
+    ("forca_punho_firme", "Punho Firme", "forca", "comum", 100.0, 0.15, "Aumenta o dano por clique em +15%."),
+    ("forca_golpe_preciso", "Golpe Preciso", "forca", "comum", 85.0, 0.20, "Aumenta o dano por clique em +20%."),
+    ("forca_impacto_brutal", "Impacto Brutal", "forca", "incomum", 50.0, 0.25, "Aumenta o dano por clique em +25%."),
+    ("forca_furia", "Fúria", "forca", "raro", 16.0, 0.40, "Aumenta o dano por clique em +40%."),
     # Valor
     ("valor_moeda_extra", "Moeda Extra", "valor", "comum", 100.0, 0.10, "Aumenta o valor dos bilhetes em +10%."),
     ("valor_gorjeta", "Gorjeta", "valor", "comum", 85.0, 0.15, "Aumenta o valor dos bilhetes em +15%."),
@@ -149,6 +147,14 @@ xp_base_per_level = 100
 xp_level_exponent = 1.0
 spawn_interval_min = 0.4
 station_duration_min = 3.0
+hp_scale = 10.0
+escala_hp_por_estacao = 0.01
+escala_recompensa_por_estacao = 0.01
+dano_base_clique = 10.0
+chance_critico = 0.05
+multiplicador_critico = 3.0
+combo_bonus_por_stack = 0.02
+combo_max_stacks = 25
 """
     write_file(os.path.join(ROOT, "resources", "balance.tres"), content)
 
@@ -188,11 +194,7 @@ def generate_skills() -> None:
             skill_id = f"{categoria}_{index}"
             prereq = f'Array[String](["{categoria}_{index - 1}"])' if index > 1 else "Array[String]([])"
             efeito_tier = overrides[index - 1] if overrides else efeito
-            if categoria == "forca":
-                percent = int(round(efeito_tier * 100))
-                descricao_tier = f"Aumenta o poder de clique em +{percent}% (reduz os cliques necessários proporcionalmente)."
-            else:
-                descricao_tier = descricao
+            descricao_tier = descricao
             content = f"""[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/SkillData.gd" id="1_script"]

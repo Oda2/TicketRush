@@ -65,6 +65,11 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 19
 text = "Passivas: 0"
 
+[node name="ComboLabel" type="Label" parent="Root/TopBar/Margin/Row"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "Combo: +0% (0x)"
+
 [node name="Spacer" type="Control" parent="Root/TopBar/Margin/Row"]
 layout_mode = 2
 size_flags_horizontal = 3

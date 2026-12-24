@@ -9,6 +9,7 @@ extends CanvasLayer
 @onready var _level_label: Label = $Root/TopBar/Margin/Row/LevelLabel
 @onready var _xp_label: Label = $Root/TopBar/Margin/Row/XpLabel
 @onready var _passives_label: Label = $Root/TopBar/Margin/Row/PassivesLabel
+@onready var _combo_label: Label = $Root/TopBar/Margin/Row/ComboLabel
 @onready var _station_timer: StationTimer = $Root/TopBar/Margin/Row/StationTimer
 
 
@@ -28,12 +29,18 @@ func _refresh_all() -> void:
 	_on_level_changed(GameManager.level)
 	_refresh_xp()
 	_refresh_passives()
+	update_combo(0, 0.0)
 	_station_timer.set_time(0.0, 0.0)
 
 
 ## Atualiza o widget de timer da estação (chamado pelo Main).
 func update_station_timer(remaining: float, total: float) -> void:
 	_station_timer.set_time(remaining, total)
+
+
+## Atualiza o contador de combo (stacks e bônus percentual atual).
+func update_combo(stacks: int, bonus: float) -> void:
+	_combo_label.text = "Combo: +%d%% (%dx)" % [roundi(bonus * 100.0), stacks]
 
 
 func _on_coins_changed(value: int) -> void:

@@ -33,6 +33,7 @@ func _run_all() -> void:
 	_test_catalog()
 	_test_passive_catalog()
 	_test_economy_and_xp()
+	_test_combat_and_scaling()
 	_test_skill_purchase_and_effects()
 	_test_end_station_and_save()
 	_test_load_restores_state()
@@ -88,10 +89,10 @@ func _test_passive_catalog() -> void:
 	GameManager.apply_passive(forca_passive)
 	_check(is_equal_approx(GameManager.get_passive_bonus("tempo"), 0.08), "passiva de tempo aplica +8%")
 	_check(is_equal_approx(GameManager.get_passive_bonus("raio"), 0.04), "passiva de raio aplica +4%")
-	_check(is_equal_approx(GameManager.get_passive_bonus("forca"), 0.20), "passiva de força aplica +20%")
+	_check(is_equal_approx(GameManager.get_passive_bonus("forca"), 0.40), "passiva de força aplica +40%")
 	_check(GameManager.get_total_active_passives() == 3, "3 passivas ativas na estação")
 	GameManager.apply_passive(forca_passive)
-	_check(is_equal_approx(GameManager.get_passive_bonus("forca"), 0.40), "passivas acumulam stacks")
+	_check(is_equal_approx(GameManager.get_passive_bonus("forca"), 0.80), "passivas acumulam stacks")
 	GameManager.start_run_state()
 	_check(GameManager.active_passives.is_empty() and GameManager.xp == 0 and GameManager.level == 1, "iniciar estação zera passivas, XP e nível")
 
@@ -118,6 +119,22 @@ func _test_economy_and_xp() -> void:
 	_check(GameManager.get_cliques_necessarios(1) == 1, "cliques nunca abaixo de 1")
 
 
+func _test_combat_and_scaling() -> void:
+	print("== Combate contínuo, crítico, combo e escala ==")
+	GameManager.reset_progress()
+	_check(is_equal_approx(GameManager.balance.hp_scale, 10.0), "HP escala x10")
+	_check(is_equal_approx(GameManager.get_passenger_hp_max(3), 30.0), "Comum base HP = 30")
+	_check(is_equal_approx(GameManager.get_click_damage(), 10.0), "dano base por clique = 10")
+	_check(is_equal_approx(GameManager.balance.chance_critico, 0.05), "chance de crítico base = 5%")
+	_check(is_equal_approx(GameManager.balance.multiplicador_critico, 3.0), "crítico multiplica dano x3")
+	_check(is_equal_approx(GameManager.balance.combo_bonus_por_stack, 0.02) and GameManager.balance.combo_max_stacks == 25, "combo: +2% por stack, teto 25 stacks (+50%)")
+	var base_hp: float = GameManager.get_passenger_hp_max(3)
+	GameManager.stations_completed = 10
+	_check(is_equal_approx(GameManager.get_passenger_hp_max(3), base_hp * 1.10), "HP escala +10% em 10 estações")
+	_check(GameManager.get_ticket_reward(10) == 11, "recompensa escala +10% em 10 estações")
+	GameManager.reset_progress()
+
+
 func _test_skill_purchase_and_effects() -> void:
 	print("== Habilidades ==")
 	GameManager.reset_progress()
@@ -142,21 +159,22 @@ func _test_skill_purchase_and_effects() -> void:
 		GameManager.purchase_skill(GameManager.skills_by_id[skill_id] as SkillData)
 	_check(GameManager.ticket_value == 6, "valor_1: ticket_value 5 -> 6")
 	_check(GameManager.bonus_tempo == 2.0, "tempo_1: +2s")
-	_check(is_equal_approx(GameManager.bonus_forca, 0.10), "forca_1: +10% de poder de clique")
+	_check(is_equal_approx(GameManager.multiplicador_forca, 1.25), "forca_1: dano x1.25 (+25% multiplicativo)")
 	_check(GameManager.bonus_spawn == 0.1, "spawn_1: -0,10s no intervalo")
 	_check(GameManager.bonus_inicio == 1, "inicio_1: +1 passageiro inicial")
 	_check(GameManager.get_passageiros_iniciais(4) == 5, "passageiros iniciais = base 4 + 1 de início")
 	_check(GameManager.bonus_xp == 0.1, "xp_1: +10% de XP")
-	_check(is_equal_approx(GameManager.get_click_power(), 1.10), "poder de clique = 1.10 com forca_1")
-	_check(GameManager.get_cliques_necessarios(12) == 11, "forca_1: 12 cliques base -> ceil(12/1.1) = 11")
+	_check(is_equal_approx(GameManager.get_click_power(), 1.25), "poder de clique = 1.25 com forca_1")
+	_check(is_equal_approx(GameManager.get_click_damage(), 12.5), "dano por clique = 10 * 1.25 = 12.5")
+	_check(GameManager.get_cliques_necessarios(12) == 10, "forca_1: 12 cliques base -> ceil(12/1.25) = 10")
 	_check(GameManager.get_cliques_necessarios(1) == 1, "cliques nunca abaixo de 1")
 
-	# Exemplo de balanceamento: 3 nós de Força = +50% de dano (1,5x poder de clique).
+	# Exemplo de balanceamento: 3 nós de Força = 1.25^3 ≈ 1.95x poder de clique.
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_2"] as SkillData) == true, "compra forca_2")
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_3"] as SkillData) == true, "compra forca_3")
-	_check(is_equal_approx(GameManager.bonus_forca, 0.50), "força total = +50% de poder de clique (1,5x)")
-	_check(GameManager.get_cliques_necessarios(3) == 2, "com 1,5x poder, passageiro de 3 cliques morre em 2")
-	_check(GameManager.get_cliques_necessarios(12) == 8, "com 1,5x poder, passageiro de 12 cliques morre em 8")
+	_check(is_equal_approx(GameManager.multiplicador_forca, pow(1.25, 3)), "força total = 1.25^3 (≈1.95x multiplicativo)")
+	_check(GameManager.get_cliques_necessarios(3) == 2, "com 3 nós de Força, passageiro de 3 cliques morre em 2")
+	_check(GameManager.get_cliques_necessarios(12) == 7, "com 3 nós de Força, passageiro de 12 cliques morre em 7")
 
 	GameManager.add_tickets(1)
 	_check(GameManager.tickets == 1 and GameManager.xp == 11, "XP com bônus: 10 * 1,1 = 11")
@@ -195,7 +213,7 @@ func _test_load_restores_state() -> void:
 	_check(GameManager.coins == expected_coins, "load restaura moedas")
 	_check(GameManager.ticket_value == expected_ticket_value, "load reaplica ticket_value (valor_1)")
 	_check(GameManager.bonus_raio == expected_bonus_raio, "load reaplica bônus de raio")
-	_check(GameManager.bonus_tempo == 2.0 and is_equal_approx(GameManager.bonus_forca, 0.5), "load reaplica tempo e força (1,5x)")
+	_check(GameManager.bonus_tempo == 2.0 and is_equal_approx(GameManager.multiplicador_forca, pow(1.25, 3)), "load reaplica tempo e força (1.25^3)")
 	_check(GameManager.bonus_inicio == 1, "load reaplica bônus de início")
 	_check(GameManager.xp == 0 and GameManager.level == 1 and GameManager.tickets == 0, "load inicia XP, nível e bilhetes zerados")
 	_check(GameManager.stations_completed == 1, "load restaura estações completadas")
@@ -219,8 +237,9 @@ func _test_main_scene_integration() -> void:
 	var train: Train = main.get_node("Train") as Train
 	var main_menu: MainMenu = main.get_node("MainMenu") as MainMenu
 	var passive_choice: PassiveChoice = main.get_node("PassiveChoice") as PassiveChoice
+	var station_summary: StationSummary = main.get_node("StationSummary") as StationSummary
 
-	_check(station != null and hud != null and skill_tree != null and train != null and main_menu != null and passive_choice != null, "Main instancia Station, Train, HUD, SkillTree, MainMenu e PassiveChoice")
+	_check(station != null and hud != null and skill_tree != null and train != null and main_menu != null and passive_choice != null and station_summary != null, "Main instancia Station, Train, HUD, SkillTree, MainMenu, PassiveChoice e StationSummary")
 	_check(main_menu.visible == true and station.visible == false and hud.visible == false and train.visible == false, "menu principal aparece primeiro (jogo oculto)")
 	_check(skill_tree.visible == false, "SkillTree começa oculta")
 	_check(station.get_active_passenger_count() == 0, "nenhum passageiro antes de iniciar o jogo")
@@ -263,9 +282,11 @@ func _test_main_scene_integration() -> void:
 	_check(skill_tree.visible == false and get_tree().paused == false, "SkillTree.close retoma o menu")
 
 	# Compra forca_1 e inicio_1 para validar efeitos no spawn/quantidade inicial.
+	var node_forca_1: SkillNode = skill_tree._nodes_by_id["forca_1"] as SkillNode
+	_check(node_forca_1.tooltip_text.contains("cliques"), "nó de Força mostra breakpoint de cliques no tooltip")
 	GameManager.add_coins(20)
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_1"] as SkillData) == true, "compra forca_1")
-	_check(is_equal_approx(GameManager.bonus_forca, 0.10), "forca_1 aplica +10% de poder de clique")
+	_check(is_equal_approx(GameManager.multiplicador_forca, 1.25), "forca_1 aplica x1.25 de dano")
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["inicio_1"] as SkillData) == true, "compra inicio_1")
 	_check(GameManager.bonus_inicio == 1, "inicio_1 aplica +1 passageiro inicial")
 
@@ -286,7 +307,7 @@ func _test_main_scene_integration() -> void:
 	var train_art: Node = train.get_node("Art")
 	_check(train_art is Sprite2D and (train_art as Sprite2D).texture != null, "trem usa sprite 2D (trains.png)")
 	_check(station.get_active_passenger_count() == 5, "estação começa com 5 passageiros (4 base + 1 início)")
-	_check(is_equal_approx(station.tempo_total, 10.0), "duração base da estação = 10s")
+	_check(is_equal_approx(station.tempo_total, 30.0), "duração base da estação = 30s")
 	_check(skill_tree.visible == false, "SkillTree não abre durante a partida")
 	main._on_main_menu_skills_requested()
 	_check(skill_tree.visible == false, "pedido de habilidades é ignorado durante a estação")
@@ -299,12 +320,14 @@ func _test_main_scene_integration() -> void:
 	var xp_label: Label = hud.get_node("Root/TopBar/Margin/Row/XpLabel") as Label
 	var level_label: Label = hud.get_node("Root/TopBar/Margin/Row/LevelLabel") as Label
 	var passives_label: Label = hud.get_node("Root/TopBar/Margin/Row/PassivesLabel") as Label
+	var combo_label: Label = hud.get_node("Root/TopBar/Margin/Row/ComboLabel") as Label
 	var timer_label: Label = hud.get_node("Root/TopBar/Margin/Row/StationTimer/VBox/TimerLabel") as Label
 	_check(coins_label.text.begins_with("Moedas:"), "HUD exibe Moedas")
 	_check(tickets_label.text.begins_with("Bilhetes:"), "HUD exibe Bilhetes")
 	_check(xp_label.text.begins_with("XP:"), "HUD exibe XP")
 	_check(level_label.text.begins_with("Nível:"), "HUD exibe Nível")
 	_check(passives_label.text.begins_with("Passivas:"), "HUD exibe Passivas")
+	_check(combo_label.text.begins_with("Combo:"), "HUD exibe Combo")
 	_check(timer_label.text.begins_with("Timer:"), "HUD exibe Timer")
 
 	# --- Clique por raio ao redor do cursor ---
@@ -325,22 +348,59 @@ func _test_main_scene_integration() -> void:
 
 	_check(passenger._sprite.texture != null and passenger._sprite.visible, "passageiro usa sprite de personagem 2D")
 	_check(passenger._body.visible, "corpo colorido permanece como fundo do personagem")
-	_check(passenger.cliques_restantes == GameManager.get_cliques_necessarios(passenger.data.cliques_base), "HP inicial do passageiro usa get_cliques_necessarios (com força)")
-	_check(passenger.cliques_restantes == maxi(1, ceili(float(passenger.data.cliques_base) / 1.1)), "força de +10% aplica poder de clique ao nascer")
-	var bilhetes_do_passageiro: int = passenger.data.bilhetes
-	var cliques_para_derrubar: int = passenger.cliques_restantes
+	_check(is_equal_approx(passenger.hp_max, GameManager.get_passenger_hp_max(passenger.data.cliques_base)), "HP máximo = cliques_base x10 (escala da estação)")
+	_check(is_equal_approx(passenger.hp_atual, passenger.hp_max), "HP atual começa cheio")
+	_check(passenger.bilhetes_recompensa == GameManager.get_ticket_reward(passenger.data.bilhetes), "bilhetes do passageiro usam escala de recompensa")
+	var bilhetes_do_passageiro: int = passenger.bilhetes_recompensa
 	var tickets_before: int = GameManager.tickets
 	var xp_before: int = GameManager.xp
 
+	var balance_ref: BalanceData = GameManager.balance
+	var original_crit: float = balance_ref.chance_critico
+	balance_ref.chance_critico = 0.0
+
+	# Clique fora do raio: não causa dano e não incrementa combo.
 	var miss_click: Vector2 = passenger.global_position + Vector2(600.0, 400.0)
 	station.process_click_at(miss_click)
-	_check(passenger.cliques_restantes == cliques_para_derrubar, "clique fora do raio não atinge o passageiro")
-	station.process_click_at(passenger.global_position)
-	_check(passenger.cliques_restantes == cliques_para_derrubar - 1, "clique no raio do cursor decrementa cliques_restantes")
+	_check(is_equal_approx(passenger.hp_atual, passenger.hp_max), "clique fora do raio não atinge o passageiro")
+	_check(station.get_combo_stacks() == 0, "clique vazio mantém combo zerado")
 
-	for _i in range(cliques_para_derrubar - 1):
+	# Clique normal: dano contínuo + combo + knockback + número flutuante.
+	var hp_before_click: float = passenger.hp_atual
+	var click_pos: Vector2 = passenger.global_position + Vector2(40.0, 0.0)
+	var distance_before: float = passenger.global_position.distance_to(click_pos)
+	station.process_click_at(click_pos)
+	_check(is_equal_approx(passenger.hp_atual, hp_before_click - GameManager.get_click_damage()), "clique aplica dano contínuo de Força (12.5)")
+	_check(station.get_combo_stacks() == 1 and is_equal_approx(station.get_combo_bonus(), 0.02), "clique com acerto incrementa combo (+2%)")
+	_check(combo_label.text.begins_with("Combo: +2%"), "HUD atualiza Combo em tempo real")
+	_check(passenger.global_position.distance_to(click_pos) < distance_before, "knockback aproxima o passageiro do centro do clique")
+	var damage_label_found: bool = false
+	for child in passengers_root.get_children():
+		if child is Label:
+			damage_label_found = true
+			break
+	_check(damage_label_found, "número de dano flutuante é criado")
+
+	# Clique vazio zera o combo.
+	station.process_click_at(miss_click)
+	_check(station.get_combo_stacks() == 0 and combo_label.text.begins_with("Combo: +0%"), "clique vazio zera o combo")
+	_check(is_equal_approx(passenger.hp_atual, hp_before_click - GameManager.get_click_damage()), "clique vazio não causa dano extra")
+
+	# Crítico forçado: dano x3 e texto CRIT.
+	balance_ref.chance_critico = 1.0
+	passenger.hp_max = 500.0
+	passenger.hp_atual = 500.0
+	passenger._refresh_hp_display()
+	station.process_click_at(passenger.global_position)
+	_check(is_equal_approx(passenger.hp_atual, 500.0 - GameManager.get_click_damage() * 3.0), "crítico aplica dano x3")
+	balance_ref.chance_critico = original_crit
+
+	# Derruba o passageiro até embarcar.
+	var guard: int = 0
+	while not passenger.is_queued_for_deletion() and passenger.hp_atual > 0.0 and guard < 200:
 		station.process_click_at(passenger.global_position)
-	_check(passenger.is_queued_for_deletion(), "passageiro é liberado ao zerar os cliques")
+		guard += 1
+	_check(passenger.is_queued_for_deletion(), "passageiro é liberado ao zerar o HP")
 	_check(GameManager.tickets == tickets_before + bilhetes_do_passageiro, "passenger_boarded soma bilhetes no GameManager")
 	_check(GameManager.xp == xp_before + bilhetes_do_passageiro * 10, "embarque concede 10 XP por bilhete")
 	_check(tickets_label.text == "Bilhetes: %d" % GameManager.tickets, "HUD atualiza Bilhetes em tempo real")
@@ -374,7 +434,7 @@ func _test_main_scene_integration() -> void:
 	var duration_before: float = station.get_effective_duration()
 	var tempo_passive: PassiveData = GameManager.passives_by_id["tempo_hora_extra"] as PassiveData
 	GameManager.apply_passive(tempo_passive)
-	_check(is_equal_approx(station.get_effective_duration() - duration_before, (10.0 + GameManager.bonus_tempo) * 0.08), "passiva de tempo aumenta a duração em 8%")
+	_check(is_equal_approx(station.get_effective_duration() - duration_before, (30.0 + GameManager.bonus_tempo) * 0.08), "passiva de tempo aumenta a duração em 8%")
 	_check(passives_label.text == "Passivas: 3", "HUD atualiza contador com 3 passivas")
 
 	main.queue_free()
@@ -396,6 +456,7 @@ func _test_station_end_and_autosave() -> void:
 	var main_menu: MainMenu = main.get_node("MainMenu") as MainMenu
 	var train: Train = main.get_node("Train") as Train
 	var hud: HUD = main.get_node("HUD") as HUD
+	var station_summary: StationSummary = main.get_node("StationSummary") as StationSummary
 	station.duracao = 0.4
 	_check(is_equal_approx(station.get_effective_duration(), 3.0), "duração mínima de 3s do balance.tres é respeitada")
 	# Reduz o mínimo apenas neste teste para não esperar 3s reais.
@@ -411,8 +472,10 @@ func _test_station_end_and_autosave() -> void:
 	for child in passengers_root.get_children():
 		if child is Passenger:
 			var passenger: Passenger = child as Passenger
-			while passenger.cliques_restantes > 0:
+			var guard: int = 0
+			while passenger.hp_atual > 0.0 and not passenger.is_queued_for_deletion() and guard < 200:
 				station.process_click_at(passenger.global_position)
+				guard += 1
 			break
 	var tickets_esperados: int = GameManager.tickets
 	_check(tickets_esperados > 0, "houve bilhetes antes do fim da estação")
@@ -429,24 +492,34 @@ func _test_station_end_and_autosave() -> void:
 	_check(int(saved.get("stations_completed", 0)) == 1, "save pós-estação contém stations_completed = 1")
 	_check(int(saved.get("tickets", -1)) == 0, "save pós-estação contém tickets = 0")
 
-	# Aguarda o trem partir e o Main voltar para o menu principal.
-	var returned_to_menu: bool = false
+	# Aguarda o trem partir e o resumo da estação aparecer.
+	var summary_shown: bool = false
 	for _attempt in 60:
 		await get_tree().create_timer(0.05).timeout
-		if main_menu.visible:
-			returned_to_menu = true
+		if station_summary.visible:
+			summary_shown = true
 			break
-	_check(returned_to_menu, "fim da estação retorna ao menu principal")
-	_check(station.visible == false and hud.visible == false and train.visible == false, "elementos da estação ocultos no menu")
+	_check(summary_shown, "fim da estação exibe o resumo da estação")
+	_check(main_menu.visible == false, "menu principal não aparece imediatamente após a estação")
+	_check(station.visible == false and hud.visible == false and train.visible == false, "elementos da estação ocultos no resumo")
 	_check(train.position.is_equal_approx(main.TRAIN_HIDDEN_POSITION), "trem fica escondido acima da tela após sair")
-	_check(GameManager.coins > coins_before, "progresso permanece após retornar ao menu")
+	_check(GameManager.coins > coins_before, "progresso permanece após retornar ao resumo")
+	var summary_title: Label = station_summary.get_node("Root/Center/Panel/Margin/VBox/Title") as Label
+	var summary_coins: Label = station_summary.get_node("Root/Center/Panel/Margin/VBox/Stats/CoinsLabel") as Label
+	_check(summary_title.text.begins_with("Estação 1 concluída"), "resumo exibe o número da estação concluída")
+	_check(summary_coins.text == "Moedas ganhas: %d" % (tickets_esperados * 5), "resumo exibe moedas ganhas")
 
 	var coins_after_run: int = GameManager.coins
 	var unlocked_before: int = GameManager.unlocked_skills.size()
-	menu_start_button.pressed.emit()
+	var summary_next_button: Button = station_summary.get_node("Root/Center/Panel/Margin/VBox/Buttons/NextStationButton") as Button
+	station.duracao = 30.0
+	summary_next_button.pressed.emit()
 	await get_tree().process_frame
-	_check(station.get_active_passenger_count() == 4, "Iniciar Jogo no menu inicia uma nova estação (onda inicial de 4)")
+	_check(station_summary.visible == false and main_menu.visible == false, "Próxima Estação continua a run sem passar pelo menu")
+	_check(station.get_active_passenger_count() == 4, "Próxima Estação inicia nova estação (onda inicial de 4)")
 	_check(GameManager.coins == coins_after_run and GameManager.unlocked_skills.size() == unlocked_before, "progresso é preservado ao iniciar nova estação")
+	_check(GameManager.xp == 0 and GameManager.level == 1 and GameManager.active_passives.is_empty(), "nova estação reseta XP, nível e passivas")
+	_check(is_equal_approx(station.tempo_total, 30.0), "nova estação usa duração base de 30s")
 
 	balance_ref.station_duration_min = 3.0
 	main.queue_free()

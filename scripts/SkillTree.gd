@@ -110,7 +110,7 @@ func _build_tree() -> void:
 
 func _make_placeholder() -> Control:
 	var placeholder: Control = Control.new()
-	placeholder.custom_minimum_size = Vector2(150.0, 68.0)
+	placeholder.custom_minimum_size = Vector2(150.0, 78.0)
 	placeholder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return placeholder
 

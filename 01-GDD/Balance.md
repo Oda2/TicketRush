@@ -5,13 +5,17 @@
 - `1 ticket = 5 coins` (`ticket_value_base = 5`).
 - Effective value in `GameManager`: `ticket_value = ticket_value_base + bonus_valor`.
 
-## Force Formula
+## Combat and Force Formula (Phase 1)
 
-- `click_power = 1.0 + bonus_forca + passive_forca`.
-- `cliques_necessarios = max(1, ceil(cliques_base / click_power))`.
-- `bonus_forca` is the sum of `efeito_valor` from unlocked `forca` skills: `0.10` for tier 1 and `0.20` for tiers 2-7 (cumulative `1.10` to `2.30` click power; 3 nodes = 1.5x, so 3 base clicks become 2).
-- Minimum of 1 click is always required, even with excessive bonuses.
-- Passive Força abilities add percentage click power during the current station.
+- Continuous HP: `hp = cliques_base × 10 × (1 + 0.01 × stations_completed)` (scaled from `BalanceData`).
+- Damage per click: `dano = 10 × multiplicador_forca × (1 + passive_forca) × (1 + combo_bonus)`.
+- `multiplicador_forca = 1.25 ^ forca_rank` (`+25%` multiplicative per node): `1.25x` ... `4.77x`.
+- Breakpoint estimate: `cliques_necessarios = max(1, ceil(cliques_base / click_power))`. With 3 Force nodes (`1.25^3 ≈ 1.95x`), a Comum (30 HP) dies in 2 clicks; 5 nodes (`3.05x`) one-shot it.
+- Critical: base `5%` chance for `×3` damage.
+- Combo: `+2%` per stack up to `25` stacks (`+50%`); empty clicks reset combo to 0.
+- Knockback pulls survivors toward the click center (grouping for area clicks).
+- Station scaling: HP and ticket rewards multiply by `1 + 0.01 × stations_completed` (+1% per completed station).
+- Passive Força abilities add percentage click damage during the current station (`+15%/+20%/+25%/+40%`).
 
 ## XP Level Curve
 
@@ -39,18 +43,17 @@ All tiers in a category apply the same flat effect value; see `Skill-Tree.md` fo
 - Effective hit radius: `max(10.0, 55.0 + bonus_raio)`; each click hits all passengers inside this radius.
 - Spawn radius stays fixed at `300 px` around the lower-center station area (clipped to the visible lower region below the train).
 
-### Force (`bonus_forca`)
+### Force (`multiplicador_forca`)
 
-- Each node adds click power: tier 1 `+10%`, tiers 2-7 `+20%` each.
-- Example: 3 unlocked nodes -> `bonus_forca = 0.50` (`1.5x` click power).
-- Example: passenger with `cliques_base = 3` needs `ceil(3 / 1.5) = 2` clicks with 3 Force upgrades; `cliques_base = 12` needs `8`.
-- Full category: `bonus_forca = 1.30` (`2.3x` click power).
+- Each node multiplies click damage by `1.25` (`+25%` multiplicative).
+- Example: 3 unlocked nodes -> `1.25^3 ≈ 1.95x` damage (`10 -> 19.5`); `cliques_base = 3` (30 HP) dies in `2` clicks; `cliques_base = 12` (120 HP) dies in `7`.
+- Full category: `1.25^7 ≈ 4.77x` damage (`10 -> 47.7`); Mega Sorte (500 HP) dies in 11 clicks.
 
 ### Time (`bonus_tempo`)
 
 - Each node adds `2` seconds to station duration.
 - Example: 2 unlocked nodes -> `bonus_tempo = 4.0 s`.
-- Effective duration: `max(3.0, 10.0 + bonus_tempo)`.
+- Effective duration: `max(3.0, (30.0 + bonus_tempo) * (1 + passive_tempo))`.
 
 ### Value (`bonus_valor`)
 
@@ -78,7 +81,7 @@ All tiers in a category apply the same flat effect value; see `Skill-Tree.md` fo
 
 ## Balance Simulation (`scripts/sim.py`)
 
-The simulation reads the real `.tres` resources and models clicks, spawn placement, initial passenger wave, station timing, skill purchases, XP, and leveling. It uses the fixed 300 px spawn disc clipped to the visible lower region, the new multiplicative Force formula, and assumes one passenger hit per click (the cursor hit-radius multi-hit from Ray is not modeled). Run-only passive choices are not modeled, so the real game is faster than the conservative simulation results below.
+The simulation reads the real `.tres` resources and models continuous HP/damage, spawn placement, initial passenger wave, 30 s station timing, +1%/station HP and reward scaling, multiplicative Force, skill purchases, XP, and leveling. It uses the fixed 300 px spawn disc clipped to the visible lower region and assumes one passenger hit per click. Crit, combo, knockback, cursor multi-hit (Ray), and run-only passive choices are not modeled, so the real game is faster than the conservative simulation results below.
 
 Run from the project root:
 
@@ -90,23 +93,23 @@ python3 scripts/sim.py --scenario atual --stations 300 --rates 3
 
 - Skill progression:
   - First skill purchased: station 1.
-  - All seven tier-1 nodes (`20` coins each): station 3.
-  - All tier-2 nodes (`50` coins each): station 6.
-  - All tier-4 nodes (`300` coins each): station 16.
-  - First category completed (7 nodes): station 79.
-  - Entire tree (49 nodes): station 127.
+  - All seven tier-1 nodes (`20` coins each): station 1.
+  - All tier-2 nodes (`50` coins each): station 3.
+  - All tier-4 nodes (`300` coins each): station 8.
+  - First category completed (7 nodes): station 27.
+  - Entire tree (49 nodes): station 42.
 - Income:
-  - Average first 10 stations: `113.6` coins/station.
-  - Average last 20 stations: `585.0` coins/station.
-  - Growth factor: `x5.1`.
+  - Average first 10 stations: `493.4` coins/station.
+  - Average last 20 stations: `2331.0` coins/station.
+  - Growth factor: `x4.7`.
 - Effective values at the end:
-  - Station duration: `10 s -> 24 s` (`+14 s` from Time).
+  - Station duration: `30 s -> 44 s` (`+14 s` from Time).
   - Spawn interval: `1.2 s -> 0.5 s` (`-0.7 s` from Spawn).
   - Ticket value: `5 -> 12` coins (`+7` from Value).
   - Cursor hit radius: `55 px -> 160 px` (`+105 px` from Ray; not modeled in simulation).
   - Initial wave: `4 -> 11` passengers (`+7` from Start).
-  - Click power: `1.0x -> 2.3x` (`+130%` from Force).
-  - Level at station 300: `65` (XP accumulation under the linear curve; passives not modeled).
+  - Click damage: `10 -> 47.7` (`1.25^7`, multiplicative Force).
+  - Level at station 300: `133` (XP accumulation under the linear curve; passives not modeled).
 
 ### Alternative scenarios
 

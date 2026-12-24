@@ -36,8 +36,8 @@ var ticket_value: int = 5
 var unlocked_skills: Array[String] = []
 
 # --- Bônus derivados das habilidades desbloqueadas ---
-## Multiplicador de dano por clique (fração: 0.20 = +20% de poder de clique).
-var bonus_forca: float = 0.0
+## Multiplicador de dano por clique (1.25 = 1.25x; cresce 1.25x por nó de Força).
+var multiplicador_forca: float = 1.0
 var bonus_raio: int = 0
 var bonus_tempo: float = 0.0
 var bonus_valor: int = 0
@@ -151,15 +151,48 @@ func add_xp(amount: int) -> void:
 	xp_changed.emit(xp)
 
 
-## Poder de clique: 1.0 + bônus da árvore + bônus de passivas de Força.
+## Multiplicador de dano por clique da árvore + passivas de Força.
 func get_click_power() -> float:
-	return maxf(0.01, 1.0 + bonus_forca + get_passive_bonus("forca"))
+	return maxf(0.01, multiplicador_forca * (1.0 + get_passive_bonus("forca")))
 
 
-## Cliques necessários para derrubar um passageiro.
+## Poder de clique considerando um nó de Força ainda não comprado (preview da árvore).
+func get_click_power_with_skill(skill: SkillData) -> float:
+	if skill == null or skill.categoria != "forca":
+		return get_click_power()
+	return maxf(0.01, multiplicador_forca * (1.0 + skill.efeito_valor) \
+		* (1.0 + get_passive_bonus("forca")))
+
+
+## Dano aplicado por clique (dano base × multiplicadores de Força/passivas).
+func get_click_damage() -> float:
+	return balance.dano_base_clique * get_click_power()
+
+
+## Cliques necessários para derrubar um passageiro (usado como breakpoint/estimativa).
 ## Fórmula: max(1, ceil(cliques_base / poder_de_clique)).
 func get_cliques_necessarios(cliques_base: int) -> int:
 	return maxi(1, ceili(float(cliques_base) / get_click_power()))
+
+
+## Multiplicador de HP por estação concluída (escala de dificuldade suave).
+func get_hp_multiplier() -> float:
+	return 1.0 + balance.escala_hp_por_estacao * float(stations_completed)
+
+
+## Multiplicador de bilhetes por estação concluída (escala de recompensa suave).
+func get_reward_multiplier() -> float:
+	return 1.0 + balance.escala_recompensa_por_estacao * float(stations_completed)
+
+
+## HP máximo de um passageiro: cliques_base × hp_scale × escala da estação.
+func get_passenger_hp_max(cliques_base: int) -> float:
+	return float(cliques_base) * balance.hp_scale * get_hp_multiplier()
+
+
+## Bilhetes concedidos ao embarcar (base × escala de recompensa da estação).
+func get_ticket_reward(base_tickets: int) -> int:
+	return maxi(1, roundi(float(base_tickets) * get_reward_multiplier()))
 
 
 ## Passageiros presentes no início da estação: base + bônus da categoria Início.
@@ -322,7 +355,7 @@ func purchase_skill(skill: SkillData) -> bool:
 
 ## Recalcula todos os bônus a partir do catálogo e das habilidades desbloqueadas.
 func _recompute_bonuses() -> void:
-	bonus_forca = 0
+	multiplicador_forca = 1.0
 	bonus_raio = 0
 	bonus_tempo = 0.0
 	bonus_valor = 0
@@ -340,7 +373,7 @@ func _recompute_bonuses() -> void:
 			"raio":
 				bonus_raio += int(round(skill.efeito_valor))
 			"forca":
-				bonus_forca += skill.efeito_valor
+				multiplicador_forca *= (1.0 + skill.efeito_valor)
 			"tempo":
 				bonus_tempo += skill.efeito_valor
 			"valor":
@@ -355,7 +388,7 @@ func _recompute_bonuses() -> void:
 				push_warning("GameManager: categoria desconhecida '%s' na habilidade '%s'." % [skill.categoria, skill.id])
 
 	bonus_raio = maxi(0, bonus_raio)
-	bonus_forca = maxf(0.0, bonus_forca)
+	multiplicador_forca = maxf(1.0, multiplicador_forca)
 	bonus_tempo = maxf(0.0, bonus_tempo)
 	bonus_valor = maxi(0, bonus_valor)
 	bonus_spawn = maxf(0.0, bonus_spawn)

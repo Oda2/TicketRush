@@ -13,7 +13,7 @@ XP and levels are **run-only** progression: at the start of every station, `xp =
 |--------|---------|
 | Time | `max(3.0, (duracao + bonus_tempo) * (1 + passive_tempo))` |
 | Ray (hit radius) | `max(10.0, (55.0 + bonus_raio) * (1 + passive_raio))` |
-| Force / click power | `click_power = 1.0 + bonus_forca + passive_forca`; `cliques = max(1, ceil(cliques_base / click_power))` |
+| Force / click damage | `click_power = multiplicador_forca × (1 + passive_forca)`; `click_damage = 10 × click_power` (HP = `cliques_base × 10 × escala_hp`) |
 | Value | `ticket_value = max(1, round((5.0 + bonus_valor) * (1 + passive_valor)))` |
 | Spawn | `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn))` |
 | XP | `xp_gained = round(bilhetes * 10 * (1 + bonus_xp) * (1 + passive_xp))` |
@@ -46,10 +46,10 @@ Time abilities are intentionally rare (all are Rare/Epic/Legendary with weights 
 | `raio_alcance_amplo` | Alcance Amplo | Raio | Comum | 85 | +6% cursor hit radius |
 | `raio_onda_expansiva` | Onda Expansiva | Raio | Incomum | 50 | +10% cursor hit radius |
 | `raio_dominio_total` | Domínio Total | Raio | Raro | 18 | +16% cursor hit radius |
-| `forca_punho_firme` | Punho Firme | Força | Comum | 100 | +5% click power |
-| `forca_golpe_preciso` | Golpe Preciso | Força | Comum | 85 | +8% click power |
-| `forca_impacto_brutal` | Impacto Brutal | Força | Incomum | 50 | +12% click power |
-| `forca_furia` | Fúria | Força | Raro | 16 | +20% click power |
+| `forca_punho_firme` | Punho Firme | Força | Comum | 100 | +15% click damage |
+| `forca_golpe_preciso` | Golpe Preciso | Força | Comum | 85 | +20% click damage |
+| `forca_impacto_brutal` | Impacto Brutal | Força | Incomum | 50 | +25% click damage |
+| `forca_furia` | Fúria | Força | Raro | 16 | +40% click damage |
 | `valor_moeda_extra` | Moeda Extra | Valor | Comum | 100 | +10% ticket value |
 | `valor_gorjeta` | Gorjeta | Valor | Comum | 85 | +15% ticket value |
 | `valor_mercado` | Mercado Aquecido | Valor | Incomum | 48 | +25% ticket value |
