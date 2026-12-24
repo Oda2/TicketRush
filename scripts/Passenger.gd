@@ -2,8 +2,9 @@ class_name Passenger
 extends Area2D
 ## Passageiro clicável da estação.
 ## Recebe PassengerData no _ready().
-## HP contínuo (cliques_base × hp_scale) com barra de HP, números de dano flutuantes,
-## crítico, knockback e embarque no trem ao zerar o HP.
+## HP contínuo (cliques_base × hp_scale), crítico, knockback e embarque no
+## trem ao zerar o HP. Visual limpo: só imagem + nome (sem número/barra de HP),
+## andando pela plataforma enquanto espera.
 
 ## Emitido no clique que zera o HP: o bilhete é ganho na hora, antes da
 ## animação de caminhar até o trem (a economia não espera a animação).
@@ -37,18 +38,25 @@ var _boarding_tween: Tween
 var _click_tween: Tween
 var _idle_time: float = 0.0
 var _idle_phase: float = 0.0
+var _anchor: Vector2 = Vector2.ZERO
+var _walk_target: Vector2 = Vector2.ZERO
+var _walk_pause: float = 0.0
+var _walking: bool = false
 
 @onready var _visual: Node2D = $Visual
 @onready var _body: Polygon2D = $Visual/Body
 @onready var _sprite: Sprite2D = $Visual/Sprite
-@onready var _hp_bar: ProgressBar = $Visual/HpBar
-@onready var _hp_label: Label = $Visual/HpLabel
+@onready var _foot_left: Polygon2D = $Visual/FootLeft
+@onready var _foot_right: Polygon2D = $Visual/FootRight
 @onready var _name_label: Label = $Visual/NameLabel
 
 
 func _ready() -> void:
 	_boarded = false
 	_idle_phase = randf() * TAU
+	_anchor = global_position
+	_walk_target = _anchor
+	_walk_pause = randf_range(0.2, 1.4)
 	if data == null:
 		push_warning("Passenger: nenhum PassengerData atribuído antes do _ready().")
 		return
@@ -83,13 +91,18 @@ func _process(delta: float) -> void:
 	_idle_time += delta
 	if _boarding:
 		# Passinhos rápidos enquanto caminha até a porta do trem.
-		_visual.position.y = -absf(sin(_idle_time * 14.0 + _idle_phase)) * 5.0
-		_visual.rotation = sin(_idle_time * 14.0 + _idle_phase) * 0.06
+		var step: float = sin(_idle_time * 14.0 + _idle_phase)
+		_visual.position.y = -absf(step) * 5.0
+		_visual.rotation = step * 0.06
+		_animate_feet(step, 7.0)
 		return
-	_visual.position.y = sin(_idle_time * 2.4 + _idle_phase) * 3.0
+	_update_wander(delta)
+	var speed_factor: float = 9.0 if _walking else 2.4
+	var bob: float = sin(_idle_time * speed_factor + _idle_phase)
+	_visual.position.y = -absf(bob) * (4.0 if _walking else 2.0)
+	_visual.rotation = bob * (0.05 if _walking else 0.015)
+	_animate_feet(bob, 6.0 if _walking else 1.5)
 	if GameManager.has_rule_card("regra_ima_passageiros") and not _boarded and hp_atual > 0.0:
-		# Centro da área jogável abaixo do trem (não o centro da tela, que
-		# fica na altura do trem): a Station expõe o retângulo jogável.
 		var center: Vector2 = get_viewport_rect().size * 0.5
 		var station: Node = get_parent().get_parent() if get_parent() != null else null
 		if station != null and station.has_method("get_play_area"):
@@ -97,6 +110,33 @@ func _process(delta: float) -> void:
 		var to_center: Vector2 = center - global_position
 		if to_center.length() > 4.0:
 			global_position += to_center.normalized() * 14.0 * delta
+			_anchor = global_position
+
+
+## Anda devagar pela plataforma em volta do ponto de spawn, com pausas.
+func _update_wander(delta: float) -> void:
+	_walking = false
+	if _boarded or data == null or hp_atual <= 0.0:
+		return
+	if _walk_pause > 0.0:
+		_walk_pause -= delta
+		return
+	var to_target: Vector2 = _walk_target - global_position
+	if to_target.length() < 6.0:
+		_walk_pause = randf_range(0.6, 2.2)
+		_walk_target = _anchor + Vector2(randf_range(-72.0, 72.0), randf_range(-26.0, 26.0))
+		return
+	_walking = true
+	global_position += to_target.normalized() * 26.0 * delta
+	if absf(to_target.x) > 2.0 and _sprite != null:
+		_sprite.flip_h = to_target.x < 0.0
+
+
+func _animate_feet(step: float, amplitude: float) -> void:
+	if _foot_left != null:
+		_foot_left.position = Vector2(-13.0 + step * amplitude, 37.0 - maxf(0.0, step) * 4.0)
+	if _foot_right != null:
+		_foot_right.position = Vector2(13.0 - step * amplitude, 37.0 - maxf(0.0, -step) * 4.0)
 
 
 ## Aplica cor, sprite (ou corpo fallback) e nome do PassengerData.
@@ -120,8 +160,7 @@ func receber_dano(dano: float, is_crit: bool = false) -> void:
 
 	var applied_damage: float = maxf(0.0, dano)
 	hp_atual = maxf(0.0, hp_atual - applied_damage)
-	_spawn_damage_number(applied_damage, is_crit)
-	_play_click_feedback()
+	_play_click_feedback(is_crit)
 	_refresh_hp_display()
 
 	if hp_atual <= 0.0:
@@ -159,8 +198,6 @@ func _entrar_no_trem() -> void:
 	_boarding = true
 	input_pickable = false
 	set_deferred("monitoring", false)
-	_hp_bar.visible = false
-	_hp_label.visible = false
 	_name_label.visible = false
 	# Atrás do trem (z_index 100): ao chegar na porta, ele some atrás dele.
 	z_index = 90
@@ -195,40 +232,14 @@ func _finish_boarding() -> void:
 
 
 ## Feedback de clique: "punch" de escala + partículas curtas.
-func _play_click_feedback() -> void:
-	_spawn_burst(6, data.cor.lightened(0.4), 90.0, 0.3)
+func _play_click_feedback(is_crit: bool = false) -> void:
+	_spawn_burst(14 if is_crit else 6, Color(1.0, 0.84, 0.28) if is_crit else data.cor.lightened(0.4), 150.0 if is_crit else 90.0, 0.4 if is_crit else 0.3)
 	if _click_tween != null and _click_tween.is_valid():
 		_click_tween.kill()
 	_visual.scale = Vector2(0.86, 0.86)
 	_click_tween = create_tween()
 	_click_tween.tween_property(_visual, "scale", Vector2.ONE, 0.14) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-
-## Número de dano flutuante (maior/dourado em críticos), adicionado ao pai para
-## continuar vivo mesmo depois do queue_free do passageiro.
-func _spawn_damage_number(damage: float, is_crit: bool) -> void:
-	var parent: Node = get_parent()
-	if parent == null or not is_inside_tree():
-		return
-
-	var label: Label = Label.new()
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.z_index = 20
-	label.text = ("CRIT %d" % roundi(damage)) if is_crit else str(roundi(damage))
-	label.add_theme_font_size_override("font_size", 22 if is_crit else 16)
-	label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.28) if is_crit else Color(1.0, 1.0, 1.0))
-	label.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.1, 0.95))
-	label.add_theme_constant_override("outline_size", 6 if is_crit else 4)
-	parent.add_child(label)
-	label.global_position = global_position + Vector2(-18.0, -58.0)
-	var start_y: float = label.position.y
-	var tween: Tween = parent.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(label, "position:y", start_y - 44.0, 0.55) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(label, "modulate:a", 0.0, 0.35).set_delay(0.25)
-	tween.finished.connect(label.queue_free)
 
 
 ## Cria uma explosão de partículas simples (CPUParticles2D) que sobrevive ao queue_free.
@@ -263,8 +274,6 @@ func _spawn_burst(amount: int, color: Color, speed: float, lifetime: float) -> v
 
 
 func _refresh_hp_display() -> void:
-	if _hp_label != null:
-		_hp_label.text = str(maxi(0, ceili(hp_atual)))
-	if _hp_bar != null:
-		_hp_bar.max_value = maxf(1.0, hp_max)
-		_hp_bar.value = maxf(0.0, hp_atual)
+	# Sem número/barra de HP no personagem (pedido visual): só nome + imagem.
+	# Mantido como no-op para compatibilidade com chamadas/testes existentes.
+	pass

@@ -12,6 +12,42 @@ texture_filter = 1
 scale = Vector2(5, 5)
 texture = ExtResource("2_train")
 
+[node name="Smoke" type="CPUParticles2D" parent="."]
+position = Vector2(-80, -64)
+amount = 26
+lifetime = 1.7
+direction = Vector2(-0.35, -1)
+spread = 22.0
+gravity = Vector2(-14, -46)
+initial_velocity_min = 26.0
+initial_velocity_max = 48.0
+scale_amount_min = 5.0
+scale_amount_max = 11.0
+color = Color(0.92, 0.94, 0.97, 0.34)
+
+[node name="DoorOpening" type="Polygon2D" parent="."]
+z_index = 1
+color = Color(0.03, 0.05, 0.09, 0.96)
+polygon = PackedVector2Array(-30, -22, 30, -22, 30, 56, -30, 56)
+
+[node name="DoorLeft" type="Polygon2D" parent="."]
+z_index = 2
+color = Color(0.07, 0.30, 0.66, 1)
+polygon = PackedVector2Array(-30, -22, 0, -22, 0, 56, -30, 56)
+
+[node name="DoorRight" type="Polygon2D" parent="."]
+z_index = 2
+color = Color(0.07, 0.30, 0.66, 1)
+polygon = PackedVector2Array(0, -22, 30, -22, 30, 56, 0, 56)
+
+[node name="DoorWindowLeft" type="Polygon2D" parent="DoorLeft"]
+color = Color(0.55, 0.85, 1, 0.95)
+polygon = PackedVector2Array(-24, -14, -6, -14, -6, 12, -24, 12)
+
+[node name="DoorWindowRight" type="Polygon2D" parent="DoorRight"]
+color = Color(0.55, 0.85, 1, 0.95)
+polygon = PackedVector2Array(6, -14, 24, -14, 24, 12, 6, 12)
+
 [node name="BoardingLabel" type="Label" parent="."]
 offset_left = -150.0
 offset_top = -122.0
