@@ -11,6 +11,12 @@ name: Release
 # release is ready to go out. A manual workflow_dispatch run generates the
 # same asset without a tag (artifact only, no GitHub Release).
 #
+# Engine: exports run on Godot 4.6.3, the first release whose Android
+# template targets SDK 36 natively (Google Play requires API 36 for new
+# apps since 31 August 2026; Godot 4.3/4.4 refuse to export above their
+# default target SDK 34, and 4.5/4.6.0-4.6.2 default to 35). The project
+# itself is developed on Godot 4.3 and ci.yml still tests with 4.3.
+#
 # Signing secrets (Settings > Secrets and variables > Actions):
 #   ANDROID_KEYSTORE_BASE64  base64 of the upload keystore (.jks)
 #   ANDROID_KEY_ALIAS        key alias inside the keystore
@@ -50,13 +56,13 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GODOT_VERSION: 4.3-stable
+  GODOT_VERSION: 4.6.3-stable
   GODOT_BIN: /usr/local/bin/godot
   EXPORT_PRESET: Web
   EXPORT_DIR: build
   ANDROID_PRESET: Android
-  ANDROID_BUILD_TOOLS: '35.0.0'
-  ANDROID_PLATFORM: android-35
+  ANDROID_BUILD_TOOLS: '36.1.0'
+  ANDROID_PLATFORM: android-36
 
 jobs:
   test:
@@ -75,8 +81,8 @@ jobs:
         id: cache-godot
         uses: actions/cache@v4
         with:
-          path: ~/godot/Godot_v4.3-stable_linux.x86_64
-          key: godot-${{ runner.os }}-4.3-stable
+          path: ~/godot/Godot_v4.6.3-stable_linux.x86_64
+          key: godot-${{ runner.os }}-4.6.3-stable
 
       - name: Download Godot
         if: steps.cache-godot.outputs.cache-hit != 'true'
@@ -84,32 +90,32 @@ jobs:
           set -euo pipefail
           mkdir -p "$HOME/godot"
           curl -fsSL -o /tmp/godot.zip \
-            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip"
+            "https://github.com/godotengine/godot/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip"
           unzip -q /tmp/godot.zip -d "$HOME/godot"
-          chmod +x "$HOME/godot/Godot_v4.3-stable_linux.x86_64"
+          chmod +x "$HOME/godot/Godot_v4.6.3-stable_linux.x86_64"
       - name: Cache Godot Web export templates
         id: cache-templates
         uses: actions/cache@v4
         with:
-          path: ~/.local/share/godot/export_templates/4.3.stable
-          key: godot-templates-${{ runner.os }}-4.3-stable-web
+          path: ~/.local/share/godot/export_templates/4.6.3.stable
+          key: godot-templates-${{ runner.os }}-4.6.3-stable-web
 
       - name: Download Godot Web export templates
         if: steps.cache-templates.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/export_templates.tpz \
-            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz"
-          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+            "https://github.com/godotengine/godot/releases/download/4.6.3-stable/Godot_v4.6.3-stable_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.6.3.stable"
           unzip -q -j /tmp/export_templates.tpz 'templates/web*' 'templates/version.txt' \
-            -d "$HOME/.local/share/godot/export_templates/4.3.stable"
-          ls -la "$HOME/.local/share/godot/export_templates/4.3.stable"
+            -d "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          ls -la "$HOME/.local/share/godot/export_templates/4.6.3.stable"
 
       - name: Install Godot on PATH
         run: |
           set -euo pipefail
-          chmod +x "$HOME/godot/Godot_v4.3-stable_linux.x86_64"
-          sudo ln -sf "$HOME/godot/Godot_v4.3-stable_linux.x86_64" "$GODOT_BIN"
+          chmod +x "$HOME/godot/Godot_v4.6.3-stable_linux.x86_64"
+          sudo ln -sf "$HOME/godot/Godot_v4.6.3-stable_linux.x86_64" "$GODOT_BIN"
           godot --version
 
       - name: Import Godot project
@@ -157,8 +163,8 @@ jobs:
         id: cache-godot
         uses: actions/cache@v4
         with:
-          path: ~/godot/Godot_v4.3-stable_linux.x86_64
-          key: godot-${{ runner.os }}-4.3-stable
+          path: ~/godot/Godot_v4.6.3-stable_linux.x86_64
+          key: godot-${{ runner.os }}-4.6.3-stable
 
       - name: Download Godot
         if: steps.cache-godot.outputs.cache-hit != 'true'
@@ -166,34 +172,34 @@ jobs:
           set -euo pipefail
           mkdir -p "$HOME/godot"
           curl -fsSL -o /tmp/godot.zip \
-            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip"
+            "https://github.com/godotengine/godot/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip"
           unzip -q /tmp/godot.zip -d "$HOME/godot"
-          chmod +x "$HOME/godot/Godot_v4.3-stable_linux.x86_64"
+          chmod +x "$HOME/godot/Godot_v4.6.3-stable_linux.x86_64"
 
       - name: Install Godot on PATH
         run: |
           set -euo pipefail
-          chmod +x "$HOME/godot/Godot_v4.3-stable_linux.x86_64"
-          sudo ln -sf "$HOME/godot/Godot_v4.3-stable_linux.x86_64" "$GODOT_BIN"
+          chmod +x "$HOME/godot/Godot_v4.6.3-stable_linux.x86_64"
+          sudo ln -sf "$HOME/godot/Godot_v4.6.3-stable_linux.x86_64" "$GODOT_BIN"
           godot --version
       - name: Cache Godot Android export templates
         id: cache-android-templates
         uses: actions/cache@v4
         with:
-          path: ~/.local/share/godot/export_templates/4.3.stable
-          key: godot-templates-${{ runner.os }}-4.3-stable-android
+          path: ~/.local/share/godot/export_templates/4.6.3.stable
+          key: godot-templates-${{ runner.os }}-4.6.3-stable-android
 
       - name: Download Godot Android export templates
         if: steps.cache-android-templates.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/export_templates.tpz \
-            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz"
-          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+            "https://github.com/godotengine/godot/releases/download/4.6.3-stable/Godot_v4.6.3-stable_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.6.3.stable"
           unzip -q -j /tmp/export_templates.tpz 'templates/android*' 'templates/version.txt' \
-            -d "$HOME/.local/share/godot/export_templates/4.3.stable"
-          ls -la "$HOME/.local/share/godot/export_templates/4.3.stable"
-          test -f "$HOME/.local/share/godot/export_templates/4.3.stable/android_source.zip"
+            -d "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          ls -la "$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          test -f "$HOME/.local/share/godot/export_templates/4.6.3.stable/android_source.zip"
 
       - name: Install Android SDK packages
         run: |
@@ -214,7 +220,7 @@ jobs:
           # release keystore is NOT written here: it reaches the export
           # through GODOT_ANDROID_KEYSTORE_RELEASE_* env vars instead.
           mkdir -p "$HOME/.config/godot"
-          cat > "$HOME/.config/godot/editor_settings-4.3.tres" <<EOF
+          cat > "$HOME/.config/godot/editor_settings-4.6.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
 
           [resource]
@@ -293,34 +299,21 @@ jobs:
           set -euo pipefail
           mkdir -p build/android
 
-          # Pass 1: install the Gradle build template (android/build/).
-          # Its own export attempt may fail against the stock compileSdk 34
-          # template; only the unpacked tree matters here.
-          godot --headless --path . \
-            --install-android-build-template \
-            --export-release "$ANDROID_PRESET" /tmp/throwaway.aab || true
-          test -f android/build/config.gradle || {
-            echo "::error::Android build template was not installed."
-            find android -name config.gradle || true
-            exit 1
-          }
-
-          # Godot 4.3's template pins compileSdk/build-tools to 34, but the
-          # preset targets SDK 35 (Play requirement) and compileSdk must be
-          # >= targetSdk, so patch the installed template before building.
-          find android -name config.gradle -exec \
-            sed -i -E 's/(compileSdk[[:space:]]*:[[:space:]]*)34,/\135,/' {} +
-          find android -name config.gradle -exec \
-            sed -i -E "s/(buildTools[[:space:]]*:[[:space:]]*)'34\.0\.0',/\1'35.0.0',/" {} +
-          grep -rE "compileSdk[[:space:]]*:[[:space:]]*35," android/ || {
-            echo "::error::compileSdk patch did not apply; template layout changed."
-            exit 1
-          }
-
-          # Pass 2: the real signed build, reusing the patched template.
+          # Godot 4.6.3's Android template already targets/compiles SDK 36,
+          # matching the preset, so no template patching is needed: install
+          # the Gradle build template and export in a single pass.
           AAB="build/android/ticketrush-${VERSION_NAME}-${VERSION_CODE}.aab"
           godot --headless --path . \
+            --install-android-build-template \
             --export-release "$ANDROID_PRESET" "$AAB"
+          test -f android/build/config.gradle || {
+            echo "::error::Android build template was not installed."
+            exit 1
+          }
+          grep -rE "compileSdk[[:space:]]*:[[:space:]]*36," android/ || {
+            echo "::error::Template compileSdk is not 36; template layout changed."
+            exit 1
+          }
           test -f "$AAB"
           ls -lh "$AAB"
           sha256sum "$AAB"
