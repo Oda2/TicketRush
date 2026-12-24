@@ -160,8 +160,13 @@ License-safe places to download 2D character assets:
 
 ## Android build & Google Play asset
 
-The `Android` export preset (Gradle build, AAB format, target SDK 35,
-package `com.oda2.ticketrush`) is built by `.github/workflows/release.yml`:
+The `Android` export preset (Gradle build, AAB format, target SDK 36,
+package `com.oda2.ticketrush`) is built by `.github/workflows/release.yml`.
+Google Play requires new apps to target API 36 since 31 August 2026, and
+Godot 4.3/4.4 refuse to export above their default target SDK 34, so the
+release workflow exports with Godot 4.6.3 (the first release whose Android
+template targets SDK 36 natively) while day-to-day development and CI stay
+on Godot 4.3. Exporting Android locally likewise needs Godot 4.6.3:
 
 - Pushing a tag (e.g. `0.1.0`) runs the smoke tests, deploys the Web build
   to GitHub Pages, and generates a **signed `.aab`** attached to the GitHub
