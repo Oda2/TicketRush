@@ -639,7 +639,7 @@ func _test_main_scene_integration() -> void:
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_1"]) == true, "compra forca_1")
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["fluxo_1"]) == true, "compra fluxo_1")
 	_check(is_equal_approx(GameManager.multiplicador_forca, 1.25) and is_equal_approx(GameManager.bonus_spawn, 0.1) and GameManager.bonus_inicio == 1, "forca_1/fluxo_1 aplicam bônus")
-	_check(is_equal_approx(station.get_effective_spawn_radius(), 300.0), "raio base de spawn = 300")
+	_check(station.get_play_area() == Rect2(64.0, 320.0, 1152.0, 336.0), "área jogável = largura total abaixo do trem")
 	_check(is_equal_approx(station.get_effective_hit_radius(), 70.0), "raio de acerto = 55 + 15 do raio_1")
 	_check(station.get_effective_initial_passengers() == 5, "passageiros iniciais = 4 base + 1 do Fluxo I")
 
@@ -679,9 +679,38 @@ func _test_main_scene_integration() -> void:
 	for child in passengers_root.get_children():
 		if child is Passenger:
 			var gp: Vector2 = (child as Passenger).global_position
-			if gp.x < 64.0 or gp.x > 1216.0 or gp.y < 360.0 or gp.y > 656.0:
+			if not station.is_position_in_play_area(gp):
 				all_in_bounds = false
-	_check(all_in_bounds, "spawn fica na área inferior da tela")
+	_check(all_in_bounds, "spawn fica na área jogável abaixo do trem")
+	# A área nova é retangular e de largura total (sem o antigo disco de
+	# raio 300): amostras de spawn precisam alcançar os extremos laterais
+	# e verticais que o círculo não cobria.
+	var sample_min_x: float = 1280.0
+	var sample_max_x: float = 0.0
+	var sample_min_y: float = 720.0
+	var sample_max_y: float = 0.0
+	var samples_in_area: bool = true
+	for _sample in 200:
+		var sample_local: Variant = station._find_spawn_position()
+		if sample_local == null:
+			continue
+		var sample_global: Vector2 = station.global_position + (sample_local as Vector2)
+		if not station.is_position_in_play_area(sample_global):
+			samples_in_area = false
+		sample_min_x = minf(sample_min_x, sample_global.x)
+		sample_max_x = maxf(sample_max_x, sample_global.x)
+		sample_min_y = minf(sample_min_y, sample_global.y)
+		sample_max_y = maxf(sample_max_y, sample_global.y)
+	_check(samples_in_area, "amostras de spawn dentro da área jogável")
+	_check(sample_min_x < 250.0 and sample_max_x > 1030.0, "spawn alcança as laterais da tela (sem círculo limitante)")
+	_check(sample_min_y < 380.0 and sample_max_y > 600.0, "spawn usa toda a altura abaixo do trem")
+	var platform: Polygon2D = station.get_node("Platform") as Polygon2D
+	var platform_min_x: float = 0.0
+	var platform_max_x: float = 0.0
+	for point in platform.polygon:
+		platform_min_x = minf(platform_min_x, point.x)
+		platform_max_x = maxf(platform_max_x, point.x)
+	_check(platform_max_x - platform_min_x >= 1200.0, "plataforma visual cobre a largura total")
 	_check(passenger != null, "passageiro instanciado")
 	if passenger == null:
 		main.queue_free()

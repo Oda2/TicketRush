@@ -20,7 +20,7 @@ TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriv
 - **Idle/offline**: auto conductors from `maestro_5` (1) / `maestro_orquestra` (3) generate offline tickets: `120/h × 25% × conductors × (1 + 0.25 × (stage−1)) × (1 + 0.25 × meta offline)` (×2 with `magnata_imperio`), clamped to 8 hours; backwards clock yields 0. On load, pending offline tickets are collected via the "Enquanto você estava fora" modal (or automatically with `magnata_imperio`); collecting converts them to coins at the current ticket value.
 - **Save**: v3 JSON with atomic writes (`.tmp` + rename), automatic `.bak` backup, fallback load from backup, 8-hour offline timestamp handling, and migration of v1/v2 saves (old skill IDs mapped to indicator ranks, Spawn+Início merged into Fluxo, 100% XP-category refund, estimated Conductor level, retroactive tiers/bosses/line nodes).
 - **Initial wave**: each station starts with `4 + Fluxo ranks` passengers (Fluxo also reduces spawn interval by 0.10 s per rank).
-- **Bottom spawn area**: passengers spawn in a 300 px radius around the lower center of the screen, kept inside the visible area below the train.
+- **Full-width play area**: passengers spawn uniformly across the whole platform below the train (`Rect2(64, 320, 1152, 336)` on the 1280×720 screen — full width, from just under the train to the bottom margin), and knockback/magnet drift keep them inside that rectangle.
 - **End each station** to convert tickets into coins, auto-save, and return to the summary/menu with progress preserved.
 - **Train animation**: the train stays on top (`z_index = 100`), enters from above on station start, and leaves upward on station end.
 
