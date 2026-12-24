@@ -35,12 +35,15 @@
 [node name="Station" type="Node2D"]
 script = ExtResource("1_station")
 duracao = 10.0
-raio_spawn = 150.0
+raio_spawn = 300.0
 intervalo_spawn = 1.2
 passenger_scene = ExtResource("2_passenger")
 passageiros_disponiveis = Array[ExtResource("3_passenger_data")]([ExtResource("4_comum"), ExtResource("5_forte"), ExtResource("6_elite"), ExtResource("7_lendario"), ExtResource("8_comum_veloz"), ExtResource("9_comum_solteiro"), ExtResource("10_comum_pacifico"), ExtResource("11_estudante"), ExtResource("12_trabalhador"), ExtResource("13_viajante"), ExtResource("14_negociador"), ExtResource("15_turista"), ExtResource("16_empresario"), ExtResource("17_celebridade"), ExtResource("18_atleta"), ExtResource("19_artista"), ExtResource("20_gancho_principal"), ExtResource("21_vip_ultimate"), ExtResource("22_lenda_viva"), ExtResource("23_high_roller"), ExtResource("24_mega_sorte"), ExtResource("25_peregrino"), ExtResource("26_empreendedor"), ExtResource("27_artista_plastico"), ExtResource("28_digital_nomad")])
+passageiros_iniciais = 4
 distancia_minima = 74.0
 max_tentativas_spawn = 24
+spawn_top_limit = 360.0
+spawn_margin = 64.0
 raio_acerto = 55.0
 
 [node name="Platform" type="Polygon2D" parent="."]

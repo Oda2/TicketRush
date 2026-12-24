@@ -55,10 +55,10 @@ func _apply_data() -> void:
 	if data.sprite != null:
 		_sprite.texture = data.sprite
 		_sprite.visible = true
-		_body.visible = false
 	else:
 		_sprite.visible = false
-		_body.visible = true
+	# O corpo circular colorido serve de fundo/identificador visual para o personagem.
+	_body.visible = true
 	_name_label.text = data.nome
 	_name_label.modulate = data.cor.lightened(0.35)
 

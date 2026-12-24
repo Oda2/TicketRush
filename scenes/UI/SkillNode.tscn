@@ -3,8 +3,8 @@
 [ext_resource type="Script" path="res://scripts/SkillNode.gd" id="1_node"]
 
 [node name="SkillNode" type="Button"]
-custom_minimum_size = Vector2(164, 68)
-offset_right = 164.0
+custom_minimum_size = Vector2(150, 68)
+offset_right = 150.0
 offset_bottom = 68.0
 tooltip_text = ""
 script = ExtResource("1_node")

@@ -92,7 +92,32 @@ The complete Sprint 1 structure was implemented with 7 main files:
 - Updated GDD, README, balance notes, and script docs for the menu flow, cursor hit radius, fixed spawn radius, and train animations.
 - Updated `scripts/sim.py` to use a fixed spawn disc and document that the cursor hit radius is not modeled.
 - Added **Reiniciar Progresso** to the main menu with a confirmation dialog that calls `GameManager.reset_progress()` and deletes `user://save.json`.
-- Expanded smoke tests to 125 checks: menu-first flow, skills from menu only, train entrance/exit, hit/miss cursor clicks, Force applied at spawn, progress preservation, auto-save, and progress reset.
+- Expanded smoke tests to 125 checks (and later 135 after the Start skill and initial wave): menu-first flow, skills from menu only, train entrance/exit, hit/miss cursor clicks, Force applied at spawn, progress preservation, auto-save, and progress reset.
+
+## Bottom Spawn Area, Initial Wave, and Start Skill (2026-12-24)
+
+### Gameplay Changes
+
+- Moved `Station` to the lower center of the screen (`Vector2(640, 520)`) with a `300 px` spawn radius clipped to the visible lower region (`spawn_top_limit = 360`, `spawn_margin = 64`), below the train.
+- Stations now start with an initial wave of `4` passengers (configurable via `passageiros_iniciais`) instead of a single passenger.
+- Added a new skill category **Start** (`inicio`) with 7 tiers; each node adds `+1` passenger to the initial wave (`+7` max, `11` passengers with base 4). Skill tree now has 49 nodes across 7 categories and a resized 7-column layout.
+- Train scene root now uses `z_index = 100`, keeping it above station/passengers/effects and at the top of the screen.
+
+### Tooling, Simulation, and Docs
+
+- Added `assets/icons/skill_inicio.svg` generation and 7 `resources/skills/inicio_*.tres` resources.
+- Updated `scripts/sim.py` to model the initial wave, new Start category, 300 px spawn disc, and lower-area bounds; refreshed balance results.
+- Updated GDD, README, and script docs (including a guide for replacing passenger sprites with external 2D character assets).
+- Expanded smoke tests to 135 checks.
+
+## 2D Character and Train Sprites (2026-12-24)
+
+- Replaced passenger SVG visuals with pixel-art character frames extracted from the provided `temp/` pack into `assets/sprites/passengers/`: `soldier_idle.png`, `soldier_attack.png`, `orc_idle.png`, `orc_attack.png`.
+- Mapped all 25 passenger resources to the four character variants in `tools/gen_resources.py` (`PASSENGER_SPRITES`) and regenerated `resources/passengers/*.tres`.
+- Passenger `Sprite2D` now uses nearest filtering at `1.9x` scale; the colored circular body remains behind as a type badge.
+- Replaced the polygon train art with a `Sprite2D` using a blue locomotive cropped from the provided `trains.png` into `assets/sprites/train.png` (`5x` nearest scale, centered boarding label).
+- Kept `temp/` ignored by Git; only extracted sprite assets under `assets/sprites/` are tracked.
+- Updated docs; smoke tests now report 138 checks, 0 failures.
 
 ## Next Steps
 

@@ -18,14 +18,20 @@ signal passenger_boarded(bilhetes: int, posicao_global: Vector2)
 const SEGMENTOS_ANEL: int = 64
 
 @export var duracao: float = 10.0
-@export var raio_spawn: float = 150.0
+@export var raio_spawn: float = 300.0
 @export var intervalo_spawn: float = 1.2
 @export var passenger_scene: PackedScene
 @export var passageiros_disponiveis: Array[PassengerData] = []
+## Quantidade de passageiros que surge imediatamente ao iniciar a estação
+## (aumentada pelo bônus da categoria Início).
+@export var passageiros_iniciais: int = 4
 ## Distância mínima entre dois passageiros para evitar sobreposição.
 @export var distancia_minima: float = 74.0
 ## Tentativas de posicionamento antes de pular o spawn daquele tick.
 @export var max_tentativas_spawn: int = 24
+## Limites da área visível para manter o spawn na parte de baixo da tela.
+@export var spawn_top_limit: float = 360.0
+@export var spawn_margin: float = 64.0
 ## Raio base de acerto ao redor do cursor (aumentado pelo bônus da categoria Raio).
 @export var raio_acerto: float = 55.0
 
@@ -109,6 +115,11 @@ func get_effective_spawn_radius() -> float:
 	return maxf(10.0, raio_spawn)
 
 
+## Passageiros que aparecem imediatamente no início da estação.
+func get_effective_initial_passengers() -> int:
+	return GameManager.get_passageiros_iniciais(passageiros_iniciais)
+
+
 ## Raio de acerto ao redor do cursor: base + bônus da categoria Raio.
 func get_effective_hit_radius() -> float:
 	return maxf(10.0, raio_acerto + float(GameManager.bonus_raio))
@@ -134,8 +145,9 @@ func start_station() -> void:
 	_spawn_timer.start(get_effective_spawn_interval())
 	station_started.emit(tempo_total)
 	station_time_changed.emit(tempo_total, tempo_total)
-	# Primeiro passageiro aparece imediatamente para não deixar a estação vazia.
-	_spawn_passenger()
+	# Onda inicial de passageiros para a estação não começar vazia.
+	for _i in get_effective_initial_passengers():
+		_spawn_passenger()
 
 
 ## Remove todos os passageiros vivos da estação (sem conceder bilhetes).
@@ -232,9 +244,20 @@ func _find_spawn_position() -> Variant:
 		# sqrt garante distribuição uniforme por área dentro do círculo.
 		var distance: float = sqrt(_rng.randf()) * effective_radius
 		var candidate: Vector2 = Vector2(cos(angle), sin(angle)) * distance
-		if _is_position_free(candidate):
+		if _is_position_in_bounds(candidate) and _is_position_free(candidate):
 			return candidate
 	return null
+
+
+## Mantém o passageiro dentro da região de spawn visível (parte de baixo da tela,
+## abaixo do trem e longe das bordas).
+func _is_position_in_bounds(candidate: Vector2) -> bool:
+	var viewport_size: Vector2 = get_viewport_rect().size
+	var global_candidate: Vector2 = global_position + candidate
+	return global_candidate.x >= spawn_margin \
+		and global_candidate.x <= viewport_size.x - spawn_margin \
+		and global_candidate.y >= spawn_top_limit \
+		and global_candidate.y <= viewport_size.y - spawn_margin
 
 
 func _is_position_free(candidate: Vector2) -> bool:

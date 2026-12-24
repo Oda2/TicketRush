@@ -2,6 +2,7 @@
 .godot/
 build/
 exports/
+temp/
 
 # Python caches
 __pycache__/

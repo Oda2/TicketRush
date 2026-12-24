@@ -1,6 +1,6 @@
 # TicketRush - Clicker/Idle Game
 
-TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriving at a train station to earn tickets and coins. The project has a fully implemented gameplay loop, a 42-node skill tree, 25 passenger types, JSON save persistence, automated smoke tests, and a GitHub Actions pipeline that exports and deploys a Web build.
+TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriving at a train station to earn tickets and coins. The project has a fully implemented gameplay loop, a 49-node skill tree, 25 passenger types, JSON save persistence, automated smoke tests, and a GitHub Actions pipeline that exports and deploys a Web build.
 
 ## Gameplay
 
@@ -8,10 +8,12 @@ TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriv
 - **Click/tap around passengers**: every click hits all passengers inside the cursor's circular hit radius (the ring follows the mouse).
 - **Force skills** reduce the number of clicks needed to defeat each passenger; **Ray skills** increase the cursor hit radius.
 - **Earn tickets and XP** when a passenger boards the train.
+- **Initial wave**: each station starts with 4 passengers at once (plus the Start/`inicio` skill bonus).
+- **Bottom spawn area**: passengers spawn in a 300 px radius around the lower center of the screen, kept inside the visible area below the train.
 - **End each station** to convert tickets into coins (`1 ticket = 5 base coins`), auto-save, and return to the main menu with your progress preserved.
-- **Train animation**: the train enters from above the screen when a station starts and leaves upward when the station ends.
+- **Train animation**: the train stays on top of the game (`z_index = 100`) at the top of the screen, enters from above when a station starts, and leaves upward when the station ends.
 
-### Skill Tree (42 nodes, 6 categories)
+### Skill Tree (49 nodes, 7 categories)
 
 | Category | Effect per node | Cap at tier 7 |
 |----------|-----------------|---------------|
@@ -20,12 +22,13 @@ TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriv
 | Time (`tempo`) | +2 s station duration | +14 s |
 | Value (`valor`) | +1 coin per ticket | +7 coins/ticket |
 | Spawn (`spawn`) | -0.1 s spawn interval (minimum 0.4 s) | -0.7 s |
+| Start (`inicio`) | +1 passenger in the initial wave | +7 passengers (11 total) |
 | XP (`xp`) | +10% XP per ticket | +70% XP |
 
 ### Passenger Types
 
 - **25 passenger types** defined as `.tres` resources and wired into the station spawn pool.
-- Each type has base clicks, ticket reward, spawn weight, color, and an SVG sprite.
+- Each type has base clicks, ticket reward, spawn weight, color, and a 2D character sprite (Soldier/Orc pixel-art variants from `assets/sprites/passengers/`).
 - Spawn weights determine how often each type appears; rare passengers give more tickets but require more clicks.
 
 ## Requirements
@@ -62,7 +65,7 @@ The smoke test writes to and deletes the real save file at `user://save.json`.
 
 GitHub Actions workflows use Godot 4.3 stable:
 
-- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 125-check smoke test.
+- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 138-check smoke test.
 - **`.github/workflows/release.yml`**: runs only when a tag is pushed (for example `v1.0.0`). It runs the CI tests, exports the Web build using the `Web` preset in `export_presets.cfg`, and deploys `build/` to the `gh-pages` branch.
 
 To enable GitHub Pages, configure the repository to serve from the `gh-pages` branch (`/` root). The deployed build lives at `https://<user>.github.io/TicketRush/`.
@@ -95,11 +98,12 @@ godot --headless --path . --export-release "Web" build/index.html
 ├── 05-Devlog/              # Development log
 ├── assets/
 │   ├── audio/              # Generated WAV sound effects
-│   └── icons/              # Generated SVG sprites and skill icons
+│   ├── icons/              # Generated skill icons (and legacy passenger SVGs)
+│   └── sprites/            # Character PNGs and train sprite
 ├── resources/
 │   ├── balance.tres        # BalanceData resource
 │   ├── passengers/         # 25 PassengerData resources
-│   └── skills/             # 42 SkillData resources (6 categories x 7 tiers)
+│   └── skills/             # 49 SkillData resources (7 categories x 7 tiers)
 ├── scenes/                 # Main, MainMenu, Station, Train, Passenger, SkillTree, UI
 ├── scripts/                # GDScript game logic and simulation tool
 ├── tests/                  # SmokeTest scene and script
@@ -117,6 +121,22 @@ godot --headless --path . --export-release "Web" build/index.html
 - [Balance](01-GDD/Balance.md): formulas, constants, and simulation results.
 - [Scripts](02-Code/Scripts.md): script responsibilities and test coverage.
 - [Devlog](05-Devlog/Devlog.md): chronological development notes.
+
+## Replacing Passenger Sprites
+
+Passenger visuals already support any `Texture2D` through `PassengerData.sprite`:
+
+- Put a transparent PNG or SVG in `assets/sprites/passengers/` (or another `res://` folder).
+- Point the passenger `.tres` `sprite = ExtResource(...)` to the imported texture, or update `tools/gen_resources.py` (`PASSENGER_SPRITES`) and rerun `python3 tools/gen_resources.py`.
+- The current character sprites are 100x100 pixel-art frames displayed at `1.9x` with nearest filtering; the colored circular body remains behind the character as a visual badge. The passenger collision circle is `36 px` radius.
+- The train uses `assets/sprites/train.png` (a cropped locomotive from `trains.png`) on a `Sprite2D` scaled `5x` with nearest filtering.
+
+License-safe places to download 2D character assets:
+
+- **Kenney** (https://kenney.nl/assets): free CC0 packs such as Toon Characters, Mini Characters, and Platformer packs; no attribution required.
+- **OpenGameArt** (https://opengameart.org): many CC0/CC-BY/CC-BY-SA character sprites; always check the specific asset license.
+- **itch.io** (https://itch.io/game-assets/free/tag-2d/tag-characters): free 2D character packs; check each page's license and attribution terms.
+- **CraftPix Freebies** (https://craftpix.net/freebies/): free 2D character packs; free assets often require attribution or have usage limits.
 
 ## Notes
 

@@ -15,6 +15,7 @@ const CATEGORY_TITLES: Dictionary = {
 	"tempo": "Tempo",
 	"valor": "Valor",
 	"spawn": "Spawn",
+	"inicio": "Início",
 	"xp": "XP",
 }
 ## Cor de destaque de cada categoria (apenas UI).
@@ -24,6 +25,7 @@ const CATEGORY_COLORS: Dictionary = {
 	"tempo": Color(0.98, 0.85, 0.45),
 	"valor": Color(1.0, 0.78, 0.3),
 	"spawn": Color(0.6, 0.92, 0.65),
+	"inicio": Color(0.55, 0.91, 0.94),
 	"xp": Color(0.75, 0.62, 1.0),
 }
 
@@ -108,7 +110,7 @@ func _build_tree() -> void:
 
 func _make_placeholder() -> Control:
 	var placeholder: Control = Control.new()
-	placeholder.custom_minimum_size = Vector2(164.0, 68.0)
+	placeholder.custom_minimum_size = Vector2(150.0, 68.0)
 	placeholder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return placeholder
 

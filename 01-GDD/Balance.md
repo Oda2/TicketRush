@@ -24,7 +24,7 @@
 - Cost curve: `20 -> 50 -> 120 -> 300 -> 750 -> 1800 -> 4500`.
 - Costs by tier (1 to 7): `[20, 50, 120, 300, 750, 1800, 4500]`.
 - Prerequisites: each node at tier `i` requires the tier `i-1` node of the same category (tier 1 has no prerequisite).
-- Each category costs `7540` coins to complete; all 42 nodes cost `45240` coins.
+- Each category costs `7540` coins to complete; all 49 nodes cost `52780` coins.
 
 ## Effects by Category
 
@@ -35,7 +35,7 @@ All tiers in a category apply the same flat effect value; see `Skill-Tree.md` fo
 - Each node adds `15 px` to the cursor hit radius.
 - Example: 4 unlocked nodes -> `bonus_raio = 60 px`.
 - Effective hit radius: `max(10.0, 55.0 + bonus_raio)`; each click hits all passengers inside this radius.
-- Spawn radius stays fixed at `150 px` around the station.
+- Spawn radius stays fixed at `300 px` around the lower-center station area (clipped to the visible lower region below the train).
 
 ### Force (`bonus_forca`)
 
@@ -61,6 +61,12 @@ All tiers in a category apply the same flat effect value; see `Skill-Tree.md` fo
 - Example: 5 unlocked nodes -> `bonus_spawn = 0.5 s`.
 - Effective interval: `max(0.4, 1.2 - bonus_spawn)`.
 
+### Start (`bonus_inicio`)
+
+- Each node adds `1` passenger to the initial wave at station start.
+- Example: 2 unlocked nodes -> `bonus_inicio = 2`, initial wave = `4 + 2 = 6` passengers.
+- Effective initial passengers: `max(1, passageiros_iniciais_base + bonus_inicio)` with base `4`.
+
 ### XP (`bonus_xp`)
 
 - Each node adds `10%` XP per ticket.
@@ -69,7 +75,7 @@ All tiers in a category apply the same flat effect value; see `Skill-Tree.md` fo
 
 ## Balance Simulation (`scripts/sim.py`)
 
-The simulation reads the real `.tres` resources and models clicks, spawn placement, station timing, skill purchases, XP, and leveling. It uses a fixed 150 px spawn disc and assumes one passenger hit per click (the cursor hit-radius multi-hit from Ray is not modeled; it is a conservative estimate).
+The simulation reads the real `.tres` resources and models clicks, spawn placement, initial passenger wave, station timing, skill purchases, XP, and leveling. It uses the fixed 300 px spawn disc clipped to the visible lower region and assumes one passenger hit per click (the cursor hit-radius multi-hit from Ray is not modeled; it is a conservative estimate).
 
 Run from the project root:
 
@@ -81,21 +87,22 @@ python3 scripts/sim.py --scenario atual --stations 300 --rates 3
 
 - Skill progression:
   - First skill purchased: station 1.
-  - All six tier-1 nodes (`20` coins each): station 2.
+  - All seven tier-1 nodes (`20` coins each): station 2.
   - All tier-2 nodes (`50` coins each): station 5.
-  - All tier-4 nodes (`300` coins each): station 14.
-  - First category completed (7 nodes): station 45.
-  - Entire tree (42 nodes): station 69.
+  - All tier-4 nodes (`300` coins each): station 13.
+  - First category completed (7 nodes): station 51.
+  - Entire tree (49 nodes): station 77.
 - Income:
-  - Average first 10 stations: `164.4` coins/station.
-  - Average last 20 stations: `1175.4` coins/station.
-  - Growth factor: `x7.1`.
+  - Average first 10 stations: `157.3` coins/station.
+  - Average last 20 stations: `1142.4` coins/station.
+  - Growth factor: `x7.3`.
 - Effective values at the end:
   - Station duration: `10 s -> 24 s` (`+14 s` from Time).
   - Spawn interval: `1.2 s -> 0.5 s` (`-0.7 s` from Spawn).
   - Ticket value: `5 -> 12` coins (`+7` from Value).
   - Cursor hit radius: `55 px -> 160 px` (`+105 px` from Ray; not modeled in simulation).
-  - Level at station 300: `94` (XP accumulation under the linear curve).
+  - Initial wave: `4 -> 11` passengers (`+7` from Start).
+  - Level at station 300: `93` (XP accumulation under the linear curve).
 
 ### Alternative scenarios
 

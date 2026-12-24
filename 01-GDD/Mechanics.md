@@ -4,7 +4,7 @@
 
 1. **Main menu**: the game opens on the main menu with **Iniciar Jogo**, **Habilidades**, and **Reiniciar Progresso** (plus current coins, level, and completed stations).
 2. **Station starts**: pressing **Iniciar Jogo** shows the station/HUD and starts the station timer with the effective duration (`10 s` base, modified by Time skills, minimum `3 s`). The train enters from above the screen to the top position.
-3. **Passengers spawn**: the first passenger spawns immediately; further passengers spawn at the effective interval within a circular area around the station.
+3. **Passengers spawn**: an initial wave of `4 + bonus_inicio` passengers spawns immediately; further passengers spawn at the effective interval within the bottom spawn area.
 4. **Player clicks**: the cursor has a circular hit radius; clicking/tapping hits every passenger inside that radius once (minimum 1 click per passenger due to Force bonus formula).
 5. **Passenger boards**: when clicks reach 0, the passenger emits `passenger_boarded`, grants tickets and XP, plays feedback effects, and is removed.
 6. **Station ends**: when the timer expires, remaining passengers are removed without reward and `station_ended` is emitted.
@@ -43,14 +43,15 @@
 
 - Base duration: `10 s`; effective duration: `max(station_duration_min, duracao + bonus_tempo)` = `max(3.0, 10.0 + bonus_tempo)`.
 - Base spawn interval: `1.2 s`; effective interval: `max(spawn_interval_min, intervalo_spawn - bonus_spawn)` = `max(0.4, 1.2 - bonus_spawn)`.
-- Spawn radius: fixed `raio_spawn = 150 px` around the station (not changed by the Ray skill; Ray now increases the cursor hit radius).
-- Spawn positions are uniform within the disc (`sqrt(rand) * radius`), must be at least `distancia_minima = 74 px` from other passengers, and use up to `max_tentativas_spawn = 24` attempts. If no free spot is found, that spawn tick is skipped.
+- Spawn area: disc of `raio_spawn = 300 px` centered on the station at the bottom center of the screen (`Vector2(640, 520)`). Candidates are constrained to the visible lower region (`spawn_top_limit = 360`, `spawn_margin = 64`), below the train. Ray does not change this radius; it increases the cursor hit radius.
+- Initial wave: `passageiros_iniciais = 4` base, plus `bonus_inicio` from the Start (`inicio`) skill category (`get_passageiros_iniciais(base)`), so each tier adds +1 passenger at station start (maximum 11 with the full category).
+- Spawn positions are uniform within the disc (`sqrt(rand) * radius`), must be inside the visible lower bounds and at least `distancia_minima = 74 px` from other passengers, and use up to `max_tentativas_spawn = 24` attempts. If no free spot is found, that spawn tick is skipped.
 - Weighted selection uses `spawn_weight` from each `PassengerData`.
 - `station_time_changed(remaining, total)` is emitted every frame while the station is active; `station_started(total)` fires on start; `station_ended` fires on timeout.
 
 ### Train Animations
 
-- The train sits at the top of the screen during a station (`TRAIN_TOP_POSITION = Vector2(640, 190)`).
+- The train sits at the top of the screen during a station (`TRAIN_TOP_POSITION = Vector2(640, 190)`) and is drawn above game elements (`z_index = 100`).
 - Starting a station animates the train from above the screen (`TRAIN_HIDDEN_POSITION = Vector2(640, -240)`) to the top position over `0.5 s`.
 - Ending a station waits `0.35 s`, then animates the train upward off-screen over `0.6 s` before returning to the main menu.
 - Boarding feedback (`Train.notify_boarding`) still pulses the train and floats `+N bilhete(s)`.
@@ -88,7 +89,7 @@ There is no skills button in the HUD; skills are accessed from the main menu.
 
 ### Skill Tree
 
-- Grid of 6 categories x 7 tiers built dynamically from `GameManager.skill_catalog`.
+- Grid of 7 categories x 7 tiers built dynamically from `GameManager.skill_catalog`.
 - Shows each node as **Desbloqueado** (unlocked), **Bloqueado** (locked by prerequisites), or a cost with available/insufficient coin colors.
 - Opening the skill tree pauses the scene tree; closing resumes it (`SkillTree` uses `process_mode = ALWAYS` so the UI still receives input).
 - Failed purchases flash the node red without changing state.
@@ -105,7 +106,7 @@ There is no skills button in the HUD; skills are accessed from the main menu.
 ### During a Station
 
 1. The train animates in from above the screen to the top.
-2. Passengers spawn within the fixed spawn disc and float gently.
+2. An initial wave spawns in the lower spawn area; more passengers spawn at intervals and float gently.
 3. Moving the mouse moves the hit radius ring; clicking/tapping hits every passenger inside the ring.
 4. Defeated passengers board the train, granting tickets and XP and updating the HUD.
 5. The player cannot open the skill tree during this phase.

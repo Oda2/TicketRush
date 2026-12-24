@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/SkillData.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/icons/skill_inicio.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "inicio_1"
+nome = "Início I"
+categoria = "inicio"
+custo = 20
+efeito_valor = 1.0
+pre_requisito = Array[String]([])
+icone = ExtResource("2_icon")
+descricao = "Começa a estação com +1 passageiro adicional."

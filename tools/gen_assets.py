@@ -111,6 +111,12 @@ def generate_icons() -> None:
   <circle cx="51" cy="13" r="5" fill="{c}"/>
   <circle cx="13" cy="51" r="5" fill="{c}"/>"""))
 
+    write_text(os.path.join(ICONS, "skill_inicio.svg"), skill_svg("#8CE8F0", """
+  <circle cx="24" cy="23" r="6" fill="{c}"/>
+  <circle cx="40" cy="23" r="6" fill="{c}"/>
+  <path d="M13 47 C13 38 18 34 24 34 C30 34 35 38 35 47 Z" fill="{c}"/>
+  <path d="M31 47 C31 38 36 34 42 34 C48 34 52 38 52 47 Z" fill="{c}" opacity="0.65"/>"""))
+
     write_text(os.path.join(ICONS, "skill_xp.svg"), skill_svg("#BFA0FF", """
   <path d="M32 9 L38 24 L54 25 L41.5 35.5 L46 51 L32 42 L18 51 L22.5 35.5 L10 25 L26 24 Z" fill="{c}"/>"""))
 

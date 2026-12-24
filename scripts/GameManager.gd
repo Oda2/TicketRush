@@ -17,7 +17,7 @@ const BALANCE_PATH: String = "res://resources/balance.tres"
 ## Pasta com os recursos de habilidade (.tres).
 const SKILLS_DIR: String = "res://resources/skills"
 ## Ordem de exibição das categorias na árvore de habilidades.
-const CATEGORY_ORDER: Array[String] = ["raio", "forca", "tempo", "valor", "spawn", "xp"]
+const CATEGORY_ORDER: Array[String] = ["raio", "forca", "tempo", "valor", "spawn", "inicio", "xp"]
 
 # --- Estado persistido ---
 var coins: int = 0
@@ -35,6 +35,7 @@ var bonus_raio: int = 0
 var bonus_tempo: float = 0.0
 var bonus_valor: int = 0
 var bonus_spawn: float = 0.0
+var bonus_inicio: int = 0
 var bonus_xp: float = 0.0
 
 ## Valores-base de balanceamento (carregado de BALANCE_PATH no _ready).
@@ -126,6 +127,11 @@ func add_xp(amount: int) -> void:
 ## Cliques necessários para derrubar um passageiro: max(1, cliques_base - bonus_forca).
 func get_cliques_necessarios(cliques_base: int) -> int:
 	return maxi(1, cliques_base - bonus_forca)
+
+
+## Passageiros presentes no início da estação: base + bônus da categoria Início.
+func get_passageiros_iniciais(passageiros_base: int) -> int:
+	return maxi(1, passageiros_base + bonus_inicio)
 
 
 ## Limites vindos do balanceamento (usados por Station).
@@ -244,6 +250,7 @@ func _recompute_bonuses() -> void:
 	bonus_tempo = 0.0
 	bonus_valor = 0
 	bonus_spawn = 0.0
+	bonus_inicio = 0
 	bonus_xp = 0.0
 
 	for skill_id in unlocked_skills:
@@ -263,6 +270,8 @@ func _recompute_bonuses() -> void:
 				bonus_valor += int(round(skill.efeito_valor))
 			"spawn":
 				bonus_spawn += skill.efeito_valor
+			"inicio":
+				bonus_inicio += int(round(skill.efeito_valor))
 			"xp":
 				bonus_xp += skill.efeito_valor
 			_:
@@ -273,6 +282,7 @@ func _recompute_bonuses() -> void:
 	bonus_tempo = maxf(0.0, bonus_tempo)
 	bonus_valor = maxi(0, bonus_valor)
 	bonus_spawn = maxf(0.0, bonus_spawn)
+	bonus_inicio = maxi(0, bonus_inicio)
 	bonus_xp = maxf(0.0, bonus_xp)
 	ticket_value = balance.ticket_value_base + bonus_valor
 

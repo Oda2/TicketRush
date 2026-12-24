@@ -13,13 +13,15 @@ Uso (a partir da raiz do projeto Godot):
 Premissas do modelo (documentadas em 01-GDD/Balance.md):
 - Taxa de cliques constante por segundo (cenários: casual 2, ativo 3, ágil 4).
 - O bot sempre clica no passageiro com menos cliques restantes (desempate: mais bilhetes).
-- Spawns em t = 0, I, 2I, ... enquanto t < duração (igual à Station.gd).
-- Posição uniforme no disco de raio fixo de spawn (150 px), distância mínima 74 px,
-  24 tentativas; se o círculo estiver lotado, o spawn daquele tick é pulado.
+- Onda inicial em t = 0 com 4 + bônus da categoria Início passageiros; depois spawns
+  em I, 2I, ... enquanto t < duração (igual à Station.gd).
+- Posição uniforme no disco de raio 300 px centrado na estação (640, 520), recortado
+  para a região inferior visível da tela (y entre 360 e 656; margem lateral 64 px),
+  distância mínima 74 px e 24 tentativas; se não houver posição, o spawn é pulado.
 - O raio de acerto ao redor do cursor (categoria Raio) não é modelado; a taxa de
   cliques representa cliques em um único passageiro por vez (modelo conservador).
 - Após cada estação o bot compra, enquanto puder, a habilidade disponível mais barata
-  (empate: valor > forca > tempo > spawn > raio > xp).
+  (empate: valor > forca > tempo > spawn > inicio > raio > xp).
 - XP e nível são rastreados, mas ainda não afetam a renda (não há efeito de nível no GDD).
 """
 from __future__ import annotations
@@ -37,13 +39,18 @@ RESOURCES_DIR = os.path.join(ROOT, "resources")
 
 # Parâmetros padrão da Station.gd (exportados na cena)
 STATION_DURACAO = 10.0
-STATION_RAIO_SPAWN = 150.0
+STATION_RAIO_SPAWN = 300.0
 STATION_INTERVALO_SPAWN = 1.2
+STATION_PASSAGEIROS_INICIAIS = 4
+STATION_POSITION = (640.0, 520.0)
+STATION_SPAWN_TOP_LIMIT = 360.0
+STATION_SPAWN_MARGIN = 64.0
+VIEWPORT_SIZE = (1280.0, 720.0)
 STATION_DISTANCIA_MINIMA = 74.0
 STATION_MAX_TENTATIVAS = 24
 CLICK_TICK = 0.05
 
-CATEGORY_PRIORITY = ["valor", "forca", "tempo", "spawn", "raio", "xp"]
+CATEGORY_PRIORITY = ["valor", "forca", "tempo", "spawn", "inicio", "raio", "xp"]
 
 
 # ---------------------------------------------------------------------------
@@ -227,6 +234,9 @@ class Bot:
     def spawn_radius(self) -> float:
         return STATION_RAIO_SPAWN
 
+    def initial_passengers(self) -> int:
+        return max(1, STATION_PASSAGEIROS_INICIAIS + int(round(self.bonuses.get("inicio", 0.0))))
+
     def ticket_value(self) -> int:
         return self.data.balance.ticket_value_base + int(round(self.bonuses["valor"]))
 
@@ -251,6 +261,12 @@ class Bot:
             angle = self.rng.random() * math.tau
             distance = math.sqrt(self.rng.random()) * radius
             candidate = (math.cos(angle) * distance, math.sin(angle) * distance)
+            global_x = STATION_POSITION[0] + candidate[0]
+            global_y = STATION_POSITION[1] + candidate[1]
+            if not (STATION_SPAWN_MARGIN <= global_x <= VIEWPORT_SIZE[0] - STATION_SPAWN_MARGIN):
+                continue
+            if not (STATION_SPAWN_TOP_LIMIT <= global_y <= VIEWPORT_SIZE[1] - STATION_SPAWN_MARGIN):
+                continue
             if all(math.dist(candidate, other["pos"]) >= STATION_DISTANCIA_MINIMA for other in alive):
                 return candidate
         return None
@@ -283,8 +299,8 @@ def simulate_station(bot: Bot, click_rate: float, station_index: int) -> Station
     duration = bot.station_duration()
     interval = bot.spawn_interval()
 
-    spawn_times: list[float] = []
-    t = 0.0
+    spawn_times: list[float] = [0.0] * bot.initial_passengers()
+    t = interval
     while t < duration - 1e-9:
         spawn_times.append(t)
         t += interval
@@ -370,6 +386,7 @@ def apply_scenario(data: GameData, scenario: str) -> GameData:
             "tempo": [2, 2, 2, 2, 3, 3, 3],
             "valor": [1, 1, 1, 2, 2, 3, 3],
             "spawn": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
+            "inicio": [1, 1, 1, 1, 1, 1, 1],
             "xp": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
         }
         skills = []
@@ -436,7 +453,8 @@ def print_report(results: list[StationResult], click_rate: float, total_skills: 
         return f"estação {value}" if value is not None else f"não em {len(results)} estações"
 
     print(f"1ª habilidade comprada:      {fmt(station_of_count(1))}")
-    print(f"Todas as 6 do tier 1 (20):   {fmt(tier1)}")
+    categories = total_skills // 7
+    print(f"Todas do tier 1 ({categories}):      {fmt(tier1)}")
     print(f"Todas do tier 2 (50):        {fmt(tier2)}")
     print(f"Todas do tier 4 (300):       {fmt(tier4)}")
     print(f"1ª categoria completa (7):   {fmt(one_category)}")

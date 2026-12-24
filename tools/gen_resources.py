@@ -44,6 +44,35 @@ PASSENGERS = [
     ("digital_nomad", "Digital Nomad", 5, 2, 35.0, "#C8F0D8"),
 ]
 
+# Character sprite (assets/sprites/passengers/<name>.png) per passenger type.
+PASSENGER_SPRITES = {
+    "comum": "soldier_idle",
+    "comum_veloz": "soldier_idle",
+    "comum_solteiro": "soldier_idle",
+    "comum_pacifico": "soldier_idle",
+    "estudante": "soldier_idle",
+    "peregrino": "soldier_idle",
+    "artista_plastico": "soldier_idle",
+    "viajante": "soldier_attack",
+    "turista": "soldier_attack",
+    "artista": "soldier_attack",
+    "empreendedor": "soldier_attack",
+    "digital_nomad": "soldier_attack",
+    "forte": "orc_idle",
+    "elite": "orc_idle",
+    "trabalhador": "orc_idle",
+    "negociador": "orc_idle",
+    "empresario": "orc_idle",
+    "celebridade": "orc_idle",
+    "atleta": "orc_idle",
+    "lendario": "orc_attack",
+    "gancho_principal": "orc_attack",
+    "vip_ultimate": "orc_attack",
+    "lenda_viva": "orc_attack",
+    "high_roller": "orc_attack",
+    "mega_sorte": "orc_attack",
+}
+
 # Curva de custo da árvore (7 tiers por categoria).
 SKILL_COSTS = [20, 50, 120, 300, 750, 1800, 4500]
 ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII"]
@@ -55,6 +84,7 @@ SKILL_CATEGORIES = {
     "tempo": ("Tempo", 2.0, "Aumenta a duração da estação em +2 s."),
     "valor": ("Valor", 1.0, "Aumenta o valor de cada bilhete em +1 moeda."),
     "spawn": ("Spawn", 0.1, "Reduz o intervalo entre spawns em 0,10 s (mínimo 0,40 s)."),
+    "inicio": ("Início", 1.0, "Começa a estação com +1 passageiro adicional."),
     "xp": ("XP", 0.1, "Aumenta o XP ganho por bilhete em +10%."),
 }
 
@@ -93,10 +123,11 @@ def hex_to_godot_color(hex_color: str) -> str:
 
 def generate_passengers() -> None:
     for file_id, nome, cliques, bilhetes, weight, cor in PASSENGERS:
+        sprite_name = PASSENGER_SPRITES.get(file_id, "soldier_idle")
         content = f"""[gd_resource type="Resource" script_class="PassengerData" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/PassengerData.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/icons/passenger_{file_id}.svg" id="2_sprite"]
+[ext_resource type="Texture2D" path="res://assets/sprites/passengers/{sprite_name}.png" id="2_sprite"]
 
 [resource]
 script = ExtResource("1_script")

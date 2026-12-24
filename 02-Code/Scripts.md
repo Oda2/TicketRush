@@ -13,10 +13,10 @@
 ### `scripts/GameManager.gd` (`GameManager`)
 
 - Owns player state: `coins`, `tickets`, `xp`, `level`, `stations_completed`, `ticket_value`, `unlocked_skills`.
-- Derived bonuses: `bonus_forca`, `bonus_raio`, `bonus_tempo`, `bonus_valor`, `bonus_spawn`, `bonus_xp`.
+- Derived bonuses: `bonus_forca`, `bonus_raio`, `bonus_tempo`, `bonus_valor`, `bonus_spawn`, `bonus_inicio`, `bonus_xp`.
 - Signals: `coins_changed(value)`, `tickets_changed(value)`, `xp_changed(value)`, `level_changed(value)`, `skills_changed()`.
 - Loads `resources/balance.tres` and `resources/skills/*.tres` in `_ready()` (supports `.remap` files in exported builds).
-- Economy API: `add_tickets`, `add_coins`, `spend_coins`, `end_station`, `add_xp`, `get_xp_para_proximo_nivel`.
+- Economy API: `add_tickets`, `add_coins`, `spend_coins`, `end_station`, `add_xp`, `get_xp_para_proximo_nivel`, `get_passageiros_iniciais(base)`.
 - Skill API: `get_category_order`, `get_skills_by_category`, `is_skill_unlocked`, `are_prerequisites_met`, `can_purchase_skill`, `purchase_skill`, plus bonus recomputation.
 - Save API: `get_save_data`, `save_game`, `load_game`, `reset_progress`.
 - `purchase_skill()` and `end_station()` auto-save.
@@ -49,13 +49,15 @@
 
 ### `scripts/Station.gd` (`Station`, attached to `scenes/Station.tscn`)
 
-- Exports: `duracao = 10.0`, `raio_spawn = 150.0`, `intervalo_spawn = 1.2`, `passenger_scene`, `passageiros_disponiveis`, `distancia_minima = 74.0`, `max_tentativas_spawn = 24`, `raio_acerto = 55.0`.
+- Exports: `duracao = 10.0`, `raio_spawn = 300.0`, `intervalo_spawn = 1.2`, `passenger_scene`, `passageiros_disponiveis`, `passageiros_iniciais = 4`, `distancia_minima = 74.0`, `max_tentativas_spawn = 24`, `spawn_top_limit = 360.0`, `spawn_margin = 64.0`, `raio_acerto = 55.0`.
 - Signals: `station_started(total)`, `station_time_changed(remaining, total)`, `station_ended`, `passenger_boarded(bilhetes, global_position)`.
-- Effective values: duration `max(3.0, duracao + bonus_tempo)`, spawn radius `max(10.0, raio_spawn)` (fixed 150), hit radius `max(10.0, raio_acerto + bonus_raio)` (Ray skill), interval `max(0.4, intervalo_spawn - bonus_spawn)`.
+- Effective values: duration `max(3.0, duracao + bonus_tempo)`, spawn radius `max(10.0, raio_spawn)` (fixed 300), hit radius `max(10.0, raio_acerto + bonus_raio)` (Ray skill), interval `max(0.4, intervalo_spawn - bonus_spawn)`, initial passengers `GameManager.get_passageiros_iniciais(passageiros_iniciais)` (`4 + bonus_inicio`).
+- `start_station()` spawns the initial wave of `get_effective_initial_passengers()` passengers immediately.
+- `_find_spawn_position()` uses `_is_position_in_bounds()` to keep passengers inside the visible lower region (`y >= spawn_top_limit`, margins from viewport edges) below the train.
 - `_unhandled_input()` handles left mouse/touch presses and calls `process_click_at(world_position)`.
 - `process_click_at()` hits every active passenger within `get_effective_hit_radius()` once, emits click sound if any hit.
 - Visible `HitRing` (`Line2D`) follows the mouse cursor and displays the effective hit radius.
-- Weighted passenger selection, uniform disc positioning with minimum distance, first spawn immediately on station start.
+- Weighted passenger selection, uniform disc positioning with minimum distance.
 - Connects spawned passenger `passenger_boarded` to `GameManager.add_tickets`; handles click/board/station-end audio.
 - `Station.tscn` references all 25 passenger `.tres` resources.
 
@@ -65,10 +67,13 @@
 - Receives `data: PassengerData` before entering the tree; `_ready()` applies `GameManager.get_cliques_necessarios(data.cliques_base)`.
 - `receber_clique()` decrements `cliques_restantes`, updates the HP label, plays scale tween and particle bursts.
 - On zero clicks, emits `passenger_boarded` and calls `queue_free()`.
+- `_apply_data()` shows the character `Sprite2D` (nearest filtering, `1.9x` scale) while keeping the colored `Polygon2D` body visible as a badge; sprites come from `assets/sprites/passengers/*.png`.
 - Input is centralized in `Station`, not handled per-passenger.
 
 ### `scripts/Train.gd` (`Train`, attached to `scenes/Train.tscn`)
 
+- Scene root uses `z_index = 100`, keeping the train above station/passengers/effects.
+- `Art` is a `Sprite2D` using `assets/sprites/train.png` (46x26 pixel-art locomotive) at `5x` scale with nearest filtering; `BoardingLabel` is centered above it.
 - `enter_station(target_position, offscreen_position, duration = 0.5)` moves the train down from above the screen.
 - `leave_station(offscreen_position, duration = 0.6)` moves the train up off-screen.
 - `notify_boarding(bilhetes)` animates a bump on the train art and a rising `+N bilhete(s)` label.
@@ -116,23 +121,23 @@ Run with:
 godot --headless --path . res://tests/SmokeTest.tscn
 ```
 
-Coverage (125 checks, 0 failures):
+Coverage (138 checks, 0 failures):
 
-- Skill catalog: 42 nodes, category order, tier ordering, default balance values.
+- Skill catalog: 49 nodes across 7 categories, category order, tier ordering, default balance values.
 - Economy and XP: tickets, coins, spending, level curve, click requirements.
 - Skills: purchase validation, prerequisites, bonuses, XP bonus, effective values.
 - Station end and save: coin conversion, counters, JSON fields, timestamp.
 - Load: state restoration, bonus recomputation, unlocked skills.
-- Main integration: menu-first flow, menu skills/purchase/deny, hidden game state, start run, train entrance to top, cursor hit-radius click (hit and miss), Force reducing passenger clicks at spawn, HUD updates, passenger boarding, return to menu after station end, train hidden above screen, progress preservation on next run, auto-save.
+- Main integration: menu-first flow, menu skills/purchase/deny, hidden game state, start run, train sprite/z-order and entrance to top, initial wave of 5 (4 base + 1 Start), spawn bounds in the lower screen area, character sprite and body badge on passengers, cursor hit-radius click (hit and miss), Force reducing passenger clicks at spawn, HUD updates, passenger boarding, return to menu after station end, train hidden above screen, progress preservation on next run, auto-save.
 - Progress reset: confirmation dialog, zeroing coins/tickets/XP/level/stations/skills/bonuses, restoring base ticket value, deleting the save, and refreshing the menu.
 
 The smoke test uses and deletes the real `user://save.json`.
 
 ## Tools
 
-- `tools/gen_resources.py`: regenerates `resources/balance.tres`, 25 passenger resources, and 42 skill resources from structured data.
-- `tools/gen_assets.py`: regenerates SVG icons and WAV audio files.
-- `scripts/sim.py`: Python balance simulation reading the real resources; scenarios `atual`, `custos_2x`, `ajuste` (fixed 150 px spawn disc; cursor multi-hit not modeled).
+- `tools/gen_resources.py`: regenerates `resources/balance.tres`, 25 passenger resources (with `PASSENGER_SPRITES` choosing `assets/sprites/passengers/*.png`), and 49 skill resources from structured data.
+- `tools/gen_assets.py`: regenerates skill SVG icons, legacy passenger SVGs, and WAV audio files. Character and train PNGs live in `assets/sprites/`.
+- `scripts/sim.py`: Python balance simulation reading the real resources; scenarios `atual`, `custos_2x`, `ajuste` (fixed 300 px spawn disc clipped to the lower region, initial wave modeled; cursor multi-hit not modeled).
 
 ## Engine and CI Notes
 

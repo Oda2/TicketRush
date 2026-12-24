@@ -19,7 +19,8 @@ polygon = PackedVector2Array(34.0, 0.0, 33.1, 7.6, 30.6, 14.8, 26.6, 21.2, 21.2,
 
 [node name="Sprite" type="Sprite2D" parent="Visual"]
 visible = false
-scale = Vector2(0.72, 0.72)
+texture_filter = 1
+scale = Vector2(1.9, 1.9)
 
 [node name="HpLabel" type="Label" parent="Visual"]
 offset_left = -34.0

@@ -11,7 +11,7 @@
 script = ExtResource("1_main")
 
 [node name="Station" parent="." instance=ExtResource("2_station")]
-position = Vector2(430, 410)
+position = Vector2(640, 520)
 
 [node name="Train" parent="." instance=ExtResource("3_train")]
 position = Vector2(640, 190)
