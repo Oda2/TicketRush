@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/SkillData.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/icons/skill_spawn.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "maestro_2"
+nome = "Cadência"
+categoria = "regra"
+tipo = "regra"
+rank = 2
+nivel_requisito = 4
+fundacao_requisito = 0
+custo = 0
+custo_pontos = 1
+ramo = "maestro"
+tier_desbloqueado = 0
+payback_estacoes = 0.0
+exclusivo_grupo = ""
+efeito_valor = 0.15
+pre_requisito = Array[String](["maestro_1"])
+icone = ExtResource("2_icon")
+descricao = "Reduz o intervalo de spawn em 0,15 s."

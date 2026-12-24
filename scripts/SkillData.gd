@@ -7,8 +7,26 @@ extends Resource
 @export var id: String = ""
 ## Nome exibido na árvore.
 @export var nome: String = ""
-## Categoria do efeito: raio, forca, tempo, valor, spawn ou xp.
+## Categoria do efeito: forca, raio, tempo, valor, fluxo, linha ou regra.
 @export var categoria: String = ""
+## Tipo de nó na árvore v3: indicador, linha ou regra.
+@export var tipo: String = "indicador"
+## Rank do indicador (1-10) ou ordem do nó de ramo.
+@export var rank: int = 1
+## Nível de Condutor necessário para comprar.
+@export var nivel_requisito: int = 1
+## Pontos de fundação necessários (rank/dica).
+@export var fundacao_requisito: int = 0
+## Custo em pontos de especialização (nós de regra).
+@export var custo_pontos: int = 0
+## Ramo do nó de regra: punho, maestro ou magnata.
+@export var ramo: String = ""
+## Tier de passageiro desbloqueado (nós de linha).
+@export var tier_desbloqueado: int = 0
+## Payback estimado em estações (tooltip).
+@export var payback_estacoes: float = 0.0
+## Grupo de exclusividade (capstones 1-de-2).
+@export var exclusivo_grupo: String = ""
 ## Custo em moedas para desbloquear.
 @export_range(0, 100000000, 1) var custo: int = 0
 ## Valor do efeito aplicado por este nó (unidade depende da categoria).

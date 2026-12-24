@@ -16,7 +16,7 @@ Each passenger has:
 
 ## Passenger Tiers
 
-New saves start with only Tier 1 unlocked; Tiers 2-5 unlock via boss victories on line stations 10/20/30/40 (see `Line-and-Tiers.md`). Spawning is two-step: tier by mix/ramp first, then type by `spawn_weight` inside the tier.
+New saves start with only Tier 1 unlocked; Tiers 2-5 unlock by buying the corresponding line node in the skill tree after defeating bosses on line stations 10/20/30/40 (see `Line-and-Tiers.md` and `Skill-Tree.md`). Spawning is two-step: tier by mix/ramp first, then type by `spawn_weight` inside the tier.
 
 | Tier | Name | Types | Avg HP (weighted) | Avg Tickets | Tickets/HP |
 |------|------|-------|-------------------|-------------|------------|
@@ -28,9 +28,9 @@ New saves start with only Tier 1 unlocked; Tiers 2-5 unlock via boss victories o
 
 ## Passenger Table
 
-Total spawn weight across all 25 active passengers: **695**.
+Total spawn weight across all 25 passengers: **695**. The "Spawn Chance" column is the nominal share when all types in the pool are weighted globally; in v3 the actual chance is `tier_weight × (spawn_weight / total_weight_in_tier)` and locked tiers have 0 weight.
 
-| ID | Display Name | Base Clicks | Tickets | Spawn Weight | Spawn Chance |
+| ID | Display Name | Base Clicks | Tickets | Spawn Weight | Nominal Chance |
 |----|--------------|-------------|---------|--------------|--------------|
 | `comum` | Comum | 3 | 1 | 60 | 8.63% |
 | `forte` | Forte | 6 | 2 | 28 | 4.03% |
@@ -62,8 +62,8 @@ Total spawn weight across all 25 active passengers: **695**.
 
 ### Base HP (`cliques_base`)
 
-- Base HP unit for the passenger; actual continuous HP is `cliques_base × 10 × 1.04 ^ stations_completed`.
-- Damage per click = `10 × multiplicador_forca × (1 + passive_forca)`; click breakpoints use `ceil(hp / click_damage)`.
+- Base HP unit for the passenger; actual continuous HP is `cliques_base × 10 × 1.04 ^ stations_completed × rule HP modifiers`.
+- Damage per click = `10 × click_power × (1 + combo) × crit/apito multipliers`; click breakpoints use `ceil(hp / click_damage)`.
 - Range: 2 (`comum_veloz`, 20 HP at station 1) to 50 (`mega_sorte`, 500 HP at station 1; bosses ×20).
 
 ### Tickets (`bilhetes`)
@@ -93,10 +93,12 @@ Total spawn weight across all 25 active passengers: **695**.
 
 - Two-step selection: roll tier by `GameManager.get_tier_spawn_weights()` (only unlocked tiers; mix/ramp), then roll type by `spawn_weight` within the chosen tier.
 - New saves only spawn Tier 1; locked tiers have zero weight.
-- Boss stations (line station multiple of 10) spawn a single boss: strongest type of the highest unlocked tier, HP ×20, tickets ×5; no normal spawn timer.
+- Boss stations (line station multiple of 10) spawn a single boss: strongest type of the highest unlocked tier, HP ×20, tickets ×5, 1.35× scale, `BOSS` name; no normal spawn timer.
 - Spawn area: disc of `raio_spawn = 300 px` centered on the station at the lower center of the screen (`Vector2(640, 520)`), constrained to the visible lower region (`spawn_top_limit = 360`, `spawn_margin = 64`), below the train. Ray does not change this radius.
-- Initial wave: `4 + bonus_inicio` passengers spawn immediately at normal station start (Start/`inicio` skill adds `+1` per node, up to `11`).
-- Subsequent spawns follow the effective interval `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn))`.
+- Initial wave: `4 + bonus_inicio` passengers spawn immediately at normal station start; Fluxo indicator ranks add `+1` initial passenger and `-0.10 s` spawn interval each (rank 10 gives +10 initial). Rule `regra_vip_plataforma` also guarantees one VIP Ultimate.
+- Subsequent spawns follow the effective interval `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn) / 2^(plataforma_lotada) / 3^(hora_rush_last_5s))`.
+- `regra_turma_escola` makes normal spawn ticks spawn groups of 4 passengers (with global HP ×0.60); `maestro_hora_rush` triples spawn rate in the last 5 s.
+- Golden passengers (`magnata_5`) spawn every 5 s on non-boss stations with ×10 tickets; shiny rolls happen per spawned passenger (1/200, ×5 chance with `magnata_colecionador`) giving ×5 tickets.
 - Uniform position in the disc via `sqrt(rand) * radius`, clipped by the visible lower bounds.
 - Minimum distance between simultaneous passengers: `74 px` (`distancia_minima`).
 - Placement attempts per spawn: `24` (`max_tentativas_spawn`); if none succeed, that tick is skipped.
@@ -121,5 +123,7 @@ When the station timer expires:
 
 - Low-click, low-ticket passengers provide steady early income.
 - Mid-tier passengers (Elite variants and Workers) improve ticket flow as click speed and Force bonuses grow.
-- Legendary and Special passengers give large ticket payouts but need significant click investment; Force skills and batch clicking are most valuable on them.
-- Because all 25 types are active in the spawn pool, common variants (`comum_veloz`, `comum_solteiro`, `comum_pacifico`) appear most frequently overall.
+- Legendary and Special passengers give large ticket payouts but need significant click investment; Force skills, crit/combo, and overkill splash are most valuable on them.
+- Early saves spawn only Tier 1 (Comum) types; as line nodes unlock Tiers 2–5 the stage mix shifts toward higher-tier passengers, raising both HP and ticket payouts.
+- `regra_turma_escola` cuts passenger HP by 40% and multiplies spawns by 4, while `regra_plataforma_lotada` doubles spawn speed but raises HP by 30%; both change income per second during that station.
+- Special spawns/bonuses: golden (×10 tickets), shiny (×5 tickets), VIP Ultimate guaranteed by `regra_vip_plataforma`, and boss variants.

@@ -6,7 +6,7 @@ extends Node
 ## Caminho padrão do arquivo de save dentro da pasta de usuário do jogo.
 const SAVE_PATH: String = "user://save.json"
 ## Versão do formato do save (para migrações).
-const SAVE_VERSION: int = 2
+const SAVE_VERSION: int = 3
 
 ## Emitido depois que o arquivo é gravado com sucesso.
 signal game_saved

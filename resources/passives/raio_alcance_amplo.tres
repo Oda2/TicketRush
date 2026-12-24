@@ -9,6 +9,7 @@ id = "raio_alcance_amplo"
 nome = "Alcance Amplo"
 descricao = "Aumenta o raio de acerto em +6%."
 categoria = "raio"
+tipo = "percentual"
 raridade = "comum"
 peso = 85.0
 efeito_valor = 0.06

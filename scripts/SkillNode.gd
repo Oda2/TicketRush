@@ -1,13 +1,10 @@
 class_name SkillNode
 extends Button
-## Botão comprável de um nó da árvore de habilidades.
-## Mostra nome, ícone, custo e estado (desbloqueado / bloqueado / disponível).
-## Não altera o estado do jogo: apenas emite purchase_requested para a SkillTree.
+## Botão comprável da árvore v3 (indicador, linha ou regra).
+## Mostra nome, ícone, estado (4 travas: nível, fundação, moedas/pontos) e tooltip.
 
-## Emitido quando o jogador clica em um nó disponível.
 signal purchase_requested(skill: SkillData)
 
-## Cores dos estados (feedback visual).
 const COR_DESBLOQUEADO: Color = Color(0.72, 1.0, 0.78, 1.0)
 const COR_BLOQUEADO: Color = Color(0.6, 0.6, 0.66, 0.85)
 const COR_DISPONIVEL: Color = Color(1.0, 1.0, 1.0, 1.0)
@@ -16,6 +13,8 @@ const COR_CUSTO_OK: Color = Color(1.0, 0.9, 0.45, 1.0)
 const COR_CUSTO_FALTA: Color = Color(1.0, 0.45, 0.45, 1.0)
 const COR_TEXTO_OK: Color = Color(0.62, 1.0, 0.68, 1.0)
 const COR_TEXTO_BLOQUEADO: Color = Color(0.85, 0.55, 0.55, 1.0)
+const COR_NIVEL: Color = Color(0.62, 0.64, 0.7, 0.85)
+const COR_FUNDACAO: Color = Color(0.95, 0.72, 0.95, 0.9)
 
 @onready var _icon: TextureRect = $Content/Row/Icon
 @onready var _name_label: Label = $Content/Row/Texts/NameLabel
@@ -24,7 +23,6 @@ const COR_TEXTO_BLOQUEADO: Color = Color(0.85, 0.55, 0.55, 1.0)
 var _skill: SkillData
 
 
-## Preenche o nó com os dados da habilidade (chamar após add_child).
 func setup(skill: SkillData) -> void:
 	_skill = skill
 	if skill == null:
@@ -32,38 +30,51 @@ func setup(skill: SkillData) -> void:
 	_name_label.text = skill.nome
 	_icon.texture = skill.icone
 	_icon.visible = skill.icone != null
-	tooltip_text = "%s\n%s" % [skill.nome, skill.descricao]
+	_update_tooltip(false)
 
 
-## Atualiza o estado visual do botão.
-func refresh_state(unlocked: bool, prerequisites_met: bool, can_afford: bool) -> void:
+## Compatibilidade com o fluxo antigo (recalcula a partir do GameManager).
+func refresh_state(unlocked: bool, _prerequisites_met: bool, _can_afford: bool) -> void:
+	refresh_skill(unlocked)
+
+
+func refresh_skill(unlocked: bool) -> void:
 	if _skill == null:
 		return
-
-	_update_tooltip(unlocked, not unlocked)
+	var can_buy: bool = GameManager.can_purchase_skill(_skill)
+	var reason: String = GameManager.get_skill_lock_reason(_skill)
+	var tooltip_reason: String = GameManager.get_skill_lock_reason(_skill)
+	_update_tooltip(unlocked)
 	if unlocked:
 		disabled = true
 		modulate = COR_DESBLOQUEADO
 		_cost_label.text = "Desbloqueado"
 		_cost_label.modulate = COR_TEXTO_OK
-	elif not prerequisites_met:
-		disabled = true
-		modulate = COR_BLOQUEADO
-		_cost_label.text = "Bloqueado"
-		if _skill.categoria == "forca":
-			_cost_label.text += "\n" + _breakpoint_short(true)
-		_cost_label.modulate = COR_TEXTO_BLOQUEADO
+		return
+	disabled = not can_buy
+	if reason.begins_with("Nv."):
+		modulate = COR_NIVEL
+		_cost_label.modulate = COR_NIVEL
+	elif reason.begins_with("Fundação") or reason.begins_with("Requer"):
+		modulate = COR_FUNDACAO
+		_cost_label.modulate = COR_FUNDACAO
+	elif reason.begins_with("Custo") or reason.begins_with("Pontos") or reason.begins_with("1 ponto") or reason.begins_with("2 ponto"):
+		if can_buy:
+			modulate = COR_DISPONIVEL
+			_cost_label.modulate = COR_CUSTO_OK
+		else:
+			modulate = COR_SEM_MOEDAS
+			_cost_label.modulate = COR_CUSTO_FALTA
 	else:
-		disabled = false
-		modulate = COR_DISPONIVEL if can_afford else COR_SEM_MOEDAS
-		_cost_label.text = "Custo: %d" % _skill.custo
-		if _skill.categoria == "forca":
-			_cost_label.text += "\n" + _breakpoint_short(true)
-		_cost_label.modulate = COR_CUSTO_OK if can_afford else COR_CUSTO_FALTA
+		modulate = COR_BLOQUEADO
+		_cost_label.modulate = COR_TEXTO_BLOQUEADO
+	_cost_label.text = reason if reason != "" else ("Custo: %d" % _skill.custo)
+	if tooltip_reason == "":
+		tooltip_reason = "Disponível"
 
 
 func _breakpoint_short(preview: bool) -> String:
-	if _skill == null or _skill.categoria != "forca":
+	if _skill == null or _skill.tipo != "indicador" or _skill.categoria != "forca":
 		return ""
 	var before_power: float = GameManager.get_click_power()
 	var after_power: float = GameManager.get_click_power_with_skill(_skill) if preview else before_power
@@ -84,25 +95,35 @@ func _clicks_for_base(cliques_base: int, click_power: float) -> int:
 	return maxi(1, ceili(hp / maxf(0.01, damage)))
 
 
-func _update_tooltip(unlocked: bool, preview: bool) -> void:
+func _update_tooltip(unlocked: bool) -> void:
 	if _skill == null:
 		return
-	var detail: String = ""
-	if _skill.categoria == "forca":
+	var lines: Array[String] = [_skill.nome, _skill.descricao]
+	if _skill.tipo == "indicador" and _skill.categoria == "forca":
 		var before_power: float = GameManager.get_click_power()
-		var after_power: float = GameManager.get_click_power_with_skill(_skill) if preview else before_power
+		var after_power: float = GameManager.get_click_power_with_skill(_skill) if not unlocked else before_power
 		var comum_before: int = _clicks_for_base(3, before_power)
 		var comum_after: int = _clicks_for_base(3, after_power)
 		var elite_before: int = _clicks_for_base(12, before_power)
 		var elite_after: int = _clicks_for_base(12, after_power)
 		if unlocked:
-			detail = "\nComum: %d cliques · Elite: %d cliques" % [comum_before, elite_before]
+			lines.append("Comum: %d cliques · Elite: %d cliques" % [comum_before, elite_before])
 		else:
-			detail = "\nComum: %d → %d cliques · Elite: %d → %d cliques" % [comum_before, comum_after, elite_before, elite_after]
-	tooltip_text = "%s\n%s%s" % [_skill.nome, _skill.descricao, detail]
+			lines.append("Comum: %d → %d cliques · Elite: %d → %d cliques" % [comum_before, comum_after, elite_before, elite_after])
+	if _skill.tipo == "indicador":
+		lines.append("Rank %d/10 · Nv. %d · Fundação %d" % [_skill.rank, _skill.nivel_requisito, _skill.fundacao_requisito])
+	elif _skill.tipo == "linha":
+		var names: Array[String] = GameManager.get_passenger_names_for_tier(_skill.tier_desbloqueado)
+		lines.append("Tier %d: %s" % [_skill.tier_desbloqueado, ", ".join(names)])
+	elif _skill.tipo == "regra":
+		lines.append("Ramo: %s · Custo: %d ponto(s) · Nv. %d" % [_skill.ramo.capitalize(), _skill.custo_pontos, _skill.nivel_requisito])
+	if _skill.payback_estacoes > 0.0:
+		lines.append("Payback estimado: ~%.1f estações" % _skill.payback_estacoes)
+	if not unlocked:
+		lines.append("Status: " + GameManager.get_skill_lock_reason(_skill))
+	tooltip_text = "\n".join(lines)
 
 
-## Feedback de compra negada (ex.: moedas insuficientes): pisca em vermelho.
 func play_deny_feedback() -> void:
 	modulate = Color(1.0, 0.45, 0.45, 1.0)
 	var tween: Tween = create_tween()

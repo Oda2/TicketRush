@@ -1,132 +1,165 @@
 class_name SkillTree
 extends Control
-## Árvore de habilidades: monta um grid (categorias x tiers) com os nós vindos do
-## catálogo do GameManager, compra habilidades e atualiza o estado visual.
-## Enquanto aberta, pausa a árvore de cena (a estação fica congelada).
+## Árvore de habilidades v3: 5 indicadores x 10 ranks, 4 nós de linha e
+## 3 ramos de regra (com capstones exclusivos). Pausa a cena enquanto aberta.
 
-## Emitido quando a tela é fechada.
 signal closed
 
 const SKILL_NODE_SCENE: PackedScene = preload("res://scenes/UI/SkillNode.tscn")
-## Rótulos de exibição das categorias (apenas UI; a lógica usa as chaves em inglês).
 const CATEGORY_TITLES: Dictionary = {
-	"raio": "Raio",
 	"forca": "Força",
+	"raio": "Raio",
 	"tempo": "Tempo",
 	"valor": "Valor",
-	"spawn": "Spawn",
-	"inicio": "Início",
-	"xp": "XP",
+	"fluxo": "Fluxo",
 }
-## Cor de destaque de cada categoria (apenas UI).
-const CATEGORY_COLORS: Dictionary = {
-	"raio": Color(0.49, 0.78, 1.0),
-	"forca": Color(1.0, 0.55, 0.4),
-	"tempo": Color(0.98, 0.85, 0.45),
-	"valor": Color(1.0, 0.78, 0.3),
-	"spawn": Color(0.6, 0.92, 0.65),
-	"inicio": Color(0.55, 0.91, 0.94),
-	"xp": Color(0.75, 0.62, 1.0),
+const BRANCH_TITLES: Dictionary = {
+	"punho": "Punho de Ferro",
+	"maestro": "Maestro da Plataforma",
+	"magnata": "Magnata",
 }
 
-## id da habilidade -> nó visual (SkillNode).
 var _nodes_by_id: Dictionary = {}
 
-@onready var _grid: GridContainer = $Window/Margin/VBox/Scroll/Grid
+@onready var _content: VBoxContainer = $Window/Margin/VBox/Scroll/Content
 @onready var _coins_label: Label = $Window/Margin/VBox/Header/CoinsLabel
+@onready var _conductor_label: Label = $Window/Margin/VBox/Header/ConductorLabel
+@onready var _points_label: Label = $Window/Margin/VBox/Header/PointsLabel
+@onready var _foundation_label: Label = $Window/Margin/VBox/Footer/FoundationLabel
+@onready var _respec_button: Button = $Window/Margin/VBox/Footer/RespecButton
 
 
 func _ready() -> void:
-	GameManager.coins_changed.connect(_on_coins_changed)
-	GameManager.skills_changed.connect(_on_skills_changed)
+	GameManager.coins_changed.connect(_on_state_changed)
+	GameManager.skills_changed.connect(_on_state_changed)
+	GameManager.conductor_changed.connect(_on_conductor_changed)
+	$Window/Margin/VBox/Header/CloseButton.pressed.connect(_on_close_pressed)
+	_respec_button.pressed.connect(_on_respec_pressed)
 	_build_tree()
 	_refresh_all()
 
 
-## Abre a tela da árvore de habilidades e pausa o jogo.
 func open() -> void:
 	_refresh_all()
 	visible = true
 	get_tree().paused = true
 
 
-## Fecha a tela e retoma o jogo.
 func close() -> void:
 	visible = false
 	get_tree().paused = false
 
 
-## Reconstrói o grid a partir do catálogo de habilidades do GameManager.
 func _build_tree() -> void:
-	for child in _grid.get_children():
-		_grid.remove_child(child)
+	for child in _content.get_children():
+		_content.remove_child(child)
 		child.queue_free()
 	_nodes_by_id.clear()
 
+	# --- Indicadores (5 colunas x 10 ranks) ---
+	var indicator_title: Label = _make_section_title("Indicadores (Força · Raio · Tempo · Valor · Fluxo)")
+	_content.add_child(indicator_title)
+	var indicator_grid: GridContainer = GridContainer.new()
+	indicator_grid.columns = 5
+	indicator_grid.add_theme_constant_override("h_separation", 10)
+	indicator_grid.add_theme_constant_override("v_separation", 6)
+	indicator_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_child(indicator_grid)
 	var categories: Array[String] = GameManager.get_category_order()
-	if categories.is_empty():
-		return
-	_grid.columns = categories.size()
-
-	# Descobre o número máximo de tiers entre as categorias.
-	var max_tiers: int = 0
+	var skills_by_cat: Dictionary = {}
 	for category in categories:
-		max_tiers = maxi(max_tiers, GameManager.get_skills_by_category(category).size())
-	if max_tiers == 0:
-		return
-
-	# Linha de cabeçalho: nome da categoria em cada coluna.
-	for category in categories:
-		var header: Label = Label.new()
-		header.text = str(CATEGORY_TITLES.get(category, category.capitalize()))
-		header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		header.custom_minimum_size = Vector2(0.0, 32.0)
-		header.add_theme_font_size_override("font_size", 20)
-		header.add_theme_color_override("font_color", CATEGORY_COLORS.get(category, Color.WHITE) as Color)
-		_grid.add_child(header)
-
-	# Para cada tier: uma linha de nós e (exceto no último) uma linha de conectores.
-	for tier in max_tiers:
+		skills_by_cat[category] = GameManager.get_skills_by_category(category)
+	for rank_index in range(10):
 		for category in categories:
-			var skills: Array[SkillData] = GameManager.get_skills_by_category(category)
-			if tier < skills.size():
+			var list: Array[SkillData] = skills_by_cat[category]
+			if rank_index < list.size():
 				var node: SkillNode = SKILL_NODE_SCENE.instantiate() as SkillNode
-				_grid.add_child(node)
-				node.setup(skills[tier])
+				node.custom_minimum_size = Vector2(220.0, 78.0)
+				indicator_grid.add_child(node)
+				node.setup(list[rank_index])
 				node.purchase_requested.connect(_on_purchase_requested)
-				_nodes_by_id[skills[tier].id] = node
+				_nodes_by_id[list[rank_index].id] = node
 			else:
-				_grid.add_child(_make_placeholder())
-		if tier < max_tiers - 1:
-			for _category in categories:
-				var connector: Label = Label.new()
-				connector.text = "▼"
-				connector.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				connector.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				connector.add_theme_font_size_override("font_size", 14)
-				connector.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 0.35))
-				_grid.add_child(connector)
+				indicator_grid.add_child(_make_placeholder(Vector2(220.0, 78.0)))
+
+	# --- Linhas (tiers de passageiros) ---
+	_content.add_child(_make_section_title("Linhas de Passageiros (desbloqueio de tiers)"))
+	var line_row: HBoxContainer = HBoxContainer.new()
+	line_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	line_row.add_theme_constant_override("separation", 10)
+	_content.add_child(line_row)
+	for line_skill in GameManager.get_line_nodes():
+		var line_node: SkillNode = SKILL_NODE_SCENE.instantiate() as SkillNode
+		line_node.custom_minimum_size = Vector2(270.0, 78.0)
+		line_row.add_child(line_node)
+		line_node.setup(line_skill)
+		line_node.purchase_requested.connect(_on_purchase_requested)
+		_nodes_by_id[line_skill.id] = line_node
+
+	# --- Ramos de regra (3 colunas) ---
+	_content.add_child(_make_section_title("Ramos de Regra (pontos de especialização)"))
+	var branches_row: HBoxContainer = HBoxContainer.new()
+	branches_row.add_theme_constant_override("separation", 12)
+	_content.add_child(branches_row)
+	for branch in GameManager.get_branch_order():
+		var column: VBoxContainer = VBoxContainer.new()
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		column.add_theme_constant_override("separation", 6)
+		branches_row.add_child(column)
+		var title: Label = Label.new()
+		title.text = str(BRANCH_TITLES.get(branch, branch.capitalize()))
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.add_theme_font_size_override("font_size", 18)
+		column.add_child(title)
+		for branch_skill in GameManager.get_branch_nodes(branch):
+			var branch_node: SkillNode = SKILL_NODE_SCENE.instantiate() as SkillNode
+			branch_node.custom_minimum_size = Vector2(360.0, 78.0)
+			column.add_child(branch_node)
+			branch_node.setup(branch_skill)
+			branch_node.purchase_requested.connect(_on_purchase_requested)
+			_nodes_by_id[branch_skill.id] = branch_node
 
 
-func _make_placeholder() -> Control:
+func _make_section_title(text: String) -> Label:
+	var label: Label = Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 19)
+	label.add_theme_color_override("font_color", Color(0.72, 0.84, 1.0, 1.0))
+	return label
+
+
+func _make_placeholder(size: Vector2) -> Control:
 	var placeholder: Control = Control.new()
-	placeholder.custom_minimum_size = Vector2(150.0, 78.0)
+	placeholder.custom_minimum_size = size
 	placeholder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return placeholder
 
 
-## Atualiza moedas e o estado visual de todos os nós.
 func _refresh_all() -> void:
 	_coins_label.text = "Moedas: %d" % GameManager.coins
+	_conductor_label.text = "Condutor: Nv. %d (%d/%d XP)" % [
+		GameManager.conductor_level,
+		GameManager.conductor_xp,
+		GameManager.get_conductor_xp_required(),
+	]
+	_points_label.text = "Pontos: %d" % GameManager.special_points
+	var rank_summary: Array[String] = []
+	for category in GameManager.get_category_order():
+		rank_summary.append("%s %d" % [str(CATEGORY_TITLES.get(category, category)), GameManager.get_indicator_rank(category)])
+	_foundation_label.text = "Fundação: %d pontos (%s)" % [GameManager.get_foundation_points_total(), " · ".join(rank_summary)]
+	_respec_button.disabled = GameManager.get_foundation_points_total() <= 0
 	for skill_id in _nodes_by_id.keys():
 		var node: SkillNode = _nodes_by_id[skill_id] as SkillNode
-		var skill: SkillData = GameManager.skills_by_id.get(skill_id) as SkillData
-		if node == null or skill == null:
-			continue
-		var unlocked: bool = GameManager.is_skill_unlocked(skill.id)
-		var prerequisites_met: bool = GameManager.are_prerequisites_met(skill)
-		var can_afford: bool = GameManager.coins >= skill.custo
-		node.refresh_state(unlocked, prerequisites_met, can_afford)
+		if node != null:
+			node.refresh_skill(GameManager.is_skill_unlocked(skill_id))
+
+
+func _on_state_changed(_value: Variant = null) -> void:
+	_refresh_all()
+
+
+func _on_conductor_changed(_level: int, _xp: int) -> void:
+	_refresh_all()
 
 
 func _on_purchase_requested(skill: SkillData) -> void:
@@ -140,11 +173,8 @@ func _on_purchase_requested(skill: SkillData) -> void:
 	_refresh_all()
 
 
-func _on_coins_changed(_value: int) -> void:
-	_refresh_all()
-
-
-func _on_skills_changed() -> void:
+func _on_respec_pressed() -> void:
+	GameManager.respec_ranks()
 	_refresh_all()
 
 

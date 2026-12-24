@@ -9,6 +9,7 @@ id = "valor_gorjeta"
 nome = "Gorjeta"
 descricao = "Aumenta o valor dos bilhetes em +15%."
 categoria = "valor"
+tipo = "percentual"
 raridade = "comum"
 peso = 85.0
 efeito_valor = 0.15

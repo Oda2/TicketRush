@@ -2,157 +2,202 @@
 
 ## Core Game Loop
 
-1. **Main menu**: the game opens on the main menu with **Iniciar Jogo**, **Habilidades**, and **Reiniciar Progresso** (plus current coins, level, and completed stations).
-2. **Station starts**: pressing **Iniciar Jogo** shows the station/HUD and starts the station timer with the effective duration (`30 s` base, modified by Time skills, minimum `3 s`). The train enters from above the screen to the top position.
-3. **Passengers spawn**: an initial wave of `4 + bonus_inicio` passengers spawns immediately; further passengers spawn at the effective interval within the bottom spawn area. Spawning rolls the tier first (unlocked tiers, mix/ramp) then the type by `spawn_weight`. HP scales ×1.04 and ticket rewards ×1.05 per completed station. Boss stations (multiples of 10) spawn only the boss.
-4. **Player clicks**: the cursor has a circular hit radius; clicking/tapping deals continuous damage to every passenger inside that radius (with combo, critical hits, and knockback).
-5. **Passenger boards**: when HP reaches 0, the passenger emits `passenger_boarded`, grants tickets and XP, plays feedback effects, and is removed.
-6. **Station ends**: when the timer expires, remaining passengers are removed without reward and `station_ended` is emitted.
-7. **Coins convert and save**: `GameManager.end_station(boss_won)` converts `tickets * ticket_value` into coins, increments `stations_completed`, advances the line (or moves back 5 on boss defeat), unlocks the next tier on boss victory, resets run state, and auto-saves atomically.
-8. **Unlock + summary**: after the train exits, any newly unlocked tier shows `TierUnlock` ("Novo passageiro na plataforma!"), then `StationSummary` appears with **Próxima Estação** (starts a new station directly, preserving coins/permanent skills) or **Menu Principal** (returns to the main menu).
+1. **Main menu**: the game opens on the main menu showing coins, **Condutor: Nv. X**, completed stations, Seals, active contracts (or "Contratos: desbloqueia no Nv. 4"), **Iniciar Jogo**, **Habilidades**, **Álbum**, **Meta**, **Nova Linha**, **Força Infinita**, and **Reiniciar Progresso**.
+2. **Station starts**: pressing **Iniciar Jogo** resets run-only state, shows the station/HUD, starts the train entrance tween, and starts the timer with the effective duration (`30 s` base + Tempo indicator, modified by passives/rule cards, minimum `3 s`).
+3. **Passengers spawn**: an initial wave of `4 + bonus_inicio` passengers spawns immediately (Fluxo adds `+1` initial passenger per rank); further passengers spawn at the effective interval within the bottom spawn area. Spawning rolls the tier first (unlocked tiers, mix/ramp) then the type by `spawn_weight` within that tier. HP scales ×1.04 and ticket rewards ×1.05 per completed station. Boss stations (multiples of 10) spawn only the boss.
+4. **Player clicks**: the cursor has a circular hit radius; clicking/tapping deals continuous damage to every passenger inside it, with combo, critical hits, knockback, and overkill splash. Branch rule nodes and rule cards add further effects (Terremoto/Executor, auto conductors, golden passenger, etc.).
+5. **Passenger boards**: at 0 HP the passenger emits `passenger_boarded`, grants tickets and XP (including crit-ticket bonuses, golden/shiny multipliers, Trem Expresso, Hora do Rush), updates contracts and album counts, plays feedback effects, and is removed. Domino rule may damage nearby passengers.
+6. **Level ups**: new run levels pause the station and show 3 passive/rule-card options; the game resumes after selection (or after the next queued choice for multi-level-ups).
+7. **Station ends**: when the timer expires, remaining passengers are removed without reward and `station_ended` emits. **Segunda Chance** (rule card) extends once by +5 s before the station ends.
+8. **Coins convert and save**: `GameManager.end_station(boss_won)` converts `tickets * ticket_value` into coins, increments `stations_completed`, updates line/boss state (boss victory records the boss and advances; boss defeat moves back 5), grants Conductor XP, resets run state, refreshes contracts, and auto-saves atomically.
+9. **Unlock + summary**: after the train exits, `TierUnlock` ("Novo passageiro na plataforma!") appears for tiers unlocked by line-node purchases (triggered when the skill tree closes), then `StationSummary` appears with **Próxima Estação** (starts a new station directly) or **Menu Principal**.
 
 ## Detailed Systems
 
-### Clicking, Force, Crit, Combo, and Ray
+### Clicking, Force, Crit, Combo, Splash, and Ray
 
-- **Continuous HP**: passenger HP is `cliques_base × 10 × 1.04 ^ stations_completed`. Damage is a float, so every percentage bonus matters (no click quantization). Passengers show an HP bar and a numeric HP label.
-- **Base damage**: `10` per click (`dano_base_clique`), multiplied by Force/passives/combo and critical hits.
-- **Force**: each node multiplies click damage by `1.25` (`+25%` multiplicative). `click_power = multiplicador_forca × (1 + passive_forca)`; `click_damage = dano_base_clique × click_power`. Three nodes = `1.25^3 ≈ 1.95x`; full category = `1.25^7 ≈ 4.77x`. Skill nodes show breakpoints such as `Comum 3→2` / `Elite 12→10` in the tooltip.
-- **Critical**: base `5%` chance for `×3` damage (`chance_critico`, `multiplicador_critico`); critical hits show a golden `CRIT N` floating number.
-- **Combo**: each click that hits at least one passenger adds one stack (`+2%` damage per stack, cap `25` stacks = `+50%`); clicking empty space resets combo to 0. Current combo is shown in the HUD (`Combo: +X% (Nx)`).
-- **Knockback/grouping**: each hit pulls surviving passengers slightly toward the click center (`min(distance × 0.35, 6 + 4 × sqrt(click_power))`), grouping them for area clicks.
+- **Continuous HP**: passenger HP is `cliques_base × 10 × 1.04 ^ stations_completed`, multiplied by `1.30` with Plataforma Lotada rule card and `0.60` with Turma da Escola. Damage is a float, so every percentage bonus matters. Passengers show an HP bar and a numeric HP label.
+- **Base damage**: `10` per click (`dano_base_clique`).
+- **Force and click power**: `multiplicador_forca = 1.25 ^ forca_rank` (rank 0–10). `click_power = multiplicador_forca × (1 + passive_forca) × 1.25^(punho_1) × 1.25^(punho_4) × 1.10^(infinite_forca_level)`; `click_damage = dano_base_clique × click_power`. Three Force ranks = `1.25^3 ≈ 1.95x`; ten ranks = `1.25^10 ≈ 9.31x`. Skill tooltips show breakpoints such as `Comum 3→2` / `Elite 12→10` against actual scaled HP.
+- **Critical**: base `5%` chance for `×3` damage (`chance_critico`, `multiplicador_critico`). `punho_2` adds `+10%` chance; `punho_6` raises damage to `×4` and grants `+1` ticket per crit kill (`regra_gorjeta_generosa` adds `+2` more). Critical hits show a golden `CRIT N` floating number.
+- **Combo**: each click that hits at least one passenger adds one stack (`+2%` damage per stack, cap `25` stacks = `+50%`); empty clicks reset combo unless **Combo Eterno** (`maestro_6` or rule card `regra_combo_eterno`) is active. `maestro_3` adds `+2%` per stack and `+25` cap (50 stacks = +200%). Current combo is shown in the HUD (`Combo: +X% (Nx)`).
+- **Overkill splash**: when a click kills a passenger, excess damage (`applied − hp_before`) × `overkill_splash_ratio` (0.5 base; 1.0 with `punho_5` or `regra_mao_pesada`) is applied to other passengers inside the same click radius, without recursive splashing.
+- **Executor** (`punho_executor`): any clicked passenger at ≤30% max HP is boarded instantly.
+- **Terremoto** (`punho_terremoto`): every 10th click that hits at least one passenger triggers a screen-wide wave dealing `click_damage × combo_multiplier`.
+- **Knockback/grouping**: each hit pulls surviving passengers toward the click center (`min(distance × 0.35, (6 + 4 × sqrt(click_power)) × knockback_multiplier)`), grouping them for area clicks. `punho_3` multiplies knockback by 2; `regra_mao_pesada` multiplies by 3.
 - **Floating damage numbers**: every hit spawns a rising/fading damage `Label` (added to the passengers parent so it survives boarding).
-- **Hit radius (Ray)**: base `raio_acerto = 55 px`; effective radius is `max(10.0, (raio_acerto + bonus_raio) * (1 + passive_raio))`. Each Ray skill node adds `+15 px` (full category: `+105 px`, total `160 px` before passive multipliers).
+- **Hit radius (Ray)**: base `raio_acerto = 55 px`; effective radius is `max(10.0, (raio_acerto + bonus_raio) × (1 + passive_raio))`. Each Raio indicator rank adds `+15 px`; `maestro_1`/`maestro_4` each add `+20 px`.
 - A visible ring (`HitRing`) follows the mouse cursor and shows the current hit radius.
-- Every left click or touch press calls `Station.process_click_at(world_position)`, which applies damage to every active passenger whose center is within the hit radius.
-- Each hit also triggers a quick scale tween and a small particle burst; defeat triggers a larger particle burst. The click sound plays once per click that hits at least one passenger.
-- Touch positions are converted through the inverse canvas transform; mouse clicks use the global mouse position.
-- Input is handled by `Station._unhandled_input()` so UI buttons (menus, skill tree) consume their own clicks.
+- Every left click/touch calls `Station.process_click_at(world_position)`, which hits every active passenger within the hit radius. Input is handled by `Station._unhandled_input()` so UI buttons consume their own clicks.
+- Each hit also triggers a quick scale tween, floating number, and a small particle burst; defeat triggers a larger burst. Click/board/station-end audio plays via `AudioStreamPlayer`s.
 
-### Tickets and Coins
+### Tickets, Coins, and Income
 
-- Base ticket value: `ticket_value_base = 5` coins.
-- Effective ticket value: `ticket_value = ticket_value_base + bonus_valor`.
-- Each Value skill node adds 1 coin per ticket.
-- End of station: `coins_earned = tickets * ticket_value`; tickets reset to 0.
-- Coins are clamped to a minimum of 0.
+- Base ticket value: `ticket_value_base = 5` coins. Effective value is `max(1, round((5 + bonus_valor) × (1 + passive_valor)))`, where `bonus_valor` comes from Valor indicator ranks (`+1` each) and rule nodes `magnata_1` (`+1`) / `magnata_4` (`+2`).
+- Passenger ticket rewards already include station scaling and global income multipliers: `get_ticket_reward(base) = max(1, round(base × 1.05^stations_completed × income_multiplier × rule multipliers))`. Trem Expresso multiplies ×2; golden passengers ×10; shiny ×5; bosses ×5.
+- `income_multiplier = (1 + 0.05 × meta_renda_level) × album_multiplier`, where `album_multiplier = 1 + 0.01 × milestones_achieved` and is multiplied by `1.5` when `magnata_colecionador` is owned and the album is complete. Hora do Rush grants an extra copy of the ticket reward for boardings in the last 5 seconds.
+- End of station: `coins_earned = tickets * ticket_value`; tickets reset to 0. Coins are clamped to a minimum of 0.
+- Offline collection converts pending offline tickets to coins at the current `ticket_value`.
 
-### Experience and Leveling
+### Experience, Passives, and Rule Cards
 
-- XP per ticket: `round(bilhetes * xp_per_ticket * (1 + bonus_xp) * (1 + passive_xp))`, where `xp_per_ticket = 10`.
-- Each XP skill node adds `0.1` (`+10%`) to `bonus_xp`.
-- Level requirement formula: `max(1, round(xp_base_per_level * level ^ xp_level_exponent))`.
-- Defaults: `xp_base_per_level = 100`, `xp_level_exponent = 1.0` (linear curve).
-- **Run-only XP**: XP, level, tickets, and passives always start at zero/level 1 when a station starts and reset when the station ends. They are not restored from the save file.
-- On level up, the requirement is subtracted from current XP; multiple levels can be gained in one call. `level_changed` and `xp_changed` update the HUD, and each new level emits `level_up_gained` to open the passive choice.
-- **Passive choices**: every level up pauses the station and shows `PassiveChoice` with 3 distinct weighted options from the 24 passive abilities; selecting one stacks its percentage bonus for the rest of the station. See `Passive-Abilities.md`.
+- **Run XP**: each ticket grants `round(bilhetes × 10 × (1 + bonus_xp) × (1 + passive_xp))` XP, where `bonus_xp` comes from `magnata_2` (+25%). Level requirement is `max(1, round(100 × level^1.0))`.
+- **Run-only state**: XP, level, tickets, and active passives always start at zero/level 1 at station start and reset at station end; they are not restored from save.
+- On level up, requirement is subtracted, `level_changed`/`xp_changed` update HUD, and `level_up_gained` queues `PassiveChoice`.
+- **Passive choice**: shows 3 options. `roll_passive_options(3)` fills up to 2 slots with unowned rule cards (weighted by `peso`, each card available once per station) and at most 1 slot with a percentage passive; if fewer rule cards remain, percentage passives fill the remaining slots. Percentage passives stack; rule cards do not stack and leave the pool once active.
+- Percentage passives (24) modify `passive_tempo`, `passive_raio`, `passive_forca`, `passive_valor`, `passive_spawn`, or `passive_xp`. Rule cards (12) apply mechanical effects in `GameManager`/`Station`/`Passenger` (see `Passive-Abilities.md`).
+- **Bilhete Premiado** (`regra_bilhete_premiado`): every 20 tickets earned in a station grants `+1` run level instantly (threshold advances by 20 each time).
+- **Run state** is also reset by `GameManager.start_run_state()`. Selecting Time/Spawn cards updates current station timers via `Station.apply_passive_timers()`.
+
+### Conductor Level
+
+- Persistent `conductor_level`/`conductor_xp`, shown in HUD (`Condutor: Nv. X`), MainMenu, StationSummary, and SkillTree header.
+- Cap starts at 20 and increases by +5 per prestige (`prestige_level_cap_increment`).
+- XP per completed station: `base = 20 + 2 × line_station`; boss loss gives 50%; if `conductor_level < 1 + stations_completed / 4`, base is multiplied by `1.5` (catch-up). XP stops at the cap (XP resets to 0 at cap).
+- Per-level requirement: `round(25 × ((lv+1)^1.7 − lv^1.7))` derived from cumulative `25 × lv^1.7`.
+- Even levels grant `+1` specialization point (10 total to level 20). Meta `pontos` and prestige restore add extra points.
 
 ### Station Timer, Spawning, and Scaling
 
-- Base duration: `30 s`; effective duration: `max(3.0, (30.0 + bonus_tempo) * (1 + passive_tempo))`.
-- Base spawn interval: `1.2 s`; effective interval: `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn))`.
-- Station scaling: HP multiplier `1.04 ^ stations_completed` and ticket reward multiplier `1.05 ^ stations_completed` (from `BalanceData`).
-- Spawn area: disc of `raio_spawn = 300 px` centered on the station at the bottom center of the screen (`Vector2(640, 520)`). Candidates are constrained to the visible lower region (`spawn_top_limit = 360`, `spawn_margin = 64`), below the train. Ray does not change this radius; it increases the cursor hit radius.
-- Initial wave: `passageiros_iniciais = 4` base, plus `bonus_inicio` from the Start (`inicio`) skill category (`get_passageiros_iniciais(base)`), so each tier adds +1 passenger at station start (maximum 11 with the full category).
-- Spawn positions are uniform within the disc (`sqrt(rand) * radius`), must be inside the visible lower bounds and at least `distancia_minima = 74 px` from other passengers, and use up to `max_tentativas_spawn = 24` attempts. If no free spot is found, that spawn tick is skipped.
-- Weighted selection uses `spawn_weight` from each `PassengerData`.
-- `station_time_changed(remaining, total)` is emitted every frame while the station is active; `station_started(total)` fires on start; `station_ended` fires on timeout.
+- Base duration: `30 s`; effective duration: `max(3.0, (30.0 + bonus_tempo) × (1 + passive_tempo) × 0.70^(regra_trem_expresso))`. Tempo indicator adds `+2 s` per rank.
+- Base spawn interval: `1.2 s`; effective interval: `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn) / 2^(plataforma_lotada) / 3^(hora_rush_last_5s))`. Fluxo adds `-0.10 s` per rank; `maestro_2` subtracts `0.15 s`.
+- Station scaling: HP multiplier `1.04 ^ stations_completed` (plus rule-card modifiers) and ticket reward multiplier `1.05 ^ stations_completed` (× global income multiplier).
+- Spawn area: disc of `raio_spawn = 300 px` centered at the lower center (`Vector2(640, 520)`), constrained to the visible lower region (`spawn_top_limit = 360`, `spawn_margin = 64`) below the train. Ray does not change this radius.
+- Initial wave: `passageiros_iniciais = 4` base plus `bonus_inicio` from Fluxo indicator ranks (`get_passageiros_iniciais(base)`). `regra_vip_plataforma` additionally spawns one VIP Ultimate at start. `regra_turma_escola` makes normal spawn ticks spawn groups of 4.
+- Spawn positions are uniform within the disc (`sqrt(rand) × radius`), inside the visible lower bounds, at least `distancia_minima = 74 px` from other passengers, with up to `max_tentativas_spawn = 24` attempts; if none succeeds, the tick is skipped.
+- Auto conductors (`maestro_5`: 1; `maestro_orquestra`: 3) click the most valuable active passenger once per second each (by `bilhetes_recompensa`).
+- Golden passengers (`magnata_5`) spawn every `golden_interval = 5 s` on non-boss stations with ×10 tickets and a golden visual.
+- `station_time_changed(remaining, total)` emits every frame while active; `station_started(total)` fires on start; `station_ended` fires on timeout.
+
+### Tiers, Line, and Bosses
+
+- `line_station` starts at 1; multiples of 10 (`tier_unlock_stations = [10, 20, 30, 40]`) are boss stations.
+- Bosses spawn as a single passenger: strongest (`cliques_base`) type of the highest unlocked tier, HP ×20, tickets ×5, scaled 1.35×, named `BOSS <name>`. A `Station` timer continues; defeating the boss ends the station early (`call_deferred`), otherwise timeout counts as boss loss.
+- Boss victory records `bosses_defeated` and advances `line_station` by 1; boss defeat moves back 5 (`max(1, line - 5)`). `best_station` tracks the highest station reached.
+- Tiers are unlocked by purchasing line nodes in the skill tree: `linha_regular/premium/elite/lendaria` require boss 10/20/30/40 defeated, Conductor level 5/9/13/17, foundation 6/12/19/23, and 120/350/900/3500 coins. Buying one unlocks the tier permanently (`unlocked_tiers`) and opens `TierUnlock` when the tree closes.
+- Tier spawn mix uses `get_tier_spawn_weights()`: stage = highest unlocked tier (or after prestige, stage advances at half thresholds 5/10/15/20), target mix from `BalanceData.tier_mix`, new tiers start at 8% share and ramp linearly over 8 stations (4 after prestige: half thresholds and half ramp length); locked tiers always have weight 0.
+
+### Contracts and Daily
+
+- Unlock at Conductor level 4, or early via `magnata_3` (which also raises active contract slots from 3 to 4).
+- `refresh_contracts_if_needed()` maintains 3 (or 4) active contracts including one daily. On a date change the daily is regenerated and reroll permission resets. `reroll_daily_contract()` replaces the daily once per day.
+- 15-template pool: board specific tier (only unlocked tiers), total boardings, tickets, stations, combo, bosses, spend coins, clicks on passengers. Progress is notified from `GameManager` (`tickets`, `spend`, `stations`, `boss`) and `Station` (`board`, `combo`, `hit`). Completed contracts pay coins, plus Seals when `magnata_6` or daily bonus applies, and are replaced.
+- Contract rewards scale with `line_station`; daily contracts double coin reward and add +1 Seal.
+
+### Album, Shiny, and Prestige/Meta
+
+- **Album**: `album_counts[nome]` increments on every boarding (normal, golden, shiny, boss). Milestones `100` and `1,000` per type grant `+1%` permanent income each; all 25 types boarded makes the album complete.
+- **Shiny**: `shiny_chance = 0.005` (1/200), ×5 with `magnata_colecionador`; rolled on spawn for non-boss/non-golden passengers, gives ×5 tickets and a golden-tinted visual/name.
+- **Prestige ("Nova Linha")**: requires `best_station >= 50` or `conductor_level >= cap`. Grants `max(1, floor(best_station/10) + floor(conductor_level/2))` Seals, increments `prestige_count`, resets coins, indicator ranks, rule nodes, infinite upgrade, line/bosses/contracts, active passives, and `conductor_xp`; keeps Conductor level, `unlocked_tiers`, line nodes, album, meta upgrades, and seals; restores specialization points to `floor(level/2) + meta pontos`; raises cap by +5; re-ramps tier mix at half thresholds and half ramp length.
+- **Meta upgrades** (`buy_meta_upgrade`, costs `[1,2,3,5]` capped at 5): `renda` +5% income per level, `pontos` +1 specialization point, `condutor` +1 Conductor level (up to cap), `offline` +25% offline per level.
+- **Infinite Força**: `buy_infinite_forca()` outside the tree, cost `round(50 × 1.6^level)`, +10% click damage per level (multiplicative); reset on prestige.
+
+### Idle / Offline
+
+- `calculate_offline_tickets(elapsed_seconds)`: requires auto conductors (`maestro_5` = 1, `maestro_orquestra` = 3); clamps elapsed to `[0, 8h]` (negative/clock-back yields 0); rate = `120/h × 0.25 × conductors × (1 + 0.25 × (stage−1)) × (1 + 0.25 × meta_offline) × 2^(magnata_imperio)`; result is floored to tickets. Stage is the current effective tier stage (higher unlocked tier => more tickets).
+- On `load_game()`, elapsed time since `last_seen_at` produces `pending_offline_tickets`; with `magnata_imperio` they are auto-collected as coins at the current `ticket_value`. Otherwise Main shows `OfflineCollection` at the main menu ("Enquanto você estava fora") and **Coletar** calls `collect_offline()`, converting pending tickets to coins at `ticket_value`.
 
 ### Train Animations
 
-- The train sits at the top of the screen during a station (`TRAIN_TOP_POSITION = Vector2(640, 190)`) and is drawn above game elements (`z_index = 100`).
-- Starting a station animates the train from above the screen (`TRAIN_HIDDEN_POSITION = Vector2(640, -240)`) to the top position over `0.5 s`.
-- Ending a station waits `0.35 s`, then animates the train upward off-screen over `0.6 s` before returning to the main menu.
-- Boarding feedback (`Train.notify_boarding`) still pulses the train and floats `+N bilhete(s)`.
+- The train sits at the top (`TRAIN_TOP_POSITION = Vector2(640, 190)`) with `z_index = 100`.
+- Starting a station animates the train from `TRAIN_HIDDEN_POSITION = Vector2(640, -240)` to the top over `0.5 s`.
+- Ending a station waits `0.35 s`, then animates upward over `0.6 s` before showing unlocks and the summary.
+- `Train.notify_boarding` pulses the train and floats `+N bilhete(s)`.
 
 ### Save System
 
-- Save file: `user://save.json` (JSON, `SAVE_VERSION = 2`), written atomically via `save.json.tmp` + rename, keeping the previous file as `save.json.bak`; `load_game()` falls back to `.bak` if the primary is missing/corrupt.
-- Persisted progress: `coins`, `unlocked_skills`, `stations_completed`, `line_station`, `best_station`, `unlocked_tiers`, `tier_unlock_stations` (the schema still writes `tickets`/`xp`/`level`, but they are always reset to 0/1 on load and at station end).
-- Auto-save occurs at the end of each station and immediately after purchasing a permanent skill.
-- Legacy saves without `unlocked_tiers` migrate retroactively: record `stations_completed ≥ 10/20/30/40` unlocks Tiers 2/3/4/5 at steady-state (no ramp); `line_station = record + 1`.
-- Load occurs in `GameManager._ready()` after the catalogs are loaded; unknown skill IDs in older saves are ignored and bonuses are recomputed. XP, level, tickets, and active passives always start at zero/level 1.
-- Starting a new station from the menu never resets coins/permanent skills/stations/tiers, but resets XP, level, tickets, and passives for the new run. `GameManager.reset_progress()` only clears in-memory state for tests/development.
+- Save file: `user://save.json` JSON with `SAVE_VERSION = 3`, written atomically (`save.json.tmp` + rename), keeping previous file as `save.json.bak`; `load_game()` falls back to `.bak` if primary is missing/corrupt. `SaveSystem.set_save_path()` allows isolated tests.
+- Persisted fields (v3): `coins`, `tickets` (always reset on load), `xp`/`level` (always reset), `unlocked_skills`, `stations_completed`, `line_station`, `best_station`, `unlocked_tiers`, `tier_unlock_stations`, `bosses_defeated`, `conductor_level`, `conductor_xp`, `special_points`, `prestige_count`, `seals`, `meta_upgrades`, `infinite_forca_level`, `contracts`, `daily_contract_date`, `daily_contract_rerolled`, `contract_seq`, `album_counts`, `last_seen_at`, plus `version` and `saved_at`.
+- Auto-save occurs at station end and after purchases (skills, infinite upgrade, meta, respec, prestige, offline collection).
+- Migration:
+  - Legacy saves without `unlocked_tiers` get retroactive tiers at steady-state (record ≥10/20/30/40), `line_station = record + 1`, and matching `bosses_defeated`/line nodes.
+  - Legacy skill IDs map to v3 indicator ranks proportionally (cap 10): Spawn+Início merge into Fluxo (max 14), old XP category is refunded 100% of old tier costs `[20,50,120,300,750,1800,4500]`.
+  - Conductor level is estimated from record + skill count (`round((record×30 + skills×50)/25)^(1/1.7)` clamped to cap), specialization points = `floor(level/2)`.
+  - v1/v2 saves with `unlocked_tiers` also infer `bosses_defeated` and line nodes for those tiers.
+- Unknown skill IDs are ignored on v3 load; bonuses recompute. Run fields always start zeroed.
 
 ## User Interface
 
 ### Main Menu
 
-`scenes/MainMenu.tscn` is the first screen shown:
+`scenes/MainMenu.tscn` is the first screen:
 
-- Displays current **Moedas**, **Nível**, and **Estações**; values update automatically through `GameManager` signals.
-- **Iniciar Jogo**: starts a station with the current progression (`Main.start_run()`).
-- **Habilidades**: opens the skill tree. Skills cannot be opened during a station.
-- **Reiniciar Progresso**: opens a `ConfirmationDialog`; confirming calls `GameManager.reset_progress()` and `SaveSystem.delete_save()`, zeroing coins, tickets, XP, level, completed stations, and unlocked skills/bonuses, and refreshes the menu.
+- Displays **Moedas**, **Condutor: Nv. X**, **Estações · Selos**, active contracts (including `[Diário]` prefix and `progress/target`), and **Rerolar Contrato Diário** (disabled after daily reroll or before unlock).
+- **Iniciar Jogo** starts a station (`Main.start_run()`).
+- **Habilidades** opens the skill tree (ignored during a station).
+- **Álbum** opens `AlbumPanel`; **Meta** opens `MetaPanel`; **Nova Linha** prestiges when available (shows pending reward or requirement); **Força Infinita** buys the next infinite Force upgrade when affordable.
+- **Reiniciar Progresso** opens `ConfirmationDialog`; confirming calls `GameManager.reset_progress()` and `SaveSystem.delete_save()`, clears panels, and refreshes the menu.
 
 ### HUD
 
-The HUD (`scenes/UI/HUD.tscn`) is visible only during a station and displays in real time:
+`scenes/UI/HUD.tscn` is visible only during a station and updates live:
 
-- **Moedas** (coins)
-- **Bilhetes** (tickets)
-- **XP** (current run XP / XP needed for next level)
-- **Nível** (current run level)
-- **Passivas** (total stacks of run passives acquired)
-- **Combo** (current bonus and stack count)
-- **Timer** (remaining station time plus progress bar)
+- **Moedas**, **Bilhetes**, **XP** (current / next), **Nível** (run level), **Passivas** (total active stacks), **Combo** (bonus % and stacks), **Condutor: Nv. X**, and **Timer** (remaining time plus progress bar).
 
-There is no skills button in the HUD; skills are accessed from the main menu.
+### Panels and Modals
 
-### Passive Choice (during game)
-
-- `PassiveChoice.tscn` is a modal overlay (layer 50) that appears whenever the player levels up during a station.
-- Shows 3 cards with rarity label, name, and effect; cards are colored by rarity (`comum`, `incomum`, `raro`, `epico`, `lendario`).
-- While visible, the scene tree is paused; choosing a card applies its passive immediately, closes/hides the modal, and resumes the station (or opens the next queued choice if multiple levels were gained at once).
-
-### Skill Tree
-
-- Grid of 7 categories x 7 tiers built dynamically from `GameManager.skill_catalog`.
-- Shows each node as **Desbloqueado** (unlocked), **Bloqueado** (locked by prerequisites), or a cost with available/insufficient coin colors.
-- Opening the skill tree pauses the scene tree; closing resumes it (`SkillTree` uses `process_mode = ALWAYS` so the UI still receives input).
-- Failed purchases flash the node red without changing state.
-- Successful purchases deduct coins, apply bonuses immediately, emit `skills_changed`, and save.
+- `PassiveChoice.tscn`: layer 50, `process_mode = ALWAYS`; displays 3 rarity/card cards (`comum`, `incomum`, `raro`, `epico`, `lendario`, `regra`) and pauses the tree while visible; selection applies and shows next queued choice or resumes.
+- `SkillTree.tscn`: tree v3 (see `Skill-Tree.md`): header shows Conductor Nv/XP, coins, specialization points; foundation footer shows per-indicator ranks; indicators grid 5×10, line row, 3 branch columns; 4 lock states; tooltips; Respec button; opening pauses the tree, closing resumes it.
+- `StationSummary.tscn`: layer 35, shows station number, tickets, coins earned, run level, Conductor level/XP, total coins, and **Próxima Estação** / **Menu Principal**.
+- `TierUnlock.tscn`: layer 38 modal "Novo passageiro na plataforma!" listing the 5 newly unlocked passengers; **Continuar** closes it.
+- `AlbumPanel.tscn`: counts per unlocked tier, locked tiers as `???`, milestone stars, shiny/milestone summary.
+- `MetaPanel.tscn`: buys meta upgrades with Seals, showing levels and costs.
+- `OfflineCollection.tscn`: "Enquanto você estava fora" modal showing pending tickets and coin equivalent; **Coletar** triggers collection.
 
 ## Game Flow
 
 ### Start
 
-1. `Main.tscn` opens with `MainMenu` visible; station, HUD, and train are hidden.
-2. `GameManager` loads the balance resource, skill catalog, and existing save at startup.
-3. The player may open **Habilidades** to spend coins and then press **Iniciar Jogo**.
+1. `Main.tscn` opens with `MainMenu` visible; station, HUD, and train are hidden. Offline modal appears if there are pending offline tickets.
+2. `GameManager` loads balance, catalogs, and save at startup.
+3. Player may open **Habilidades**/**Álbum**/**Meta**, buy upgrades/meta/prestige, then press **Iniciar Jogo**.
 
 ### During a Station
 
-1. The train animates in from above the screen to the top.
-2. An initial wave spawns in the lower spawn area; more passengers spawn at intervals and float gently.
-3. Moving the mouse moves the hit radius ring; clicking/tapping hits every passenger inside the ring.
-4. Defeated passengers board the train, granting tickets and XP and updating the HUD.
-5. Reaching a new level opens the 3-choice passive modal and pauses the station until a card is chosen.
-6. The player cannot open the permanent skill tree during this phase.
+1. Train animates in; initial wave spawns; more passengers spawn over time.
+2. Moving the mouse moves the hit ring; clicking/tapping hits passengers inside.
+3. Boarded passengers grant tickets/XP, update HUD/contracts/album, and may trigger board effects (Domino, Hora do Rush, boss finish).
+4. Level ups open the passive/rule-card choice and pause; choosing resolves it.
+5. Auto conductors/golden spawns update every frame when unlocked.
+6. Permanent skill tree cannot be opened during a station.
 
 ### End of Station
 
-1. Timer reaches 0; remaining passengers are removed without rewards; combo resets.
-2. Tickets convert to coins; station count increments; run XP/level/tickets/passives reset; progress is saved.
-3. After `0.35 s`, the train animates upward off-screen over `0.6 s`.
-4. `StationSummary` appears with station number, tickets, coins earned, run level, and total coins.
-5. **Próxima Estação** starts the next station immediately without the menu; **Menu Principal** returns to the main menu. Coins, completed stations, and permanent skills persist across both options.
+1. Timer expires (or **Segunda Chance** extends once; boss defeated ends early); remaining passengers are removed.
+2. Tickets convert to coins; station count/line/boss/Conductor/contracts update; run state resets; save occurs.
+3. Train leaves upward; pending tier unlocks (from line-node purchases) show `TierUnlock`; `StationSummary` appears.
+4. **Próxima Estação** starts the next station without menu; **Menu Principal** returns to menu (offline modal may show if pending).
 
 ## Error Handling
 
-- **No passengers spawning**: check `spawn_weight` values and `passageiros_disponiveis` in `Station.tscn`.
-- **Station never ends**: check `station_duration_min` in `resources/balance.tres` and the station timer.
-- **Cannot buy skills**: check coin balance, prerequisites, and `resources/skills/*.tres` costs; skills are only purchasable from the main menu.
-- **Corrupt save**: delete `user://save.json` and restart; `SaveSystem` treats invalid JSON as an empty save.
-- **Test isolation**: the smoke test writes to and deletes `user://save.json`; avoid running it while you care about local progress.
+- **No passengers spawning**: check `spawn_weight` values and `passageiros_disponiveis` in `Station.tscn`, and verify `get_tier_spawn_weights()` for unlocked tiers.
+- **Station never ends**: check `station_duration_min` and `StationTimer`.
+- **Cannot buy skills**: check Conductor level, foundation points, previous rank, boss defeat, Capstone exclusivity, coins or specialization points; see `get_skill_lock_reason()`.
+- **Boss station**: boss stations ignore normal spawn timer; if the boss is not killed within the timer, line moves back 5.
+- **Corrupt save**: delete `user://save.json` and restart; `SaveSystem` tries `.bak` and treats invalid JSON as empty.
+- **Test isolation**: smoke tests use `user://smoke_test_save.json` and delete it; real `user://save.json` is untouched.
 
-## Global Configuration (`resources/balance.tres`)
+## Key Balance Properties (`resources/balance.tres`)
 
 | Property | Default | Meaning |
 |----------|---------|---------|
 | `ticket_value_base` | 5 | Base coins per ticket |
-| `xp_per_ticket` | 10 | Base XP per ticket |
-| `xp_base_per_level` | 100 | XP multiplier base for level curve |
-| `xp_level_exponent` | 1.0 | Level curve exponent |
-| `spawn_interval_min` | 0.4 | Minimum spawn interval in seconds |
-| `station_duration_min` | 3.0 | Minimum station duration in seconds |
+| `xp_per_ticket` | 10 | Base run XP per ticket |
+| `xp_base_per_level` / `xp_level_exponent` | 100 / 1.0 | Run level curve |
+| `spawn_interval_min` | 0.4 | Minimum spawn interval (s) |
+| `station_duration_min` | 3.0 | Minimum station duration (s) |
+| `hp_scale` / `escala_hp_por_estacao` / `escala_recompensa_por_estacao` | 10 / 0.04 / 0.05 | HP base and per-station scaling |
+| `tier_mix` / `tier_starting_share` / `tier_ramp_stations` / `tier_unlock_stations` | 5×5 mix / 0.08 / 8 / [10,20,30,40] | Tier mix, ramp, boss stations |
+| `boss_hp_multiplier` / `boss_ticket_multiplier` | 20 / 5 | Boss scaling |
+| `dano_base_clique` / `chance_critico` / `multiplicador_critico` | 10 / 0.05 / 3 | Base click damage and crit |
+| `combo_bonus_por_stack` / `combo_max_stacks` | 0.02 / 25 | Combo scaling |
+| `overkill_splash_ratio` | 0.5 | Overkill splash fraction |
+| `conductor_level_cap` / `conductor_xp_base` / `conductor_xp_exponent` / `conductor_catchup_bonus` | 20 / 25 / 1.7 / 0.5 | Conductor curve |
+| `prestige_level_cap_increment` / `respec_refund_ratio` | 5 / 0.8 | Prestige cap and respec |
+| `foundation_requirements` | [0,2,4,6,9,12,15,19,23,27] | Indicator foundation gates |
+| `line_costs` / `line_required_levels` / `line_foundation_requirements` | [120,350,900,3500] / [5,9,13,17] / [6,12,19,23] | Tier line nodes |
+| `meta_upgrade_costs` | [1,2,3,5] | Seal costs per meta level |
+| `auto_conductor_interval` / `golden_interval` / `golden_ticket_multiplier` | 1.0 / 5.0 / 10 | Branch spawns |
+| `shiny_chance` / `shiny_ticket_multiplier` | 0.005 / 5 | Shiny |
+| `album_milestones` / `album_milestone_bonus` | [100,1000] / 0.01 | Album bonuses |
+| `offline_cap_hours` / `offline_base_tickets_per_hour` / `offline_active_fraction` / `offline_tier_bonus` | 8 / 120 / 0.25 / 0.25 | Offline formula |

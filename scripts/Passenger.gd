@@ -12,6 +12,10 @@ signal passenger_boarded(bilhetes: int)
 @export var data: PassengerData
 ## Marcado pela Station em estações de boss (HP e recompensa multiplicados).
 var is_boss: bool = false
+## Passageiro dourado (regra Magnata): ×10 bilhetes e visual dourado.
+var is_golden: bool = false
+## Passageiro shiny (1/200; ×5 bilhetes e visual dourado).
+var is_shiny: bool = false
 
 ## HP máximo e atual (contínuos, escalados por hp_scale e pela estação).
 var hp_max: float = 0.0
@@ -40,6 +44,12 @@ func _ready() -> void:
 		return
 	hp_max = GameManager.get_passenger_hp_max(data.cliques_base)
 	bilhetes_recompensa = GameManager.get_ticket_reward(data.bilhetes)
+	if not is_boss and not is_golden and randf() < GameManager.get_shiny_chance():
+		is_shiny = true
+	if is_shiny:
+		bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * GameManager.balance.shiny_ticket_multiplier))
+	if is_golden:
+		bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * GameManager.balance.golden_ticket_multiplier))
 	if is_boss:
 		hp_max *= GameManager.balance.boss_hp_multiplier
 		bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * GameManager.balance.boss_ticket_multiplier))
@@ -48,15 +58,25 @@ func _ready() -> void:
 	if is_boss:
 		scale = Vector2(1.35, 1.35)
 		_name_label.text = "BOSS " + data.nome
+	elif is_golden:
+		modulate = Color(1.25, 1.08, 0.45, 1.0)
+		_name_label.text = "Dourado " + data.nome
+	elif is_shiny:
+		modulate = Color(1.15, 1.0, 0.55, 1.0)
+		_name_label.text = "SHINY " + data.nome
 	_refresh_hp_display()
 
 
 func _process(delta: float) -> void:
-	# Balanço suave (efeito de "flutuar") para dar vida ao passageiro.
 	if _visual == null:
 		return
 	_idle_time += delta
 	_visual.position.y = sin(_idle_time * 2.4 + _idle_phase) * 3.0
+	if GameManager.has_rule_card("regra_ima_passageiros") and not _boarded and hp_atual > 0.0:
+		var center: Vector2 = get_viewport_rect().size * 0.5
+		var to_center: Vector2 = center - global_position
+		if to_center.length() > 4.0:
+			global_position += to_center.normalized() * 14.0 * delta
 
 
 ## Aplica cor, sprite (ou corpo fallback) e nome do PassengerData.

@@ -19,6 +19,7 @@ const TRAIN_HIDDEN_POSITION: Vector2 = Vector2(640, -240)
 @onready var _passive_choice: PassiveChoice = $PassiveChoice
 @onready var _station_summary: StationSummary = $StationSummary
 @onready var _tier_unlock: TierUnlock = $TierUnlock
+@onready var _offline_collection: OfflineCollection = $OfflineCollection
 
 ## Evita iniciar duas estações enquanto uma estação ou animação está em andamento.
 var _game_active: bool = false
@@ -38,6 +39,7 @@ func _ready() -> void:
 	_station.combo_changed.connect(_on_station_combo_changed)
 	_station_summary.next_station_requested.connect(_on_station_summary_next_requested)
 	_station_summary.menu_requested.connect(_on_station_summary_menu_requested)
+	_offline_collection.collect_requested.connect(_on_offline_collect_requested)
 	GameManager.level_up_gained.connect(_on_level_up_gained)
 	_show_main_menu()
 
@@ -49,6 +51,7 @@ func _show_main_menu() -> void:
 	_passive_choice.hide_choice()
 	_station_summary.hide_summary()
 	_tier_unlock.hide_unlock()
+	_offline_collection.hide_offline()
 	get_tree().paused = false
 	_station.visible = false
 	_train.visible = false
@@ -56,6 +59,8 @@ func _show_main_menu() -> void:
 	_hud.visible = false
 	_main_menu.visible = true
 	_main_menu.refresh()
+	if GameManager.pending_offline_tickets > 0:
+		_offline_collection.show_offline(GameManager.pending_offline_tickets, GameManager.pending_offline_tickets * GameManager.ticket_value)
 
 
 ## Inicia uma estação com o progresso atual (moedas, habilidades e save são preservados).
@@ -67,6 +72,7 @@ func start_run() -> void:
 	_passive_choice.hide_choice()
 	_station_summary.hide_summary()
 	_tier_unlock.hide_unlock()
+	_offline_collection.hide_offline()
 	GameManager.start_run_state()
 	_main_menu.visible = false
 	_station.visible = true
@@ -88,7 +94,22 @@ func _on_main_menu_skills_requested() -> void:
 
 func _on_skill_tree_closed() -> void:
 	if not _game_active:
+		await _show_pending_tier_unlocks()
 		_main_menu.refresh()
+
+
+func _show_pending_tier_unlocks() -> void:
+	var unlocked: Array[int] = GameManager.take_pending_tier_unlocks()
+	for tier in unlocked:
+		_tier_unlock.show_unlock(tier)
+		await _tier_unlock.continue_requested
+		_tier_unlock.hide_unlock()
+
+
+func _on_offline_collect_requested() -> void:
+	GameManager.collect_offline()
+	_offline_collection.hide_offline()
+	_main_menu.refresh()
 
 
 func _on_station_started(duration_total: float) -> void:
@@ -115,11 +136,7 @@ func _on_station_ended() -> void:
 	_station.visible = false
 	_hud.visible = false
 	_train.visible = false
-	var unlocked: Array[int] = GameManager.take_pending_tier_unlocks()
-	for tier in unlocked:
-		_tier_unlock.show_unlock(tier)
-		await _tier_unlock.continue_requested
-		_tier_unlock.hide_unlock()
+	await _show_pending_tier_unlocks()
 	_station_summary.show_summary(
 		GameManager.stations_completed,
 		tickets_estacao,

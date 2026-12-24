@@ -9,6 +9,7 @@ id = "spawn_cadencia"
 nome = "Cadência"
 descricao = "Acelera o spawn em +10%."
 categoria = "spawn"
+tipo = "percentual"
 raridade = "incomum"
 peso = 50.0
 efeito_valor = 0.1

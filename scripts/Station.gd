@@ -1,51 +1,40 @@
 class_name Station
 extends Node2D
-## Estação: controla o timer da estação, o spawn de passageiros (com peso e
-## distância mínima) e os sons de click/embarque/fim de estação.
-## O clique atinge todos os passageiros dentro do raio ao redor do cursor
-## (raio base + bônus da categoria Raio).
-## Não mexe em moedas: apenas repassa os bilhetes ao GameManager e emite sinais.
+## Estação: timer, spawn em dois passos (tier → tipo), boss, combate contínuo,
+## combo, crítico, knockback, overkill splash, condutores automáticos e regras.
 
-## Emitido ao iniciar uma estação, com a duração total efetiva (já com bônus de tempo).
 signal station_started(duracao_total: float)
-## Emitido a cada frame enquanto a estação está ativa (para o HUD atualizar o timer).
 signal station_time_changed(tempo_restante: float, tempo_total: float)
-## Emitido quando o tempo da estação termina (após limpar os passageiros restantes).
 signal station_ended
-## Emitido quando um passageiro embarca (bilhetes e posição global para efeitos visuais).
 signal passenger_boarded(bilhetes: int, posicao_global: Vector2)
-## Emitido quando o combo muda (stacks e bônus percentual atual).
 signal combo_changed(stacks: int, bonus: float)
 
 const SEGMENTOS_ANEL: int = 64
 
-@export var duracao: float = 10.0
+@export var duracao: float = 30.0
 @export var raio_spawn: float = 300.0
 @export var intervalo_spawn: float = 1.2
 @export var passenger_scene: PackedScene
 @export var passageiros_disponiveis: Array[PassengerData] = []
-## Quantidade de passageiros que surge imediatamente ao iniciar a estação
-## (aumentada pelo bônus da categoria Início).
 @export var passageiros_iniciais: int = 4
-## Distância mínima entre dois passageiros para evitar sobreposição.
 @export var distancia_minima: float = 74.0
-## Tentativas de posicionamento antes de pular o spawn daquele tick.
 @export var max_tentativas_spawn: int = 24
-## Limites da área visível para manter o spawn na parte de baixo da tela.
 @export var spawn_top_limit: float = 360.0
 @export var spawn_margin: float = 64.0
-## Raio base de acerto ao redor do cursor (aumentado pelo bônus da categoria Raio).
 @export var raio_acerto: float = 55.0
 
-## Duração total da estação atual (efetiva, com bônus de tempo).
 var tempo_total: float = 0.0
 
 var _ativa: bool = false
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
-## Stacks atuais de combo (cada clique que acerta ≥1 alvo aumenta; clique vazio zera).
 var _combo_stacks: int = 0
 var _is_boss_station: bool = false
 var _boss_defeated: bool = false
+var _conductor_timer: float = 0.0
+var _golden_timer: float = 0.0
+var _total_clicks: int = 0
+var _segunda_chance_used: bool = false
+var _domino_running: bool = false
 
 @onready var _passengers_root: Node2D = $Passengers
 @onready var _hit_ring: Line2D = $HitRing
@@ -64,17 +53,18 @@ func _ready() -> void:
 	_update_hit_ring()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not _ativa:
 		return
 	_update_hit_ring()
+	_process_conductors(delta)
+	_process_golden(delta)
 	station_time_changed.emit(_station_timer.time_left, tempo_total)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _ativa:
 		return
-
 	var click_position: Variant = null
 	if event is InputEventMouseButton:
 		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
@@ -84,80 +74,114 @@ func _unhandled_input(event: InputEvent) -> void:
 		var touch_event: InputEventScreenTouch = event as InputEventScreenTouch
 		if touch_event.pressed:
 			click_position = get_canvas_transform().affine_inverse() * touch_event.position
-
 	if click_position == null:
 		return
 	process_click_at(click_position as Vector2)
 	get_viewport().set_input_as_handled()
 
 
-## Stacks atuais do combo.
 func get_combo_stacks() -> int:
 	return _combo_stacks
 
 
-## Bônus percentual atual do combo (fração: 0.02 = +2%).
 func get_combo_bonus() -> float:
-	return float(_combo_stacks) * GameManager.balance.combo_bonus_por_stack
+	return float(_combo_stacks) * GameManager.get_combo_bonus_per_stack()
 
 
-## Aplica um clique em área: dano contínuo (Força + passivas + combo + crítico),
-## knockback agrupando passageiros e atualização do combo.
 func process_click_at(world_position: Vector2) -> void:
 	if not _ativa:
 		return
 	var radius: float = get_effective_hit_radius()
-	var base_damage: float = GameManager.get_click_damage()
 	var combo_mult: float = 1.0 + get_combo_bonus()
-	var is_crit: bool = _rng.randf() < GameManager.balance.chance_critico
-	var damage: float = base_damage * combo_mult
+	var damage: float = GameManager.get_click_damage() * combo_mult
+	if GameManager.has_rule_card("regra_apito_final") and _station_timer.time_left <= 3.0:
+		damage *= 2.0
+	var is_crit: bool = _rng.randf() < GameManager.get_crit_chance()
 	if is_crit:
-		damage *= GameManager.balance.multiplicador_critico
-	var knockback_strength: float = 6.0 + 4.0 * sqrt(GameManager.get_click_power())
-	var hits: int = 0
+		damage *= GameManager.get_crit_multiplier()
+	var knockback_strength: float = (6.0 + 4.0 * sqrt(GameManager.get_click_power())) * GameManager.get_knockback_multiplier()
+	var splash_ratio: float = GameManager.get_overkill_splash_ratio()
+	var targets: Array[Passenger] = []
 	for child in _passengers_root.get_children():
-		if not (child is Passenger) or child.is_queued_for_deletion():
+		if child is Passenger and not child.is_queued_for_deletion():
+			var passenger: Passenger = child as Passenger
+			if passenger.global_position.distance_to(world_position) <= radius:
+				targets.append(passenger)
+	var hits: int = 0
+	for passenger in targets:
+		if passenger.is_queued_for_deletion() or passenger.hp_atual <= 0.0:
 			continue
-		var passenger: Passenger = child as Passenger
-		if passenger.global_position.distance_to(world_position) <= radius:
-			passenger.receber_dano(damage, is_crit)
-			hits += 1
-			if not passenger.is_queued_for_deletion() and passenger.hp_atual > 0.0:
-				passenger.aplicar_knockback(world_position, knockback_strength)
+		var hp_before: float = passenger.hp_atual
+		var applied_damage: float = damage
+		if GameManager.has_rule_node("punho_executor") and hp_before <= passenger.hp_max * 0.30:
+			applied_damage = hp_before + 1.0
+			passenger.receber_dano(applied_damage, true)
+		else:
+			passenger.receber_dano(applied_damage, is_crit)
+		hits += 1
+		var killed: bool = passenger.hp_atual <= 0.0 or passenger.is_queued_for_deletion()
+		if killed:
+			var bonus_tickets: int = 0
+			if is_crit:
+				bonus_tickets += GameManager.get_crit_ticket_bonus()
+				if GameManager.has_rule_card("regra_gorjeta_generosa"):
+					bonus_tickets += 2
+			if bonus_tickets > 0:
+				GameManager.add_tickets(bonus_tickets)
+			var excess: float = maxf(0.0, applied_damage - hp_before)
+			if excess > 0.0 and splash_ratio > 0.0:
+				var splash_damage: float = excess * splash_ratio
+				for other in targets:
+					if other != passenger and not other.is_queued_for_deletion() and other.hp_atual > 0.0:
+						other.receber_dano(splash_damage, false)
+		elif not passenger.is_queued_for_deletion() and passenger.hp_atual > 0.0:
+			passenger.aplicar_knockback(world_position, knockback_strength)
 	if hits > 0:
-		_combo_stacks = mini(_combo_stacks + 1, GameManager.balance.combo_max_stacks)
+		_total_clicks += 1
+		if GameManager.has_rule_node("punho_terremoto") and _total_clicks % 10 == 0:
+			_terremoto_wave(GameManager.get_click_damage() * combo_mult)
+		_combo_stacks = mini(_combo_stacks + 1, GameManager.get_combo_max_stacks())
 		_emit_combo_changed()
+		GameManager.notify_contract_event("hit", 1)
+		GameManager.notify_contract_event("combo", _combo_stacks)
 		_play_click_sound()
-	elif _combo_stacks != 0:
-		_combo_stacks = 0
-		_emit_combo_changed()
+	else:
+		if _combo_stacks != 0 and not GameManager.has_rule_card("regra_combo_eterno") and not GameManager.has_rule_node("maestro_6"):
+			_combo_stacks = 0
+			_emit_combo_changed()
+
+
+func _terremoto_wave(damage: float) -> void:
+	var snapshot: Array[Passenger] = []
+	for child in _passengers_root.get_children():
+		if child is Passenger and not child.is_queued_for_deletion():
+			snapshot.append(child as Passenger)
+	for passenger in snapshot:
+		if not passenger.is_queued_for_deletion() and passenger.hp_atual > 0.0:
+			passenger.receber_dano(damage, false)
 
 
 func _emit_combo_changed() -> void:
 	combo_changed.emit(_combo_stacks, get_combo_bonus())
 
 
-# =============================================================================
-# Valores efetivos (base do recurso + bônus das habilidades)
-# =============================================================================
-
 func get_effective_duration() -> float:
 	var base_duration: float = duracao + GameManager.bonus_tempo
 	var passive_mult: float = 1.0 + GameManager.get_passive_bonus("tempo")
-	return maxf(GameManager.get_min_station_duration(), base_duration * passive_mult)
+	var duration: float = base_duration * passive_mult
+	if GameManager.has_rule_card("regra_trem_expresso"):
+		duration *= 0.70
+	return maxf(GameManager.get_min_station_duration(), duration)
 
 
-## Raio da área de spawn ao redor da estação (não é afetado pelo Raio de acerto).
 func get_effective_spawn_radius() -> float:
 	return maxf(10.0, raio_spawn)
 
 
-## Passageiros que aparecem imediatamente no início da estação.
 func get_effective_initial_passengers() -> int:
 	return GameManager.get_passageiros_iniciais(passageiros_iniciais)
 
 
-## Raio de acerto ao redor do cursor: (base + bônus da árvore) * bônus de passivas.
 func get_effective_hit_radius() -> float:
 	var base_radius: float = raio_acerto + float(GameManager.bonus_raio)
 	var passive_mult: float = 1.0 + GameManager.get_passive_bonus("raio")
@@ -167,10 +191,14 @@ func get_effective_hit_radius() -> float:
 func get_effective_spawn_interval() -> float:
 	var base_interval: float = maxf(0.0, intervalo_spawn - GameManager.bonus_spawn)
 	var passive_speed: float = 1.0 + GameManager.get_passive_bonus("spawn")
-	return maxf(GameManager.get_min_spawn_interval(), base_interval / maxf(0.01, passive_speed))
+	var interval: float = base_interval / maxf(0.01, passive_speed)
+	if GameManager.has_rule_card("regra_plataforma_lotada"):
+		interval /= 2.0
+	if GameManager.has_rule_node("maestro_hora_rush") and _ativa and _station_timer.time_left <= 5.0:
+		interval /= 3.0
+	return maxf(GameManager.get_min_spawn_interval(), interval)
 
 
-## Reaplica imediatamente passivas de Tempo/Spawn na estação em andamento.
 func apply_passive_timers() -> void:
 	if not _ativa:
 		return
@@ -187,11 +215,6 @@ func apply_passive_timers() -> void:
 		_spawn_timer.wait_time = new_interval
 
 
-# =============================================================================
-# Ciclo da estação
-# =============================================================================
-
-## Inicia (ou reinicia) uma estação: limpa passageiros, ajusta timers e faz o primeiro spawn.
 func start_station() -> void:
 	clear_passengers()
 	tempo_total = get_effective_duration()
@@ -199,6 +222,11 @@ func start_station() -> void:
 	_is_boss_station = GameManager.is_boss_station()
 	_boss_defeated = false
 	_combo_stacks = 0
+	_conductor_timer = 0.0
+	_golden_timer = 0.0
+	_total_clicks = 0
+	_segunda_chance_used = false
+	_domino_running = false
 	_emit_combo_changed()
 	if _hit_ring != null:
 		_hit_ring.visible = true
@@ -213,19 +241,20 @@ func start_station() -> void:
 	if _is_boss_station:
 		_spawn_boss()
 	else:
-		# Onda inicial de passageiros para a estação não começar vazia.
 		for _i in get_effective_initial_passengers():
-			_spawn_passenger()
+			_spawn_passenger(false)
+		if GameManager.has_rule_card("regra_vip_plataforma"):
+			var vip_data: PassengerData = GameManager.find_passenger_by_name("VIP Ultimate")
+			if vip_data != null:
+				_spawn_passenger_with_data(vip_data, false, false)
 
 
-## Remove todos os passageiros vivos da estação (sem conceder bilhetes).
 func clear_passengers() -> void:
 	for child in _passengers_root.get_children():
 		_passengers_root.remove_child(child)
 		child.queue_free()
 
 
-## Quantidade de passageiros ativos (útil para testes e depuração).
 func get_active_passenger_count() -> int:
 	var count: int = 0
 	for child in _passengers_root.get_children():
@@ -234,8 +263,14 @@ func get_active_passenger_count() -> int:
 	return count
 
 
-func _on_station_timer_timeout() -> void:
+func _on_station_timer_timeout(force_end: bool = false) -> void:
 	if not _ativa:
+		return
+	if not force_end and GameManager.has_rule_card("regra_segunda_chance") and not _segunda_chance_used:
+		_segunda_chance_used = true
+		tempo_total += 5.0
+		_station_timer.start(5.0)
+		station_time_changed.emit(5.0, tempo_total)
 		return
 	_ativa = false
 	if _hit_ring != null:
@@ -253,15 +288,10 @@ func _on_station_timer_timeout() -> void:
 func _on_spawn_timer_timeout() -> void:
 	if not _ativa:
 		return
-	_spawn_passenger()
+	_spawn_passenger(true)
+	_spawn_timer.wait_time = get_effective_spawn_interval()
 
 
-# =============================================================================
-# Spawn
-# =============================================================================
-
-## Sorteia um PassengerData em dois passos: primeiro o tier pelo mix/rampa atual,
-## depois o tipo pelo spawn_weight dentro do tier.
 func _pick_passenger_data() -> PassengerData:
 	var tier_weights: Array[float] = GameManager.get_tier_spawn_weights()
 	var total_tier_weight: float = 0.0
@@ -269,7 +299,6 @@ func _pick_passenger_data() -> PassengerData:
 		total_tier_weight += maxf(0.0, weight)
 	if total_tier_weight <= 0.0:
 		return null
-
 	var tier_roll: float = _rng.randf() * total_tier_weight
 	var chosen_tier: int = 1
 	for i in range(tier_weights.size()):
@@ -277,7 +306,6 @@ func _pick_passenger_data() -> PassengerData:
 		if tier_roll <= 0.0:
 			chosen_tier = i + 1
 			break
-
 	var tier_types: Array[PassengerData] = []
 	var total_type_weight: float = 0.0
 	for data in passageiros_disponiveis:
@@ -286,7 +314,6 @@ func _pick_passenger_data() -> PassengerData:
 			total_type_weight += data.spawn_weight
 	if total_type_weight <= 0.0:
 		return null
-
 	var type_roll: float = _rng.randf() * total_type_weight
 	for data in tier_types:
 		type_roll -= data.spawn_weight
@@ -295,60 +322,60 @@ func _pick_passenger_data() -> PassengerData:
 	return tier_types[tier_types.size() - 1]
 
 
-## Instancia o passageiro de boss: tipo mais forte do maior tier desbloqueado,
-## com HP ×20 e recompensa multiplicada.
 func _spawn_boss() -> void:
-	if not _ativa or passenger_scene == null:
-		return
 	var data: PassengerData = GameManager.get_boss_passenger_data()
 	if data == null:
 		return
-	var passenger: Passenger = passenger_scene.instantiate() as Passenger
-	if passenger == null:
-		push_error("Station: passenger_scene não tem o script Passenger.")
-		return
-	passenger.data = data
-	passenger.is_boss = true
-	passenger.position = Vector2(0.0, 40.0)
-	passenger.passenger_boarded.connect(GameManager.add_tickets)
-	passenger.passenger_boarded.connect(_on_passenger_boarded.bind(passenger))
-	_passengers_root.add_child(passenger)
+	_spawn_passenger_with_data(data, false, true, Vector2(0.0, 40.0))
 
 
-## Instancia um passageiro em uma posição livre dentro do círculo de spawn.
-func _spawn_passenger() -> void:
+func _spawn_passenger(allow_group_rule: bool = true) -> void:
 	if not _ativa or passenger_scene == null or passageiros_disponiveis.is_empty():
 		return
-
+	if allow_group_rule and GameManager.has_rule_card("regra_turma_escola"):
+		for _i in 4:
+			_spawn_passenger(false)
+		return
 	var data: PassengerData = _pick_passenger_data()
 	if data == null:
 		return
+	_spawn_passenger_with_data(data, false, false)
 
-	var spawn_position: Variant = _find_spawn_position()
-	if spawn_position == null:
-		# Círculo lotado: pula o spawn deste tick para não sobrepor passageiros.
+
+func _spawn_golden_passenger() -> void:
+	if not _ativa or _is_boss_station:
 		return
+	var data: PassengerData = _pick_passenger_data()
+	if data != null:
+		_spawn_passenger_with_data(data, true, false)
 
+
+func _spawn_passenger_with_data(data: PassengerData, is_golden: bool, is_boss: bool, fixed_position: Variant = null) -> Passenger:
+	if not _ativa or passenger_scene == null:
+		return null
+	var spawn_position: Variant = fixed_position
+	if spawn_position == null:
+		spawn_position = _find_spawn_position()
+	if spawn_position == null:
+		return null
 	var passenger: Passenger = passenger_scene.instantiate() as Passenger
 	if passenger == null:
 		push_error("Station: passenger_scene não tem o script Passenger.")
-		return
-
+		return null
 	passenger.data = data
+	passenger.is_golden = is_golden
+	passenger.is_boss = is_boss
 	passenger.position = spawn_position as Vector2
-	# Repassa os bilhetes diretamente ao GameManager e escuta para som/efeitos.
 	passenger.passenger_boarded.connect(GameManager.add_tickets)
 	passenger.passenger_boarded.connect(_on_passenger_boarded.bind(passenger))
 	_passengers_root.add_child(passenger)
+	return passenger
 
 
-## Sorteia um ponto uniforme no disco (raio de spawn) que respeite a distância mínima.
-## Retorna Vector2 ou null se não houver posição livre após max_tentativas_spawn.
 func _find_spawn_position() -> Variant:
 	var effective_radius: float = get_effective_spawn_radius()
 	for _attempt in max_tentativas_spawn:
 		var angle: float = _rng.randf() * TAU
-		# sqrt garante distribuição uniforme por área dentro do círculo.
 		var distance: float = sqrt(_rng.randf()) * effective_radius
 		var candidate: Vector2 = Vector2(cos(angle), sin(angle)) * distance
 		if _is_position_in_bounds(candidate) and _is_position_free(candidate):
@@ -356,8 +383,6 @@ func _find_spawn_position() -> Variant:
 	return null
 
 
-## Mantém o passageiro dentro da região de spawn visível (parte de baixo da tela,
-## abaixo do trem e longe das bordas).
 func _is_position_in_bounds(candidate: Vector2) -> bool:
 	var viewport_size: Vector2 = get_viewport_rect().size
 	var global_candidate: Vector2 = global_position + candidate
@@ -377,9 +402,40 @@ func _is_position_free(candidate: Vector2) -> bool:
 	return true
 
 
-# =============================================================================
-# Sinais dos passageiros e feedback
-# =============================================================================
+func _process_conductors(delta: float) -> void:
+	var conductors: int = GameManager.get_auto_conductor_count()
+	if conductors <= 0:
+		return
+	_conductor_timer += delta * float(conductors)
+	var interval: float = maxf(0.05, GameManager.balance.auto_conductor_interval)
+	while _conductor_timer >= interval:
+		_conductor_timer -= interval
+		_auto_conductor_click()
+
+
+func _auto_conductor_click() -> void:
+	var target: Passenger = null
+	for child in _passengers_root.get_children():
+		if not (child is Passenger) or child.is_queued_for_deletion():
+			continue
+		var passenger: Passenger = child as Passenger
+		if passenger.hp_atual <= 0.0:
+			continue
+		if target == null or passenger.bilhetes_recompensa > target.bilhetes_recompensa:
+			target = passenger
+	if target == null:
+		return
+	target.receber_dano(GameManager.get_click_damage(), false)
+
+
+func _process_golden(delta: float) -> void:
+	if not GameManager.has_rule_node("magnata_5") or _is_boss_station:
+		return
+	_golden_timer += delta
+	if _golden_timer >= GameManager.balance.golden_interval:
+		_golden_timer = 0.0
+		_spawn_golden_passenger()
+
 
 func _play_click_sound() -> void:
 	if _click_player != null and _click_player.stream != null:
@@ -389,22 +445,35 @@ func _play_click_sound() -> void:
 
 func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
 	var boarding_position: Vector2 = global_position
+	var boarded_passenger: Passenger = passenger as Passenger
 	if is_instance_valid(passenger):
 		boarding_position = passenger.global_position
-		if passenger is Passenger and (passenger as Passenger).is_boss:
-			_boss_defeated = true
-			call_deferred("_finish_boss_station")
+		if boarded_passenger != null:
+			GameManager.record_boarding(boarded_passenger.data)
+			GameManager.notify_contract_event("board", {"tier": boarded_passenger.data.tier, "bilhetes": bilhetes})
+			if boarded_passenger.is_boss:
+				_boss_defeated = true
+				call_deferred("_finish_boss_station")
+			if GameManager.has_rule_node("maestro_hora_rush") and _station_timer.time_left <= 5.0:
+				GameManager.add_tickets(bilhetes)
+			if GameManager.has_rule_card("regra_domino") and not _domino_running:
+				_domino_running = true
+				var domino_damage: float = boarded_passenger.hp_max * 0.30
+				var snapshot: Array[Passenger] = []
+				for child in _passengers_root.get_children():
+					if child is Passenger and child != boarded_passenger and not child.is_queued_for_deletion():
+						snapshot.append(child as Passenger)
+				for other in snapshot:
+					if other.global_position.distance_to(boarding_position) <= 100.0 and other.hp_atual > 0.0:
+						other.receber_dano(domino_damage, false)
+				_domino_running = false
 	_play_sound(_board_player)
 	passenger_boarded.emit(bilhetes, boarding_position)
-
-	# Instanciar conector visual no trem
 	var connector: Node2D = _train_connector.duplicate() as Node2D
 	connector.position = boarding_position
 	connector.z_index = 10
 	connector.modulate = Color(1.0, 1.0, 1.0, 1.0)
 	get_parent().add_child(connector)
-
-	# Animação de entrada no trem
 	var tween: Tween = create_tween()
 	tween.tween_property(connector, "position:y", boarding_position.y - 80.0, 0.5) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -418,11 +487,10 @@ func _play_sound(player: AudioStreamPlayer) -> void:
 	player.play()
 
 
-## Encerra a estação imediatamente quando o boss é derrotado.
 func _finish_boss_station() -> void:
 	if not _ativa:
 		return
-	_on_station_timer_timeout()
+	_on_station_timer_timeout(true)
 
 
 func is_boss_station() -> bool:
@@ -433,7 +501,6 @@ func was_boss_defeated() -> bool:
 	return _boss_defeated
 
 
-## Atualiza o anel visual de acerto, centralizado na posição atual do mouse.
 func _update_hit_ring() -> void:
 	if _hit_ring == null:
 		return

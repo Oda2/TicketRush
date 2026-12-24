@@ -9,6 +9,7 @@ id = "tempo_fluxo_estavel"
 nome = "Fluxo Estável"
 descricao = "Aumenta a duração da estação em +5%."
 categoria = "tempo"
+tipo = "percentual"
 raridade = "raro"
 peso = 14.0
 efeito_valor = 0.05

@@ -9,6 +9,7 @@ id = "spawn_fluxo_rapido"
 nome = "Fluxo Rápido"
 descricao = "Acelera o spawn em +4%."
 categoria = "spawn"
+tipo = "percentual"
 raridade = "comum"
 peso = 100.0
 efeito_valor = 0.04

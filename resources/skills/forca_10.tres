@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/SkillData.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/icons/skill_forca.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "forca_10"
+nome = "Força X"
+categoria = "forca"
+tipo = "indicador"
+rank = 10
+nivel_requisito = 19
+fundacao_requisito = 27
+custo = 5700
+custo_pontos = 0
+ramo = ""
+tier_desbloqueado = 0
+payback_estacoes = 7.0
+exclusivo_grupo = ""
+efeito_valor = 0.25
+pre_requisito = Array[String](["forca_9"])
+icone = ExtResource("2_icon")
+descricao = "Aumenta o dano por clique em +25% (multiplicativo)."

@@ -1,33 +1,21 @@
 #!/usr/bin/env python3
-"""Simulação de balanceamento do TicketRush (Sprint 4).
+"""Simulação de balanceamento do TicketRush (issue #3 — plano v3).
 
-Lê os Resources reais do projeto (resources/passengers/*.tres, resources/skills/*.tres
-e resources/balance.tres) para não duplicar números, simula estações com um bot que
-clica e compra habilidades e imprime métricas de progressão.
+Lê os Resources reais (.tres) e simula estações com:
+- HP/dano contínuos (cliques_base × 10 × 1.04^estações; Força multiplicativa +25%)
+- Estação base 30s, 4 passageiros iniciais + Fluxo
+- 5 tiers de passageiros com mix-alvo e rampa (8%→alvo em 8 estações)
+- Linha com boss a cada 10 (HP ×20, bilhetes ×5; derrota volta 5)
+- Condutor lv1–20 (curva 25×lv^1.7, pontos em níveis pares, catch-up +50%)
+- Árvore v3: 5 indicadores × 10 ranks com nível/fundação/preço por valor
+  e 4 nós de linha (desbloqueio de tier após boss).
 
-Uso (a partir da raiz do projeto Godot):
-    python3 scripts/sim.py
-    python3 scripts/sim.py --stations 400 --rates 2,3,4 --scenario atual
-    python3 scripts/sim.py --scenario ajuste --stations 200
+Não modelados (simulação conservadora): crítico, combo, knockback, overkill splash,
+passivas/cartas de regra, contratos, prestígio/meta, álbum/shiny e offline.
 
-Premissas do modelo (documentadas em 01-GDD/Balance.md):
-- Taxa de cliques constante por segundo (cenários: casual 2, ativo 3, ágil 4).
-- O bot sempre clica no passageiro com menos cliques restantes (desempate: mais bilhetes).
-- Onda inicial em t = 0 com 4 + bônus da categoria Início passageiros; depois spawns
-  em I, 2I, ... enquanto t < duração (igual à Station.gd).
-- Posição uniforme no disco de raio 300 px centrado na estação (640, 520), recortado
-  para a região inferior visível da tela (y entre 360 e 656; margem lateral 64 px),
-  distância mínima 74 px e 24 tentativas; se não houver posição, o spawn é pulado.
-- HP contínuo: hp = cliques_base × 10 × escala de HP da estação; dano por clique =
-  10 × multiplicador multiplicativo de Força (+25% por nó).
-- Crítico, combo, knockback e o multi-hit do raio do cursor não são modelados;
-  habilidades passivas de level up (XP) também não. A simulação é conservadora.
-- Escala por estação: HP ×1.04 e bilhetes ×1.05 por estação concluída.
-- Tiers de passageiros, mix/rampa, boss e desbloqueios de linha não são modelados
-  nesta versão da simulação (equivale a ficar no Tier 1).
-- Após cada estação o bot compra, enquanto puder, a habilidade disponível mais barata
-  (empate: valor > forca > tempo > spawn > inicio > raio > xp).
-- XP e nível são rastreados, mas ainda não afetam a renda (não há efeito de nível no GDD).
+Uso:
+    python3 scripts/sim.py --stations 50 --rates 3
+    python3 scripts/sim.py --stations 50 --rates 2,3,4 --scenario custos_2x
 """
 from __future__ import annotations
 
@@ -42,7 +30,6 @@ from typing import Any
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESOURCES_DIR = os.path.join(ROOT, "resources")
 
-# Parâmetros padrão da Station.gd (exportados na cena)
 STATION_DURACAO = 30.0
 STATION_RAIO_SPAWN = 300.0
 STATION_INTERVALO_SPAWN = 1.2
@@ -54,16 +41,10 @@ VIEWPORT_SIZE = (1280.0, 720.0)
 STATION_DISTANCIA_MINIMA = 74.0
 STATION_MAX_TENTATIVAS = 24
 CLICK_TICK = 0.05
+CATEGORY_PRIORITY = ["fluxo", "forca", "tempo", "valor", "raio"]
 
-CATEGORY_PRIORITY = ["valor", "forca", "tempo", "spawn", "inicio", "raio", "xp"]
-
-
-# ---------------------------------------------------------------------------
-# Leitura dos Resources (.tres)
-# ---------------------------------------------------------------------------
 
 def parse_tres(path: str) -> dict[str, str]:
-    """Lê um .tres simples (chave = valor) da seção [resource]."""
     values: dict[str, str] = {}
     in_resource = False
     with open(path, encoding="utf-8") as fh:
@@ -103,6 +84,20 @@ def as_str_array(value: str) -> list[str]:
     return re.findall(r'"([^"]*)"', value or "")
 
 
+def as_int_array(value: str) -> list[int]:
+    match = re.search(r"\(\[([^\]]*)\]\)", value or "")
+    if not match:
+        return []
+    return [int(float(x)) for x in match.group(1).split(",") if x.strip()]
+
+
+def as_float_array(value: str) -> list[float]:
+    match = re.search(r"\(\[([^\]]*)\]\)", value or "")
+    if not match:
+        return []
+    return [float(x) for x in match.group(1).split(",") if x.strip()]
+
+
 @dataclass(frozen=True)
 class PassengerType:
     id: str
@@ -110,6 +105,7 @@ class PassengerType:
     cliques_base: int
     bilhetes: int
     spawn_weight: float
+    tier: int
 
 
 @dataclass(frozen=True)
@@ -117,7 +113,13 @@ class Skill:
     id: str
     nome: str
     categoria: str
+    tipo: str
+    rank: int
+    nivel_requisito: int
+    fundacao_requisito: int
     custo: int
+    custo_pontos: int
+    tier_desbloqueado: int
     efeito_valor: float
     pre_requisito: tuple[str, ...]
 
@@ -126,10 +128,22 @@ class Skill:
 class Balance:
     ticket_value_base: int
     xp_per_ticket: float
-    xp_base_per_level: float
-    xp_level_exponent: float
     spawn_interval_min: float
     station_duration_min: float
+    tier_mix: tuple[float, ...]
+    tier_starting_share: float
+    tier_ramp_stations: int
+    tier_unlock_stations: tuple[int, ...]
+    boss_hp_multiplier: float
+    boss_ticket_multiplier: float
+    conductor_level_cap: int
+    conductor_xp_base: float
+    conductor_xp_exponent: float
+    conductor_catchup_bonus: float
+    foundation_requirements: tuple[int, ...]
+    line_costs: tuple[int, ...]
+    line_required_levels: tuple[int, ...]
+    line_foundation_requirements: tuple[int, ...]
 
 
 @dataclass
@@ -140,16 +154,27 @@ class GameData:
 
 
 def load_game_data() -> GameData:
-    balance_raw = parse_tres(os.path.join(RESOURCES_DIR, "balance.tres"))
+    raw_balance = parse_tres(os.path.join(RESOURCES_DIR, "balance.tres"))
     balance = Balance(
-        ticket_value_base=as_int(balance_raw["ticket_value_base"], 5),
-        xp_per_ticket=as_float(balance_raw["xp_per_ticket"], 10.0),
-        xp_base_per_level=as_float(balance_raw["xp_base_per_level"], 100.0),
-        xp_level_exponent=as_float(balance_raw["xp_level_exponent"], 1.0),
-        spawn_interval_min=as_float(balance_raw["spawn_interval_min"], 0.4),
-        station_duration_min=as_float(balance_raw["station_duration_min"], 3.0),
+        ticket_value_base=as_int(raw_balance.get("ticket_value_base", "5"), 5),
+        xp_per_ticket=as_float(raw_balance.get("xp_per_ticket", "10"), 10.0),
+        spawn_interval_min=as_float(raw_balance.get("spawn_interval_min", "0.4"), 0.4),
+        station_duration_min=as_float(raw_balance.get("station_duration_min", "3"), 3.0),
+        tier_mix=tuple(as_float_array(raw_balance.get("tier_mix", ""))),
+        tier_starting_share=as_float(raw_balance.get("tier_starting_share", "0.08"), 0.08),
+        tier_ramp_stations=as_int(raw_balance.get("tier_ramp_stations", "8"), 8),
+        tier_unlock_stations=tuple(as_int_array(raw_balance.get("tier_unlock_stations", ""))),
+        boss_hp_multiplier=as_float(raw_balance.get("boss_hp_multiplier", "20"), 20.0),
+        boss_ticket_multiplier=as_float(raw_balance.get("boss_ticket_multiplier", "5"), 5.0),
+        conductor_level_cap=as_int(raw_balance.get("conductor_level_cap", "20"), 20),
+        conductor_xp_base=as_float(raw_balance.get("conductor_xp_base", "25"), 25.0),
+        conductor_xp_exponent=as_float(raw_balance.get("conductor_xp_exponent", "1.7"), 1.7),
+        conductor_catchup_bonus=as_float(raw_balance.get("conductor_catchup_bonus", "0.5"), 0.5),
+        foundation_requirements=tuple(as_int_array(raw_balance.get("foundation_requirements", ""))),
+        line_costs=tuple(as_int_array(raw_balance.get("line_costs", ""))),
+        line_required_levels=tuple(as_int_array(raw_balance.get("line_required_levels", ""))),
+        line_foundation_requirements=tuple(as_int_array(raw_balance.get("line_foundation_requirements", ""))),
     )
-
     passengers: list[PassengerType] = []
     pax_dir = os.path.join(RESOURCES_DIR, "passengers")
     for file_name in sorted(os.listdir(pax_dir)):
@@ -159,11 +184,11 @@ def load_game_data() -> GameData:
         passengers.append(PassengerType(
             id=file_name[:-5],
             nome=as_str(raw.get("nome", file_name[:-5])),
-            cliques_base=as_int(raw["cliques_base"], 1),
-            bilhetes=as_int(raw["bilhetes"], 1),
-            spawn_weight=as_float(raw["spawn_weight"], 1.0),
+            cliques_base=as_int(raw.get("cliques_base", "1"), 1),
+            bilhetes=as_int(raw.get("bilhetes", "1"), 1),
+            spawn_weight=as_float(raw.get("spawn_weight", "1"), 1.0),
+            tier=as_int(raw.get("tier", "1"), 1),
         ))
-
     skills: list[Skill] = []
     skills_dir = os.path.join(RESOURCES_DIR, "skills")
     for file_name in sorted(os.listdir(skills_dir)):
@@ -173,18 +198,19 @@ def load_game_data() -> GameData:
         skills.append(Skill(
             id=as_str(raw.get("id", file_name[:-5])),
             nome=as_str(raw.get("nome", "")),
-            categoria=as_str(raw["categoria"]),
-            custo=as_int(raw["custo"], 0),
-            efeito_valor=as_float(raw["efeito_valor"], 0.0),
+            categoria=as_str(raw.get("categoria", "")),
+            tipo=as_str(raw.get("tipo", "indicador")),
+            rank=as_int(raw.get("rank", "1"), 1),
+            nivel_requisito=as_int(raw.get("nivel_requisito", "1"), 1),
+            fundacao_requisito=as_int(raw.get("fundacao_requisito", "0"), 0),
+            custo=as_int(raw.get("custo", "0"), 0),
+            custo_pontos=as_int(raw.get("custo_pontos", "0"), 0),
+            tier_desbloqueado=as_int(raw.get("tier_desbloqueado", "0"), 0),
+            efeito_valor=as_float(raw.get("efeito_valor", "0"), 0.0),
             pre_requisito=tuple(as_str_array(raw.get("pre_requisito", ""))),
         ))
-    skills.sort(key=lambda s: (CATEGORY_PRIORITY.index(s.categoria) if s.categoria in CATEGORY_PRIORITY else 99, s.custo, s.id))
     return GameData(balance=balance, passengers=passengers, skills=skills)
 
-
-# ---------------------------------------------------------------------------
-# Simulação
-# ---------------------------------------------------------------------------
 
 @dataclass
 class StationResult:
@@ -200,28 +226,83 @@ class StationResult:
     level: int
     coins_bank: int
     unlocked_count: int
+    line_station: int = 1
+    conductor_level: int = 1
+    tiers_unlocked: int = 1
+    boss_station: bool = False
+    boss_won: bool = True
     purchases: list[str] = field(default_factory=list)
 
 
 class Bot:
-    """Estado do jogador simulado (economia + habilidades)."""
-
     def __init__(self, data: GameData, rng: random.Random):
         self.data = data
         self.rng = rng
         self.coins = 0
         self.tickets = 0
+        self.level = 1  # nível da run (só para XP de passivas; não modelado)
         self.xp = 0
-        self.level = 1
         self.unlocked: set[str] = set()
-        self.bonuses: dict[str, float] = {c: 0.0 for c in CATEGORY_PRIORITY}
-        self.bonuses["forca"] = 1.0
         self.skills_by_id = {s.id: s for s in data.skills}
+        self.conductor_level = 1
+        self.conductor_xp = 0
+        self.special_points = 0
+        self.line_station = 1
+        self.best_station = 1
+        self.stations_completed = 0
+        self.unlocked_tiers = [1]
+        self.tier_unlock_stations: dict[int, int] = {}
+        self.bosses_defeated: set[int] = set()
+        self.force_mult = 1.0
+        self.bonus_raio = 0.0
+        self.bonus_tempo = 0.0
+        self.bonus_valor = 0
+        self.bonus_spawn = 0.0
+        self.bonus_inicio = 0
 
-    # --- Derivados ---
+    def indicator_rank(self, category: str) -> int:
+        return sum(1 for r in range(1, 11) if f"{category}_{r}" in self.unlocked)
+
+    def foundation_points(self, exclude: str, cap_rank: int) -> int:
+        return sum(min(self.indicator_rank(c), cap_rank) for c in CATEGORY_PRIORITY if c != exclude)
+
+    def foundation_total(self) -> int:
+        return sum(self.indicator_rank(c) for c in CATEGORY_PRIORITY)
+
+    def _foundation_extra_met(self, skill: Skill) -> bool:
+        if skill.tipo != "indicador":
+            return True
+        if skill.rank == 4:
+            return sum(1 for c in CATEGORY_PRIORITY if c != skill.categoria and self.indicator_rank(c) >= 2) >= 3
+        if skill.rank == 7:
+            return sum(1 for c in CATEGORY_PRIORITY if c != skill.categoria and self.indicator_rank(c) >= 3) >= 4
+        return True
+
+    def recompute_bonuses(self) -> None:
+        self.force_mult = 1.0
+        self.bonus_raio = 0.0
+        self.bonus_tempo = 0.0
+        self.bonus_valor = 0
+        self.bonus_spawn = 0.0
+        self.bonus_inicio = 0
+        for sid in self.unlocked:
+            skill = self.skills_by_id[sid]
+            if skill.tipo != "indicador":
+                continue
+            if skill.categoria == "forca":
+                self.force_mult *= (1.0 + skill.efeito_valor)
+            elif skill.categoria == "raio":
+                self.bonus_raio += skill.efeito_valor
+            elif skill.categoria == "tempo":
+                self.bonus_tempo += skill.efeito_valor
+            elif skill.categoria == "valor":
+                self.bonus_valor += int(round(skill.efeito_valor))
+            elif skill.categoria == "fluxo":
+                self.bonus_spawn += skill.efeito_valor
+                self.bonus_inicio += 1
+
     def xp_needed(self) -> int:
-        b = self.data.balance
-        return max(1, round(b.xp_base_per_level * (self.level ** b.xp_level_exponent)))
+        return max(1, round(100.0 * (self.level ** 1.0)))
 
     def add_xp(self, amount: int) -> None:
         self.xp += amount
@@ -229,49 +310,114 @@ class Bot:
             self.xp -= self.xp_needed()
             self.level += 1
 
-    def station_duration(self) -> float:
+    def conductor_xp_required(self, lvl: int | None = None) -> int:
+        level = self.conductor_level if lvl is None else lvl
         b = self.data.balance
-        return max(b.station_duration_min, STATION_DURACAO + self.bonuses["tempo"])
+        raw = b.conductor_xp_base * ((level + 1) ** b.conductor_xp_exponent - level ** b.conductor_xp_exponent)
+        return max(1, round(raw))
+
+    def add_conductor_xp(self, amount: int) -> None:
+        cap = self.data.balance.conductor_level_cap
+        if self.conductor_level >= cap:
+            self.conductor_xp = 0
+            return
+        self.conductor_xp += amount
+        while self.conductor_level < cap and self.conductor_xp >= self.conductor_xp_required():
+            self.conductor_xp -= self.conductor_xp_required()
+            self.conductor_level += 1
+            if self.conductor_level % 2 == 0:
+                self.special_points += 1
+        if self.conductor_level >= cap:
+            self.conductor_xp = 0
+
+    def station_duration(self) -> float:
+        return max(self.data.balance.station_duration_min, STATION_DURACAO + self.bonus_tempo)
 
     def spawn_interval(self) -> float:
-        b = self.data.balance
-        return max(b.spawn_interval_min, STATION_INTERVALO_SPAWN - self.bonuses["spawn"])
-
-    def spawn_radius(self) -> float:
-        return STATION_RAIO_SPAWN
+        return max(self.data.balance.spawn_interval_min, STATION_INTERVALO_SPAWN - self.bonus_spawn)
 
     def initial_passengers(self) -> int:
-        return max(1, STATION_PASSAGEIROS_INICIAIS + int(round(self.bonuses.get("inicio", 0.0))))
+        return max(1, STATION_PASSAGEIROS_INICIAIS + self.bonus_inicio)
 
     def ticket_value(self) -> int:
-        return self.data.balance.ticket_value_base + int(round(self.bonuses["valor"]))
+        return self.data.balance.ticket_value_base + self.bonus_valor
 
     def click_damage(self) -> float:
-        return 10.0 * max(0.01, self.bonuses["forca"])
+        return 10.0 * self.force_mult
 
-    def hp_for(self, cliques_base: int, station_index: int) -> float:
-        return float(cliques_base) * 10.0 * pow(1.04, float(station_index - 1))
+    def hp_for(self, cliques_base: int) -> float:
+        return float(cliques_base) * 10.0 * pow(1.04, float(self.stations_completed))
 
-    def reward_for(self, base_tickets: int, station_index: int) -> int:
-        return max(1, round(float(base_tickets) * pow(1.05, float(station_index - 1))))
+    def reward_for(self, base_tickets: int) -> int:
+        return max(1, round(float(base_tickets) * pow(1.05, float(self.stations_completed))))
 
-    # --- Sorteios ---
-    def pick_passenger(self) -> PassengerType:
-        total = sum(p.spawn_weight for p in self.data.passengers if p.spawn_weight > 0)
-        roll = self.rng.random() * total
-        for p in self.data.passengers:
-            if p.spawn_weight <= 0:
+    def tier_spawn_weights(self) -> list[float]:
+        shares = [0.0] * 5
+        unlocked = sorted(self.unlocked_tiers)
+        stage = max(unlocked) if unlocked else 1
+        offset = (stage - 1) * 5
+        ramping: list[int] = []
+        ramping_total = 0.0
+        for i in range(5):
+            tier = i + 1
+            if tier not in self.unlocked_tiers or tier > stage:
                 continue
-            roll -= p.spawn_weight
+            target = self.data.balance.tier_mix[offset + i] if offset + i < len(self.data.balance.tier_mix) else 0.0
+            if target <= 0.0:
+                continue
+            if tier > 1:
+                ramp_len = max(1, self.data.balance.tier_ramp_stations)
+                since = self.stations_completed - self.tier_unlock_stations.get(tier, 0)
+                if since < ramp_len:
+                    ramp_share = min(target, self.data.balance.tier_starting_share
+                                     + (target - self.data.balance.tier_starting_share) * max(0, since) / ramp_len)
+                    shares[i] = ramp_share
+                    ramping.append(i)
+                    ramping_total += ramp_share
+                    continue
+            shares[i] = target
+        if ramping:
+            remaining = max(0.0, 1.0 - ramping_total)
+            fixed_total = sum(shares[i] for i in range(5) if shares[i] > 0 and i not in ramping)
+            if fixed_total > 0:
+                for i in range(5):
+                    if shares[i] > 0 and i not in ramping:
+                        shares[i] = shares[i] / fixed_total * remaining
+            elif ramping_total > 0:
+                for i in ramping:
+                    shares[i] /= ramping_total
+        total = sum(shares)
+        if total <= 0:
+            shares[0] = 1.0
+        elif abs(total - 1.0) > 1e-4:
+            shares = [s / total for s in shares]
+        return shares
+
+    def pick_passenger(self) -> PassengerType:
+        weights = self.tier_spawn_weights()
+        total = sum(max(0.0, w) for w in weights)
+        roll = self.rng.random() * total
+        chosen_tier = 1
+        for i, w in enumerate(weights):
+            roll -= max(0.0, w)
             if roll <= 0:
+                chosen_tier = i + 1
+                break
+        candidates = [p for p in self.data.passengers if p.tier == chosen_tier and p.spawn_weight > 0]
+        if not candidates:
+            candidates = [p for p in self.data.passengers if p.spawn_weight > 0]
+        total_w = sum(p.spawn_weight for p in candidates)
+        roll2 = self.rng.random() * total_w
+        for p in candidates:
+            roll2 -= p.spawn_weight
+            if roll2 <= 0:
                 return p
-        return self.data.passengers[-1]
+        return candidates[-1]
 
     def find_spawn_position(self, alive: list[dict[str, Any]]) -> tuple[float, float] | None:
-        radius = self.spawn_radius()
         for _ in range(STATION_MAX_TENTATIVAS):
             angle = self.rng.random() * math.tau
-            distance = math.sqrt(self.rng.random()) * radius
+            distance = math.sqrt(self.rng.random()) * STATION_RAIO_SPAWN
             candidate = (math.cos(angle) * distance, math.sin(angle) * distance)
             global_x = STATION_POSITION[0] + candidate[0]
             global_y = STATION_POSITION[1] + candidate[1]
@@ -283,13 +429,29 @@ class Bot:
                 return candidate
         return None
 
-    # --- Compra ---
     def available_skills(self) -> list[Skill]:
-        result = []
+        result: list[Skill] = []
         for skill in self.data.skills:
-            if skill.id in self.unlocked:
+            if skill.id in self.unlocked or skill.tipo == "regra":
                 continue
             if all(req in self.unlocked for req in skill.pre_requisito):
+                if skill.tipo == "indicador":
+                    if self.conductor_level < skill.nivel_requisito:
+                        continue
+                    if self.foundation_points(skill.categoria, skill.rank) < skill.fundacao_requisito:
+                        continue
+                    if not self._foundation_extra_met(skill):
+                        continue
+                elif skill.tipo == "linha":
+                    threshold = 0
+                    if 2 <= skill.tier_desbloqueado <= 5 and skill.tier_desbloqueado - 2 < len(self.data.balance.tier_unlock_stations):
+                        threshold = self.data.balance.tier_unlock_stations[skill.tier_desbloqueado - 2]
+                    if threshold and threshold not in self.bosses_defeated:
+                        continue
+                    if self.conductor_level < skill.nivel_requisito:
+                        continue
+                    if self.foundation_total() < skill.fundacao_requisito:
+                        continue
                 result.append(skill)
         return result
 
@@ -299,27 +461,30 @@ class Bot:
             candidates = [s for s in self.available_skills() if s.custo <= self.coins]
             if not candidates:
                 break
-            candidate = min(candidates, key=lambda s: (s.custo, CATEGORY_PRIORITY.index(s.categoria), s.id))
+            candidate = min(candidates, key=lambda s: (s.custo, CATEGORY_PRIORITY.index(s.categoria) if s.categoria in CATEGORY_PRIORITY else 99, s.id))
             self.coins -= candidate.custo
             self.unlocked.add(candidate.id)
-            if candidate.categoria == "forca":
-                self.bonuses["forca"] *= (1.0 + candidate.efeito_valor)
-            else:
-                self.bonuses[candidate.categoria] += candidate.efeito_valor
+            if candidate.tipo == "linha" and candidate.tier_desbloqueado >= 2:
+                tier = candidate.tier_desbloqueado
+                if tier not in self.unlocked_tiers:
+                    self.unlocked_tiers.append(tier)
+                    self.tier_unlock_stations[tier] = self.stations_completed
+            self.recompute_bonuses()
             bought.append(candidate.id)
         return bought
 
 
-def simulate_station(bot: Bot, click_rate: float, station_index: int) -> StationResult:
+def simulate_station(bot: Bot, click_rate: float, iteration: int) -> StationResult:
+    station_number = bot.line_station
+    is_boss = station_number % 10 == 0
     duration = bot.station_duration()
     interval = bot.spawn_interval()
-
-    spawn_times: list[float] = [0.0] * bot.initial_passengers()
-    t = interval
-    while t < duration - 1e-9:
-        spawn_times.append(t)
-        t += interval
-
+    spawn_times: list[float] = [] if is_boss else [0.0] * bot.initial_passengers()
+    if not is_boss:
+        t = interval
+        while t < duration - 1e-9:
+            spawn_times.append(t)
+            t += interval
     alive: list[dict[str, Any]] = []
     tickets = 0
     xp_gained = 0
@@ -329,25 +494,28 @@ def simulate_station(bot: Bot, click_rate: float, station_index: int) -> Station
     click_budget = 0.0
     next_spawn = 0
     steps = int(round(duration / CLICK_TICK))
-
+    boss_alive = False
+    if is_boss:
+        highest = max(bot.unlocked_tiers)
+        tier_types = [p for p in bot.data.passengers if p.tier == highest]
+        boss_type = max(tier_types, key=lambda p: p.cliques_base) if tier_types else bot.data.passengers[0]
+        boss_hp = bot.hp_for(boss_type.cliques_base) * bot.data.balance.boss_hp_multiplier
+        boss_tickets = max(1, round(bot.reward_for(boss_type.bilhetes) * bot.data.balance.boss_ticket_multiplier))
+        alive.append({"pos": (0.0, 0.0), "hp": boss_hp, "bilhetes": boss_tickets, "boss": True})
+        spawns_attempted = 1
+        spawns_placed = 1
+        boss_alive = True
     for step in range(steps):
         now = step * CLICK_TICK
-        # 1) Spawns agendados para este instante.
         while next_spawn < len(spawn_times) and spawn_times[next_spawn] <= now + 1e-9:
             next_spawn += 1
             spawns_attempted += 1
             ptype = bot.pick_passenger()
             pos = bot.find_spawn_position(alive)
             if pos is None:
-                continue  # círculo lotado: spawn pulado
+                continue
             spawns_placed += 1
-            alive.append({
-                "pos": pos,
-                "hp": bot.hp_for(ptype.cliques_base, station_index),
-                "bilhetes": bot.reward_for(ptype.bilhetes, station_index),
-            })
-
-        # 2) Cliques acumulados neste tick (dano contínuo).
+            alive.append({"pos": pos, "hp": bot.hp_for(ptype.cliques_base), "bilhetes": bot.reward_for(ptype.bilhetes)})
         click_budget += click_rate * CLICK_TICK
         while click_budget >= 1.0 and alive:
             click_budget -= 1.0
@@ -357,14 +525,36 @@ def simulate_station(bot: Bot, click_rate: float, station_index: int) -> Station
                 alive.remove(target)
                 cleared += 1
                 tickets += target["bilhetes"]
-                xp_gained += int(target["bilhetes"] * bot.data.balance.xp_per_ticket
-                                 * (1.0 + bot.bonuses["xp"]) + 0.5)
-
+                xp_gained += int(target["bilhetes"] * bot.data.balance.xp_per_ticket + 0.5)
+                if target.get("boss"):
+                    boss_alive = False
+                    break
+        if is_boss and not boss_alive:
+            break
+    boss_won = (not is_boss) or (not boss_alive)
     earned = tickets * bot.ticket_value()
     bot.coins += earned
     bot.add_xp(xp_gained)
+    # Conductor XP, linha/boss e progressão.
+    base_xp = 20 + 2 * station_number
+    if is_boss:
+        if boss_won:
+            bot.bosses_defeated.add(station_number)
+            bot.line_station = station_number + 1
+            sig = int(round(base_xp * 0.5))
+        else:
+            bot.line_station = max(1, station_number - 5)
+            base_xp = int(round(base_xp * 0.5))
+    else:
+        bot.line_station = station_number + 1
+    bot.stations_completed += 1
+    bot.best_station = max(bot.best_station, station_number)
+    expected = max(1, min(bot.data.balance.conductor_level_cap, 1 + bot.stations_completed // 4))
+    if bot.conductor_level < expected:
+        base_xp = int(round(base_xp * (1.0 + bot.data.balance.conductor_catchup_bonus)))
+    bot.add_conductor_xp(base_xp)
     return StationResult(
-        station=station_index,
+        station=iteration,
         earned_coins=earned,
         tickets=tickets,
         xp_gained=xp_gained,
@@ -376,6 +566,11 @@ def simulate_station(bot: Bot, click_rate: float, station_index: int) -> Station
         level=bot.level,
         coins_bank=bot.coins,
         unlocked_count=len(bot.unlocked),
+        line_station=station_number,
+        conductor_level=bot.conductor_level,
+        tiers_unlocked=len(bot.unlocked_tiers),
+        boss_station=is_boss,
+        boss_won=boss_won,
     )
 
 
@@ -383,32 +578,15 @@ def apply_scenario(data: GameData, scenario: str) -> GameData:
     if scenario == "atual":
         return data
     if scenario == "custos_2x":
-        # Curva de custo com crescimento 2x: 20 -> 40 -> 80 -> 160 -> 320 -> 640 -> 1280.
-        new_costs = [20, 40, 80, 160, 320, 640, 1280]
-        skills = []
-        for skill in data.skills:
-            tier = int(skill.id.rsplit("_", 1)[1]) - 1
-            skills.append(replace(skill, custo=new_costs[tier]))
+        skills = [replace(s, custo=s.custo * 2) if s.tipo != "regra" else s for s in data.skills]
         return GameData(balance=data.balance, passengers=data.passengers, skills=skills)
     if scenario == "ajuste":
-        # Proposta sugerida em 01-GDD/Balance.md:
-        # custos [20, 40, 80, 160, 320, 640, 1280] + efeitos de forca/valor crescendo com o tier.
-        new_costs = [20, 40, 80, 160, 320, 640, 1280]
-        new_effects = {
-            # efeito do tier n (1..7)
-            "raio": [15, 15, 15, 15, 20, 20, 20],
-            "forca": [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25],
-            "tempo": [2, 2, 2, 2, 3, 3, 3],
-            "valor": [1, 1, 1, 2, 2, 3, 3],
-            "spawn": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
-            "inicio": [1, 1, 1, 1, 1, 1, 1],
-            "xp": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
-        }
         skills = []
-        for skill in data.skills:
-            tier = int(skill.id.rsplit("_", 1)[1])
-            skills.append(replace(skill, custo=new_costs[tier - 1],
-                                  efeito_valor=float(new_effects[skill.categoria][tier - 1])))
+        for s in data.skills:
+            if s.tipo == "indicador":
+                skills.append(replace(s, custo=max(1, int(round(s.custo * 1.5))), efeito_valor=s.efeito_valor * 1.25))
+            else:
+                skills.append(s)
         return GameData(balance=data.balance, passengers=data.passengers, skills=skills)
     raise SystemExit(f"cenário desconhecido: {scenario}")
 
@@ -426,94 +604,63 @@ def run_simulation(data: GameData, click_rate: float, stations: int, seed: int) 
     return results
 
 
-# ---------------------------------------------------------------------------
-# Relatório
-# ---------------------------------------------------------------------------
-
 MILESTONES = [1, 2, 3, 5, 10, 20, 35, 50, 75, 100, 150, 200, 300, 400, 500]
-
-
-def first_station_where(results: list[StationResult], predicate) -> int | None:
-    for result in results:
-        if predicate(result):
-            return result.station
-    return None
 
 
 def print_report(results: list[StationResult], click_rate: float, total_skills: int) -> None:
     print(f"\n=== Taxa de cliques: {click_rate:.1f} cliques/s ===")
-    print(f"{'Estação':>8} | {'Moedas/estação':>14} | {'Bilhetes':>8} | {'Spawns':>8} | {'Nível':>5} | "
-          f"{'Habilidades':>11} | {'Duração':>7} | {'Intervalo':>9}")
-    print("-" * 96)
+    print(f"{'Iter':>5} | {'Linha':>5} | {'Moedas':>8} | {'Bilhetes':>8} | {'Cond':>4} | {'Skills':>6} | {'Tiers':>5} | {'Duração':>7} | {'Intervalo':>9}")
+    print("-" * 92)
     selected = set(MILESTONES)
     selected.add(len(results))
-    for result in results:
-        if result.station in selected:
-            print(f"{result.station:>8} | {result.earned_coins:>14} | {result.tickets:>8} | "
-                  f"{result.spawns_placed:>8} | {result.level:>5} | {result.unlocked_count:>11} | "
-                  f"{result.duration:>6.1f}s | {result.spawn_interval:>8.2f}s")
+    for r in results:
+        if r.station in selected:
+            boss = " BOSS" if r.boss_station else ""
+            if r.boss_station and not r.boss_won:
+                boss += " (falhou)"
+            print(f"{r.station:>5} | {r.line_station:>5}{boss} | {r.earned_coins:>8} | {r.tickets:>8} | "
+                  f"{r.conductor_level:>4} | {r.unlocked_count:>6} | {r.tiers_unlocked:>5} | {r.duration:>6.1f}s | {r.spawn_interval:>8.2f}s")
 
-    def station_of_count(target: int) -> int | None:
-        return first_station_where(results, lambda r: r.unlocked_count >= target)
-
-    categories = total_skills // 7
-    tier1 = station_of_count(categories)
-    tier2 = station_of_count(categories * 2)
-    tier4 = station_of_count(categories * 4)
-    one_category = first_station_where(results, lambda r: _category_maxed(results, r.station))
-    all_skills = station_of_count(total_skills)
-    average_last = sum(r.earned_coins for r in results[-20:]) / min(20, len(results))
-    average_first = sum(r.earned_coins for r in results[:10]) / min(10, len(results))
+    def first_station(predicate) -> int | None:
+        for r in results:
+            if predicate(r):
+                return r.station
+        return None
 
     def fmt(value: int | None) -> str:
         return f"estação {value}" if value is not None else f"não em {len(results)} estações"
 
-    print(f"1ª habilidade comprada:      {fmt(station_of_count(1))}")
-    print(f"Todas do tier 1 ({categories}):      {fmt(tier1)}")
-    print(f"Todas do tier 2 (50):        {fmt(tier2)}")
-    print(f"Todas do tier 4 (300):       {fmt(tier4)}")
-    print(f"1ª categoria completa (7):   {fmt(one_category)}")
-    print(f"Árvore inteira ({total_skills} nós):     {fmt(all_skills)}")
-    print(f"Renda média: primeiras 10 estações = {average_first:.1f}/estação; "
-          f"últimas 20 = {average_last:.1f}/estação (x{average_last / max(1.0, average_first):.1f})")
-
-
-def _category_maxed(results: list[StationResult], up_to_station: int) -> bool:
-    """Verifica se alguma categoria tem 7 nós comprados até a estação informada."""
-    # Reconstruída a partir dos ids comprados nas estações 1..up_to_station.
-    bought: dict[str, int] = {}
-    for result in results[:up_to_station]:
-        for skill_id in result.purchases:
-            category = skill_id.rsplit("_", 1)[0]
-            bought[category] = bought.get(category, 0) + 1
-    return any(count >= 7 for count in bought.values())
+    average_last = sum(r.earned_coins for r in results[-20:]) / min(20, len(results))
+    average_first = sum(r.earned_coins for r in results[:10]) / min(10, len(results))
+    print(f"1ª compra:                   {fmt(first_station(lambda r: r.unlocked_count >= 1))}")
+    print(f"Todas as linhas (Tiers 2-5): {fmt(first_station(lambda r: r.tiers_unlocked >= 5))}")
+    print(f"Primeiro boss:               {fmt(first_station(lambda r: r.boss_station))}")
+    print(f"Skill comprável total:       {total_skills} (indicadores+linhas; regras não modeladas)")
+    print(f"Renda média: primeiras 10 = {average_first:.1f}/estação; últimas 20 = {average_last:.1f}/estação "
+          f"(x{average_last / max(1.0, average_first):.1f})")
+    if results:
+        last = results[-1]
+        print(f"Estado final: linha {last.line_station}, Condutor Nv. {last.conductor_level}, "
+              f"Tiers {last.tiers_unlocked}, skills {last.unlocked_count}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Simulação de balanceamento do TicketRush")
-    parser.add_argument("--stations", type=int, default=300, help="número de estações simuladas")
-    parser.add_argument("--rates", type=str, default="2,3,4", help="taxas de cliques/s separadas por vírgula")
-    parser.add_argument("--scenario", type=str, default="atual",
-                        choices=["atual", "custos_2x", "ajuste"], help="cenário de balanceamento")
-    parser.add_argument("--seed", type=int, default=1234, help="semente do gerador aleatório")
+    parser.add_argument("--stations", type=int, default=300)
+    parser.add_argument("--rates", type=str, default="2,3,4")
+    parser.add_argument("--scenario", type=str, default="atual", choices=["atual", "custos_2x", "ajuste"])
+    parser.add_argument("--seed", type=int, default=1234)
     args = parser.parse_args()
-
     data = apply_scenario(load_game_data(), args.scenario)
-
-    print("TicketRush — simulação de balanceamento")
+    print("TicketRush — simulação de balanceamento (plano v3)")
     print(f"Cenário: {args.scenario} | estações: {args.stations} | semente: {args.seed}")
-    print("Passageiros: " + ", ".join(
-        f"{p.nome} ({p.cliques_base} cliques, {p.bilhetes} bilhete(s), peso {p.spawn_weight:g})"
-        for p in data.passengers))
-    costs = sorted({s.custo for s in data.skills})
-    print("Custos por tier: " + " -> ".join(str(c) for c in costs))
-    print(f"Valor base do bilhete: {data.balance.ticket_value_base} moeda(s) | "
-          f"XP por bilhete: {data.balance.xp_per_ticket:g} | "
-          f"XP para o próximo nível: {data.balance.xp_base_per_level:g} * nível^{data.balance.xp_level_exponent:g}")
-
-    for rate in [float(x) for x in args.rates.split(",") if x.strip()]:
+    print(f"Passageiros: {len(data.passengers)} | Tiers: {len(set(p.tier for p in data.passengers))} | "
+          f"Skills: {len(data.skills)} (indicadores+linhas+regras)")
+    total_skills = sum(1 for s in data.skills if s.tipo in ("indicador", "linha"))
+    for rate_text in args.rates.split(","):
+        rate = float(rate_text)
         results = run_simulation(data, rate, args.stations, args.seed)
-        print_report(results, rate, len(data.skills))
+        print_report(results, rate, total_skills)
 
 
 if __name__ == "__main__":

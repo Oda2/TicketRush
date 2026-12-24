@@ -1,6 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/MainMenu.gd" id="1_menu"]
+[ext_resource type="PackedScene" path="res://scenes/UI/AlbumPanel.tscn" id="2_album"]
+[ext_resource type="PackedScene" path="res://scenes/UI/MetaPanel.tscn" id="3_meta"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu_panel"]
 bg_color = Color(0.085, 0.11, 0.17, 0.98)
@@ -44,31 +46,31 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Panel" type="PanelContainer" parent="Root/Center"]
-custom_minimum_size = Vector2(460, 0)
+custom_minimum_size = Vector2(520, 0)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_menu_panel")
 
 [node name="Margin" type="MarginContainer" parent="Root/Center/Panel"]
 layout_mode = 2
-theme_override_constants/margin_left = 32
-theme_override_constants/margin_top = 32
-theme_override_constants/margin_right = 32
-theme_override_constants/margin_bottom = 32
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 22
 
 [node name="VBox" type="VBoxContainer" parent="Root/Center/Panel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 10
 
 [node name="Title" type="Label" parent="Root/Center/Panel/Margin/VBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 40
+theme_override_font_sizes/font_size = 38
 text = "TicketRush"
 horizontal_alignment = 1
 
 [node name="Subtitle" type="Label" parent="Root/Center/Panel/Margin/VBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.72)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "Clique nos passageiros para embarcá-los no trem e ganhe bilhetes e moedas."
 horizontal_alignment = 1
 autowrap_mode = 3
@@ -80,41 +82,95 @@ theme_override_constants/separation = 12
 [node name="CoinsLabel" type="Label" parent="Root/Center/Panel/Margin/VBox/Stats"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 16
 text = "Moedas: 0"
 horizontal_alignment = 1
 
 [node name="LevelLabel" type="Label" parent="Root/Center/Panel/Margin/VBox/Stats"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 17
-text = "Nível: 1"
+theme_override_font_sizes/font_size = 16
+text = "Condutor: Nv. 1"
 horizontal_alignment = 1
 
 [node name="StationsLabel" type="Label" parent="Root/Center/Panel/Margin/VBox/Stats"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 17
-text = "Estações: 0"
+theme_override_font_sizes/font_size = 16
+text = "Estações: 0 · Selos: 0"
 horizontal_alignment = 1
 
 [node name="StartButton" type="Button" parent="Root/Center/Panel/Margin/VBox"]
-custom_minimum_size = Vector2(0, 54)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 text = "Iniciar Jogo"
 
 [node name="SkillsButton" type="Button" parent="Root/Center/Panel/Margin/VBox"]
-custom_minimum_size = Vector2(0, 54)
+custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 text = "Habilidades"
 
-[node name="ResetButton" type="Button" parent="Root/Center/Panel/Margin/VBox"]
-custom_minimum_size = Vector2(0, 42)
+[node name="ContractsLabel" type="Label" parent="Root/Center/Panel/Margin/VBox"]
 layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.78)
+theme_override_font_sizes/font_size = 12
+text = "Contratos: desbloqueia no Nv. 4"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="RerollContractButton" type="Button" parent="Root/Center/Panel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Rerrolar Contrato Diário"
+
+[node name="ExtraButtons" type="HBoxContainer" parent="Root/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AlbumButton" type="Button" parent="Root/Center/Panel/Margin/VBox/ExtraButtons"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+text = "Álbum"
+clip_text = true
+
+[node name="MetaButton" type="Button" parent="Root/Center/Panel/Margin/VBox/ExtraButtons"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+text = "Meta"
+clip_text = true
+
+[node name="PrestigeButton" type="Button" parent="Root/Center/Panel/Margin/VBox/ExtraButtons"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 16
+text = "Nova Linha"
+clip_text = true
+
+[node name="InfiniteButton" type="Button" parent="Root/Center/Panel/Margin/VBox/ExtraButtons"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 13
+text = "Força Infinita"
+clip_text = true
+
+[node name="ResetButton" type="Button" parent="Root/Center/Panel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
 text = "Reiniciar Progresso"
+
+[node name="AlbumPanel" parent="Root" instance=ExtResource("2_album")]
+
+[node name="MetaPanel" parent="Root" instance=ExtResource("3_meta")]
 
 [node name="ResetDialog" type="ConfirmationDialog" parent="."]
 title = "Reiniciar Progresso"

@@ -1,40 +1,44 @@
 # TicketRush - Clicker/Idle Game
 
-TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriving at a train station to earn tickets and coins. The project has a fully implemented gameplay loop, a 49-node skill tree, 25 passenger types, JSON save persistence, automated smoke tests, and a GitHub Actions pipeline that exports and deploys a Web build.
+TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriving at a train station to earn tickets and coins. The project includes the full issue #3 feature set: a 78-node v3 skill tree gated by Conductor level 1–20, 25 passenger types in 5 tiers, 36 run-only passives (24 percentage passives + 12 rule cards), contracts with a daily contract, prestige/Seals/meta upgrades, album/shiny collection, idle/offline income, JSON save v3 with atomic writes and migration, a balance simulation, and an automated smoke test suite.
 
 ## Gameplay
 
-- **Main menu** with **Iniciar Jogo** (start a station), **Habilidades** (buy upgrades between runs), and **Reiniciar Progresso** (reset coins, skills, level, and stations with confirmation).
+- **Main menu** with **Iniciar Jogo** (start a station), **Habilidades** (skill tree), **Álbum**, **Meta**, **Nova Linha** (prestige), **Força Infinita**, contract list + daily reroll, and **Reiniciar Progresso** (confirmation dialog). Shows coins, **Condutor: Nv. X**, completed stations, and Seals.
 - **Click/tap around passengers**: every click hits all passengers inside the cursor's circular hit radius (the ring follows the mouse).
-- **Continuous combat**: passengers have continuous HP (`cliques_base × 10`) with HP bars and floating damage numbers; **Force skills** multiply click damage by `+25%` per node (multiplicative) and the skill nodes show breakpoints (e.g. `Comum 3→2`).
-- **Crit, combo, and knockback**: every click has a 5% chance for a ×3 critical hit; consecutive hits build a combo (+2% damage per stack up to +50%, reset on an empty click); hits gently group passengers toward the click center. **Ray skills** increase the cursor hit radius.
-- **Earn tickets and XP** when a passenger boards the train. XP starts at 0 every station; each level up pauses the station and offers **3 passive ability choices**.
-- **Passive abilities** are run-only upgrades (24 variations across 5 rarity grades); they stack during the station and reset when the station ends.
-- **Station flow**: stations last `30 s` base; ending a station shows a summary with **Próxima Estação** (continue the run without the menu) or **Menu Principal**.
-- **Passenger tiers and bosses**: the 25 passengers are split into 5 tiers of 5. New saves start with Tier 1 only; each tier unlocks at the boss on stations 10/20/30/40 with a "Novo passageiro na plataforma!" screen, enters at 8% spawn share and ramps to its stage mix over 8 stations. Bosses have ×20 HP and ×5 tickets; losing to a boss moves the line back 5 stations. HP scales ×1.04 and ticket rewards ×1.05 per completed station.
-- **Save**: atomic writes (`.tmp` + rename), automatic `.bak` backup, fallback load from backup, and v1→v2 migration with retroactive tiers.
-- **Initial wave**: each station starts with 4 passengers at once (plus the Start/`inicio` skill bonus).
+- **Continuous combat**: passengers have continuous HP (`cliques_base × 10 × 1.04^stations_completed`) with HP bars and floating damage numbers. Damage is `10 × multiplicador_forca × rule/passive/ infinite bonuses × combo`; **Força** indicator ranks multiply click damage by `+25%` each (multiplicative, up to `1.25^10`). Force tooltips show breakpoints against real station-scaled HP.
+- **Crit, combo, overkill splash, and knockback**: base 5% crit chance for ×3 damage; consecutive hits build combo (+2% damage per stack, cap 25 = +50%, reset on an empty click); hits group passengers toward the click center. Killing a passenger with excess damage splashes 50% of the excess onto other passengers inside the click radius (100% with branch node `punho_5` or rule card `regra_mao_pesada`), without recursion.
+- **Conductor level (1–20)**: persistent across runs and prestige. Stations grant `20 + 2 × line_station` Conductor XP (50% on boss loss, +50% catch-up when below expected level). Even levels grant `+1` specialization point (10 total up to level 20). Rank `r` of every indicator requires Conductor level `2r−1`, a foundation threshold from the other indicators, and coins.
+- **Skill tree v3 (78 nodes)**: 50 indicator ranks (Força, Raio, Tempo, Valor, Fluxo), 4 line nodes that unlock passenger Tiers 2–5, and 24 rule nodes across 3 branches (6 sequential nodes + 2 exclusive capstones each). Rule nodes cost specialization points. Indicators refund 80% via respec; rule/line nodes are preserved. An **Infinite Força** upgrade outside the tree gives +10% damage per level (cost `50 × 1.6^level`, reset on prestige).
+- **Earn tickets and XP** when a passenger boards. Run XP/level are per station; every level up pauses and offers **3 choices**: at most 1 percentage passive, and the rest from unowned rule cards (rule cards stack only once and leave the pool).
+- **Run-only passives**: 24 percentage passives across 5 rarity grades plus 12 rule cards (`CARTA DE REGRA`), all listed in `01-GDD/Passive-Abilities.md`.
+- **Station flow**: stations last `30 s` base; ending a station shows a summary with **Próxima Estação** (continue without the menu) or **Menu Principal**.
+- **Passenger tiers, line, and bosses**: 25 passengers split into 5 tiers of 5. New saves start with Tier 1 only. Boss stations every 10 line stations (10/20/30/40) spawn a single boss (strongest passenger of the highest unlocked tier, HP ×20, tickets ×5); victory records the boss and advances the line, defeat moves the line back 5 stations. Tiers are unlocked by buying the corresponding **line node** in the skill tree after defeating that boss, which opens the "Novo passageiro na plataforma!" modal; a new tier enters at 8% spawn share and ramps to its stage mix over 8 stations (after prestige: half thresholds and 4-station ramp). Ticket rewards scale ×1.05 per completed station.
+- **Contracts and daily**: unlock at Conductor level 4 (or early via `magnata_3`, which adds a 4th slot). Three active contracts including one daily; pool covers boarding tiers/totals, tickets, stations, combo, bosses, spending coins, and clicks. Rewards are coins (+ Seals with `magnata_6` / daily bonus). Daily contract can be rerolled once per day.
+- **Album and shiny**: every boarding increments the passenger's album counter; milestones at 100/1,000 grant +1% permanent income each; complete album (all 25 types) grants ×1.5 income with capstone `magnata_colecionador`. Shiny chance is 1/200 (×5 with `magnata_colecionador`) for ×5 tickets. Locked tiers appear as `???` in the album.
+- **Prestige ("Nova Linha")**: available at best station 50 or Conductor level cap. Grants Seals (`max(1, floor(best/10) + floor(level/2))`), resets coins/indicator ranks/rule nodes/infinite upgrade/line/bosses/contracts, keeps Conductor level/XP, tiers and line nodes, restores specialization points to `floor(level/2) + meta pontos`, raises the Conductor cap by +5, and re-ramps the tier mix twice as fast. Meta upgrades bought with Seals: `renda` (+5% income/level), `pontos` (+1 specialization point), `condutor` (+1 Conductor level), `offline` (+25% offline/level).
+- **Idle/offline**: auto conductors from `maestro_5` (1) / `maestro_orquestra` (3) generate offline tickets: `120/h × 25% × conductors × (1 + 0.25 × (stage−1)) × (1 + 0.25 × meta offline)` (×2 with `magnata_imperio`), clamped to 8 hours; backwards clock yields 0. On load, pending offline tickets are collected via the "Enquanto você estava fora" modal (or automatically with `magnata_imperio`); collecting converts them to coins at the current ticket value.
+- **Save**: v3 JSON with atomic writes (`.tmp` + rename), automatic `.bak` backup, fallback load from backup, 8-hour offline timestamp handling, and migration of v1/v2 saves (old skill IDs mapped to indicator ranks, Spawn+Início merged into Fluxo, 100% XP-category refund, estimated Conductor level, retroactive tiers/bosses/line nodes).
+- **Initial wave**: each station starts with `4 + Fluxo ranks` passengers (Fluxo also reduces spawn interval by 0.10 s per rank).
 - **Bottom spawn area**: passengers spawn in a 300 px radius around the lower center of the screen, kept inside the visible area below the train.
-- **End each station** to convert tickets into coins (`1 ticket = 5 base coins`), auto-save, and return to the main menu with your progress preserved.
-- **Train animation**: the train stays on top of the game (`z_index = 100`) at the top of the screen, enters from above when a station starts, and leaves upward when the station ends.
+- **End each station** to convert tickets into coins, auto-save, and return to the summary/menu with progress preserved.
+- **Train animation**: the train stays on top (`z_index = 100`), enters from above on station start, and leaves upward on station end.
 
-### Skill Tree (49 nodes, 7 categories)
+### Skill Tree v3 (78 nodes)
 
-| Category | Effect per node | Cap at tier 7 |
-|----------|-----------------|---------------|
-| Ray (`raio`) | +15 px cursor hit radius | +105 px (160 px total) |
-| Force (`forca`) | +25% click damage (multiplicative) | ×4.77 damage (1.25^7) |
-| Time (`tempo`) | +2 s station duration | +14 s |
-| Value (`valor`) | +1 coin per ticket | +7 coins/ticket |
-| Spawn (`spawn`) | -0.1 s spawn interval (minimum 0.4 s) | -0.7 s |
-| Start (`inicio`) | +1 passenger in the initial wave | +7 passengers (11 total) |
-| XP (`xp`) | +10% XP per ticket | +70% XP |
+| Group | Count | Cost | Notes |
+|-------|-------|------|-------|
+| Indicators | 5 × 10 ranks = 50 | Coins (Força I 12, Raio I 31, Tempo I 24, Valor I 28, Fluxo I 10, up to 5,700) | Effects: Força +25% dmg (mult.), Raio +15 px, Tempo +2 s, Valor +1 coin/ticket, Fluxo −0.10 s spawn +1 initial passenger. Rank `r` needs Nv. `2r−1`, foundation threshold and previous rank. |
+| Line nodes | 4 | 120 / 350 / 900 / 3,500 | Unlock Tiers 2–5; require boss 10/20/30/40, level 5/9/13/17 and foundation 6/12/19/23. |
+| Rule branches | 3 × 8 = 24 | 1 specialization point each | Punho de Ferro (damage/crit/knockback/splash/Terremoto or Executor), Maestro (ray/spawn/combo/auto conductors/Hora do Rush or Orquestra), Magnata (valor/XP/contracts/golden passenger/Império or Colecionador). |
+
+Foundation thresholds for indicator ranks I–X: `[0, 2, 4, 6, 9, 12, 15, 19, 23, 27]` points from the other four indicators (each capped at target rank), plus width checks at ranks IV and VII. See `01-GDD/Skill-Tree.md` for full tables and migration details.
 
 ### Passenger Types
 
-- **25 passenger types** defined as `.tres` resources and wired into the station spawn pool.
-- Each type has base clicks, ticket reward, spawn weight, color, and a 2D character sprite (Soldier/Orc pixel-art variants from `assets/sprites/passengers/`).
-- Spawn weights determine how often each type appears; rare passengers give more tickets but require more clicks.
+- **25 passenger types** defined as `.tres` resources, grouped into 5 tiers of 5 and wired into the station spawn pool.
+- Each type has base clicks, ticket reward, spawn weight, tier, color, and a 2D character sprite from `assets/sprites/passengers/`.
+- Tier selection uses the mix/ramp weights; type selection uses `spawn_weight` normalized within the chosen tier. Bosses, golden passengers (`magnata_5`, ×10 tickets every 5 s), and shinies (1/200, ×5 tickets) modify spawning/rewards.
 
 ## Requirements
 
@@ -57,20 +61,20 @@ godot --path .
 
 ## Tests
 
-The smoke test covers the skill catalog, economy/XP, skill purchases and effects, save/load, and Main/Station/HUD/SkillTree integration:
+The smoke test covers the full feature set (catalog, economy/combat, Conductor curve, tree v3 gates/respec/rules/capstones, save atomic/backup/migration, tiers/ramp, line/boss rules, rule cards/splash, contracts/prestige/album/shiny/offline, and Main/Station/HUD/SkillTree/menu integration):
 
 ```bash
 godot --headless --path . --import
 godot --headless --path . res://tests/SmokeTest.tscn
 ```
 
-The smoke test writes to and deletes the real save file at `user://save.json`.
+The smoke test uses an isolated save path (`user://smoke_test_save.json`) and deletes it, so the real save at `user://save.json` is untouched.
 
 ## CI/CD
 
 GitHub Actions workflows use Godot 4.3 stable:
 
-- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 257-check smoke test.
+- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 300-check smoke test.
 - **`.github/workflows/release.yml`**: runs only when a tag is pushed (for example `v1.0.0`). It runs the CI tests, exports the Web build using the `Web` preset in `export_presets.cfg`, and deploys `build/` to the `gh-pages` branch.
 
 To enable GitHub Pages, configure the repository to serve from the `gh-pages` branch (`/` root). The deployed build lives at `https://<user>.github.io/TicketRush/`.
@@ -92,29 +96,29 @@ godot --headless --path . --export-release "Web" build/index.html
 
 - **Mouse**: move the cursor to position the hit radius ring; **left click** hits all passengers inside the ring.
 - **Touch**: tap to hit all passengers inside the hit radius around the touch position.
-- **Main menu**: **Iniciar Jogo** starts a station; **Habilidades** opens the skill tree (unavailable during a station); **Reiniciar Progresso** asks for confirmation and wipes the save/progress.
+- **Main menu**: **Iniciar Jogo** starts a station; **Habilidades** opens the skill tree (unavailable during a station); **Álbum**/**Meta** open their panels; **Nova Linha** prestiges when available; **Força Infinita** buys the infinite upgrade; **Reiniciar Progresso** asks for confirmation and wipes the save/progress.
 - **Station summary**: **Próxima Estação** starts the next station immediately; **Menu Principal** returns to the main menu.
 
 ## Project Structure
 
 ```text
 .
-├── 01-GDD/                 # Balance and design documentation
+├── 01-GDD/                 # Design, balance, systems, and tree documentation
 ├── 02-Code/                # Script and test documentation
 ├── 05-Devlog/              # Development log
 ├── assets/
 │   ├── audio/              # Generated WAV sound effects
-│   ├── icons/              # Generated skill icons (and legacy passenger SVGs)
+│   ├── icons/              # Generated skill/indicator icons
 │   └── sprites/            # Character PNGs and train sprite
 ├── resources/
 │   ├── balance.tres        # BalanceData resource
-│   ├── passengers/         # 25 PassengerData resources
-│   ├── passives/           # 24 run-only PassiveData resources
-│   └── skills/             # 49 SkillData resources (7 categories x 7 tiers)
-├── scenes/                 # Main, MainMenu, Station, Train, Passenger, SkillTree, UI (HUD, SkillNode, StationTimer, PassiveChoice, StationSummary)
-├── scripts/                # GDScript game logic and simulation tool
-├── tests/                  # SmokeTest scene and script
-├── tools/                  # Procedural asset and resource generators
+│   ├── passengers/         # 25 PassengerData resources (5 tiers)
+│   ├── passives/           # 36 run-only PassiveData resources (24 % + 12 rule cards)
+│   └── skills/             # 78 SkillData resources (50 indicators + 4 line + 24 rule)
+├── scenes/                 # Main, MainMenu, Station, Train, Passenger, SkillTree, UI panels
+├── scripts/                # GDScript game logic and Python balance simulation
+├── tests/                  # SmokeTest scene and script (300 checks)
+├── tools/                  # Procedural asset, icon, and resource generators
 ├── export_presets.cfg      # Web export preset
 └── project.godot           # Godot 4.3 project configuration
 ```
@@ -122,11 +126,12 @@ godot --headless --path . --export-release "Web" build/index.html
 ## Documentation
 
 - [Design Summary](01-GDD/Design-Summary.md): knowledge base index and architecture overview.
-- [Line and Tiers](01-GDD/Line-and-Tiers.md): passenger tiers, spawn mix/ramp, bosses, save v2/migration.
-- [Mechanics](01-GDD/Mechanics.md): core loop, station flow, UI, save system.
-- [Passenger Types](01-GDD/Passenger-Types.md): full passenger table and spawning rules.
-- [Skill Tree](01-GDD/Skill-Tree.md): permanent coin-based categories, tiers, costs, and effects.
-- [Passive Abilities](01-GDD/Passive-Abilities.md): run-only level-up passives, rarities, weights, and formulas.
+- [Mechanics](01-GDD/Mechanics.md): core loop, station flow, combat, UI, save system.
+- [Skill Tree](01-GDD/Skill-Tree.md): v3 indicators, foundation gates, line nodes, rule branches, respec, migration.
+- [Conductor, Tree, Rule Cards, Contracts, Prestige, Album, Offline](01-GDD/Conductor-Tree-and-Meta.md): blocks 5–15 summary.
+- [Line and Tiers](01-GDD/Line-and-Tiers.md): passenger tiers, spawn mix/ramp, bosses, re-ramp, save v3/migration.
+- [Passive Abilities](01-GDD/Passive-Abilities.md): percentage passives, rule cards, rarities, weights, selection rules.
+- [Passenger Types](01-GDD/Passenger-Types.md): full passenger table, tiers, and spawning rules.
 - [Balance](01-GDD/Balance.md): formulas, constants, and simulation results.
 - [Scripts](02-Code/Scripts.md): script responsibilities and test coverage.
 - [Devlog](05-Devlog/Devlog.md): chronological development notes.
@@ -149,7 +154,7 @@ License-safe places to download 2D character assets:
 
 ## Notes
 
-- In-game UI strings and domain identifiers currently use Portuguese terms (for example `bilhetes`, `cliques_base`, `Moedas`), while the documentation is maintained in English.
+- In-game UI strings and domain identifiers use Portuguese terms (for example `bilhetes`, `cliques_base`, `Moedas`, `Condutor`), while the documentation is maintained in English.
 - Balance values live in `resources/balance.tres`, passenger values in `resources/passengers/*.tres`, and skill values in `resources/skills/*.tres`. Regenerate them with `python3 tools/gen_resources.py`; regenerate icons and audio with `python3 tools/gen_assets.py`.
 
 ## License

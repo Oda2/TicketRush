@@ -9,6 +9,7 @@ id = "raio_foco_leve"
 nome = "Foco Leve"
 descricao = "Aumenta o raio de acerto em +4%."
 categoria = "raio"
+tipo = "percentual"
 raridade = "comum"
 peso = 100.0
 efeito_valor = 0.04
