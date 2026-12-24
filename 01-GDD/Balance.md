@@ -1,0 +1,131 @@
+# Balance - TicketRush
+
+## Base Conversion
+
+- `1 ticket = 5 coins` (`ticket_value_base = 5`).
+- Effective value in `GameManager`: `ticket_value = ticket_value_base + bonus_valor`.
+
+## Force Formula
+
+- `cliques_necessarios = max(1, cliques_base - bonus_forca)`.
+- `bonus_forca` is the sum of `efeito_valor` (1 per node) from unlocked `forca` skills.
+- Minimum of 1 click is always required, even with excessive bonuses.
+
+## XP Level Curve
+
+- Base XP for level 1 to level 2: `100` points.
+- Formula: `xp_para_proximo = max(1, round(xp_base_per_level * nivel ^ xp_level_exponent))`.
+- `resources/balance.tres` values: `xp_base_per_level = 100`, `xp_level_exponent = 1.0` (linear).
+- On level up, the requirement is subtracted from XP and `level_changed` is emitted; `xp_changed` emits after processing.
+
+## Skill Tree Cost Curve
+
+- Tier 1 node cost: `20` coins.
+- Cost curve: `20 -> 50 -> 120 -> 300 -> 750 -> 1800 -> 4500`.
+- Costs by tier (1 to 7): `[20, 50, 120, 300, 750, 1800, 4500]`.
+- Prerequisites: each node at tier `i` requires the tier `i-1` node of the same category (tier 1 has no prerequisite).
+- Each category costs `7540` coins to complete; all 42 nodes cost `45240` coins.
+
+## Effects by Category
+
+All tiers in a category apply the same flat effect value; see `Skill-Tree.md` for per-tier tables.
+
+### Ray (`bonus_raio`)
+
+- Each node adds `15 px` to spawn radius.
+- Example: 4 unlocked nodes -> `bonus_raio = 60 px`.
+- Effective spawn radius: `max(10.0, 150.0 + bonus_raio)`.
+
+### Force (`bonus_forca`)
+
+- Each node reduces required clicks by `1`.
+- Example: 3 unlocked nodes -> `bonus_forca = 3`.
+- Example: passenger with `cliques_base = 6` needs `3` clicks with 3 Force upgrades.
+
+### Time (`bonus_tempo`)
+
+- Each node adds `2` seconds to station duration.
+- Example: 2 unlocked nodes -> `bonus_tempo = 4.0 s`.
+- Effective duration: `max(3.0, 10.0 + bonus_tempo)`.
+
+### Value (`bonus_valor`)
+
+- Each node adds `1` coin per ticket.
+- Example: 2 unlocked nodes -> `bonus_valor = 2`.
+- `ticket_value = 5 + bonus_valor`.
+
+### Spawn (`bonus_spawn`)
+
+- Each node reduces the spawn interval by `0.10 s`.
+- Example: 5 unlocked nodes -> `bonus_spawn = 0.5 s`.
+- Effective interval: `max(0.4, 1.2 - bonus_spawn)`.
+
+### XP (`bonus_xp`)
+
+- Each node adds `10%` XP per ticket.
+- Example: 3 unlocked nodes -> `bonus_xp = 0.3` (`30%`).
+- XP per ticket: `round(10 * (1 + bonus_xp))`.
+
+## Balance Simulation (`scripts/sim.py`)
+
+The simulation reads the real `.tres` resources and models clicks, spawn placement, station timing, skill purchases, XP, and leveling.
+
+Run from the project root:
+
+```bash
+python3 scripts/sim.py --scenario atual --stations 300 --rates 3
+```
+
+### Results: 3 clicks/s, 300 stations, seed 1234 (current scenario)
+
+- Skill progression:
+  - First skill purchased: station 1.
+  - All six tier-1 nodes (`20` coins each): station 2.
+  - All tier-2 nodes (`50` coins each): station 5.
+  - All tier-4 nodes (`300` coins each): station 15.
+  - First category completed (7 nodes): station 46.
+  - Entire tree (42 nodes): station 69.
+- Income:
+  - Average first 10 stations: `165.8` coins/station.
+  - Average last 20 stations: `1165.2` coins/station.
+  - Growth factor: `x7.0`.
+- Effective values at the end:
+  - Station duration: `10 s -> 24 s` (`+14 s` from Time).
+  - Spawn interval: `1.2 s -> 0.5 s` (`-0.7 s` from Spawn).
+  - Ticket value: `5 -> 12` coins (`+7` from Value).
+  - Level at station 300: `94` (XP accumulation under the linear curve).
+
+### Alternative scenarios
+
+- `custos_2x`: costs changed to `[20, 40, 80, 160, 320, 640, 1280]` for slower progression.
+- `ajuste`: doubled-growth costs plus tier-scaling effects:
+  - Ray: `[15, 15, 15, 15, 20, 20, 20]` px
+  - Force: `[1, 1, 1, 1, 2, 2, 2]` clicks
+  - Time: `[2, 2, 2, 2, 3, 3, 3]` s
+  - Value: `[1, 1, 1, 2, 2, 3, 3]` coins/ticket
+  - Spawn: `[0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]` s
+  - XP: `[0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]`
+- These scenarios are simulation-only proposals; the shipped resources use the current flat curve.
+
+## Passenger Summary
+
+| Group | IDs | Clicks (base) | Tickets | Weight |
+|-------|-----|---------------|---------|--------|
+| Base | `comum`, `forte`, `elite`, `lendario` | 3-24 | 1-15 | 60-2 |
+| Common variants | `comum_veloz`, `comum_solteiro`, `comum_pacifico`, `estudante` | 2-5 | 1 | 50-80 |
+| Worker variants | `trabalhador`, `viajante`, `negociador`, `turista` | 4-7 | 2-3 | 25-45 |
+| Elite variants | `empresario`, `celebridade`, `atleta`, `artista` | 8-11 | 4-5 | 12-20 |
+| Legendary variants | `gancho_principal`, `vip_ultimate`, `lenda_viva`, `high_roller` | 15-30 | 8-20 | 2-8 |
+| Specials | `mega_sorte`, `peregrino`, `empreendedor`, `artista_plastico`, `digital_nomad` | 3-50 | 1-30 | 1-48 |
+
+- Full stats and spawn probabilities are in `Passenger-Types.md`.
+- Rare passengers award more tickets but require more clicks; total spawn weight across all 25 types is `695`.
+
+## Related Documentation
+
+- [Mechanics.md](Mechanics.md): core loop and station flow.
+- [Passenger-Types.md](Passenger-Types.md): detailed passenger definitions.
+- [Skill-Tree.md](Skill-Tree.md): categories, tiers, costs, and effects.
+- [Scripts.md](../02-Code/Scripts.md): implementation details and tests.
+- [Devlog.md](../05-Devlog/Devlog.md): development log.
+- `scripts/sim.py`: balance simulation tool.

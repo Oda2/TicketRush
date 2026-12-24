@@ -1,0 +1,89 @@
+[gd_scene load_steps=32 format=3]
+
+[ext_resource type="Script" path="res://scripts/Station.gd" id="1_station"]
+[ext_resource type="PackedScene" path="res://scenes/Passenger.tscn" id="2_passenger"]
+[ext_resource type="Script" path="res://scripts/PassengerData.gd" id="3_passenger_data"]
+[ext_resource type="Resource" path="res://resources/passengers/comum.tres" id="4_comum"]
+[ext_resource type="Resource" path="res://resources/passengers/forte.tres" id="5_forte"]
+[ext_resource type="Resource" path="res://resources/passengers/elite.tres" id="6_elite"]
+[ext_resource type="Resource" path="res://resources/passengers/lendario.tres" id="7_lendario"]
+[ext_resource type="Resource" path="res://resources/passengers/comum_veloz.tres" id="8_comum_veloz"]
+[ext_resource type="Resource" path="res://resources/passengers/comum_solteiro.tres" id="9_comum_solteiro"]
+[ext_resource type="Resource" path="res://resources/passengers/comum_pacifico.tres" id="10_comum_pacifico"]
+[ext_resource type="Resource" path="res://resources/passengers/estudante.tres" id="11_estudante"]
+[ext_resource type="Resource" path="res://resources/passengers/trabalhador.tres" id="12_trabalhador"]
+[ext_resource type="Resource" path="res://resources/passengers/viajante.tres" id="13_viajante"]
+[ext_resource type="Resource" path="res://resources/passengers/negociador.tres" id="14_negociador"]
+[ext_resource type="Resource" path="res://resources/passengers/turista.tres" id="15_turista"]
+[ext_resource type="Resource" path="res://resources/passengers/empresario.tres" id="16_empresario"]
+[ext_resource type="Resource" path="res://resources/passengers/celebridade.tres" id="17_celebridade"]
+[ext_resource type="Resource" path="res://resources/passengers/atleta.tres" id="18_atleta"]
+[ext_resource type="Resource" path="res://resources/passengers/artista.tres" id="19_artista"]
+[ext_resource type="Resource" path="res://resources/passengers/gancho_principal.tres" id="20_gancho_principal"]
+[ext_resource type="Resource" path="res://resources/passengers/vip_ultimate.tres" id="21_vip_ultimate"]
+[ext_resource type="Resource" path="res://resources/passengers/lenda_viva.tres" id="22_lenda_viva"]
+[ext_resource type="Resource" path="res://resources/passengers/high_roller.tres" id="23_high_roller"]
+[ext_resource type="Resource" path="res://resources/passengers/mega_sorte.tres" id="24_mega_sorte"]
+[ext_resource type="Resource" path="res://resources/passengers/peregrino.tres" id="25_peregrino"]
+[ext_resource type="Resource" path="res://resources/passengers/empreendedor.tres" id="26_empreendedor"]
+[ext_resource type="Resource" path="res://resources/passengers/artista_plastico.tres" id="27_artista_plastico"]
+[ext_resource type="Resource" path="res://resources/passengers/digital_nomad.tres" id="28_digital_nomad"]
+[ext_resource type="AudioStream" path="res://assets/audio/click.wav" id="29_click"]
+[ext_resource type="AudioStream" path="res://assets/audio/board.wav" id="30_board"]
+[ext_resource type="AudioStream" path="res://assets/audio/station_end.wav" id="31_station_end"]
+
+[node name="Station" type="Node2D"]
+script = ExtResource("1_station")
+duracao = 10.0
+raio_spawn = 150.0
+intervalo_spawn = 1.2
+passenger_scene = ExtResource("2_passenger")
+passageiros_disponiveis = Array[ExtResource("3_passenger_data")]([ExtResource("4_comum"), ExtResource("5_forte"), ExtResource("6_elite"), ExtResource("7_lendario"), ExtResource("8_comum_veloz"), ExtResource("9_comum_solteiro"), ExtResource("10_comum_pacifico"), ExtResource("11_estudante"), ExtResource("12_trabalhador"), ExtResource("13_viajante"), ExtResource("14_negociador"), ExtResource("15_turista"), ExtResource("16_empresario"), ExtResource("17_celebridade"), ExtResource("18_atleta"), ExtResource("19_artista"), ExtResource("20_gancho_principal"), ExtResource("21_vip_ultimate"), ExtResource("22_lenda_viva"), ExtResource("23_high_roller"), ExtResource("24_mega_sorte"), ExtResource("25_peregrino"), ExtResource("26_empreendedor"), ExtResource("27_artista_plastico"), ExtResource("28_digital_nomad")])
+distancia_minima = 74.0
+max_tentativas_spawn = 24
+
+[node name="Platform" type="Polygon2D" parent="."]
+color = Color(0.11, 0.15, 0.23, 0.95)
+polygon = PackedVector2Array(332.0, -8.0, 328.6, 32.1, 318.6, 71.4, 302.0, 109.1, 279.3, 144.5, 250.9, 176.7, 217.4, 205.1, 179.5, 229.2, 137.9, 248.5, 93.5, 262.6, 47.2, 271.1, 0.0, 274.0, -47.2, 271.1, -93.5, 262.6, -137.9, 248.5, -179.5, 229.2, -217.4, 205.1, -250.9, 176.7, -279.3, 144.5, -302.0, 109.1, -318.6, 71.4, -328.6, 32.1, -332.0, -8.0, -328.6, -48.1, -318.6, -87.4, -302.0, -125.1, -279.3, -160.5, -250.9, -192.7, -217.4, -221.1, -179.5, -245.2, -137.9, -264.5, -93.5, -278.6, -47.2, -287.1, -0.0, -290.0, 47.2, -287.1, 93.5, -278.6, 137.9, -264.5, 179.5, -245.2, 217.4, -221.1, 250.9, -192.7, 279.3, -160.5, 302.0, -125.1, 318.6, -87.4, 328.6, -48.1)
+
+[node name="SpawnRing" type="Line2D" parent="."]
+points = PackedVector2Array(150.0, 0.0, 149.3, 14.7, 147.1, 29.3, 143.5, 43.5, 138.6, 57.4, 132.3, 70.7, 124.7, 83.3, 116.0, 95.2, 106.1, 106.1, 95.2, 116.0, 83.3, 124.7, 70.7, 132.3, 57.4, 138.6, 43.5, 143.5, 29.3, 147.1, 14.7, 149.3, 0.0, 150.0, -14.7, 149.3, -29.3, 147.1, -43.5, 143.5, -57.4, 138.6, -70.7, 132.3, -83.3, 124.7, -95.2, 116.0, -106.1, 106.1, -116.0, 95.2, -124.7, 83.3, -132.3, 70.7, -138.6, 57.4, -143.5, 43.5, -147.1, 29.3, -149.3, 14.7, -150.0, 0.0, -149.3, -14.7, -147.1, -29.3, -143.5, -43.5, -138.6, -57.4, -132.3, -70.7, -124.7, -83.3, -116.0, -95.2, -106.1, -106.1, -95.2, -116.0, -83.3, -124.7, -70.7, -132.3, -57.4, -138.6, -43.5, -143.5, -29.3, -147.1, -14.7, -149.3, -0.0, -150.0, 14.7, -149.3, 29.3, -147.1, 43.5, -143.5, 57.4, -138.6, 70.7, -132.3, 83.3, -124.7, 95.2, -116.0, 106.1, -106.1, 116.0, -95.2, 124.7, -83.3, 132.3, -70.7, 138.6, -57.4, 143.5, -43.5, 147.1, -29.3, 149.3, -14.7)
+width = 3.0
+default_color = Color(0.45, 0.72, 1, 0.4)
+closed = true
+
+[node name="StationLabel" type="Label" parent="."]
+offset_left = -80.0
+offset_top = -312.0
+offset_right = 80.0
+offset_bottom = -286.0
+theme_override_colors/font_color = Color(0.6, 0.72, 0.92, 0.6)
+theme_override_font_sizes/font_size = 16
+text = "ESTAÇÃO"
+horizontal_alignment = 1
+
+[node name="Passengers" type="Node2D" parent="."]
+
+[node name="TrainConnector" type="Node2D" parent="."]
+
+[node name="StationTimer" type="Timer" parent="."]
+wait_time = 10.0
+one_shot = true
+
+[node name="SpawnTimer" type="Timer" parent="."]
+wait_time = 1.2
+
+[node name="ClickPlayer" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("29_click")
+volume_db = -6.0
+
+[node name="BoardPlayer" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("30_board")
+volume_db = -3.0
+
+[node name="StationEndPlayer" type="AudioStreamPlayer" parent="."]
+stream = ExtResource("31_station_end")
+volume_db = -2.0
+
+[connection signal="timeout" from="StationTimer" to="." method="_on_station_timer_timeout"]
+[connection signal="timeout" from="SpawnTimer" to="." method="_on_spawn_timer_timeout"]

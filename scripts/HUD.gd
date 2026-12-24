@@ -1,0 +1,61 @@
+class_name HUD
+extends CanvasLayer
+## HUD: exibe moedas, bilhetes, XP, nível e o timer da estação.
+## Escuta os sinais do GameManager (nunca altera o estado diretamente).
+## O timer é atualizado pelo Main via update_station_timer().
+
+## Emitido quando o jogador pede para abrir a árvore de habilidades.
+signal skill_tree_requested
+
+@onready var _coins_label: Label = $Root/TopBar/Margin/Row/CoinsLabel
+@onready var _tickets_label: Label = $Root/TopBar/Margin/Row/TicketsLabel
+@onready var _level_label: Label = $Root/TopBar/Margin/Row/LevelLabel
+@onready var _xp_label: Label = $Root/TopBar/Margin/Row/XpLabel
+@onready var _station_timer: StationTimer = $Root/TopBar/Margin/Row/StationTimer
+
+
+func _ready() -> void:
+	GameManager.coins_changed.connect(_on_coins_changed)
+	GameManager.tickets_changed.connect(_on_tickets_changed)
+	GameManager.xp_changed.connect(_on_xp_changed)
+	GameManager.level_changed.connect(_on_level_changed)
+	_refresh_all()
+
+
+## Atualiza todos os labels com o estado atual do GameManager.
+func _refresh_all() -> void:
+	_on_coins_changed(GameManager.coins)
+	_on_tickets_changed(GameManager.tickets)
+	_on_level_changed(GameManager.level)
+	_refresh_xp()
+	_station_timer.set_time(0.0, 0.0)
+
+
+## Atualiza o widget de timer da estação (chamado pelo Main).
+func update_station_timer(remaining: float, total: float) -> void:
+	_station_timer.set_time(remaining, total)
+
+
+func _on_coins_changed(value: int) -> void:
+	_coins_label.text = "Moedas: %d" % value
+
+
+func _on_tickets_changed(value: int) -> void:
+	_tickets_label.text = "Bilhetes: %d" % value
+
+
+func _on_xp_changed(_value: int) -> void:
+	_refresh_xp()
+
+
+func _on_level_changed(value: int) -> void:
+	_level_label.text = "Nível: %d" % value
+	_refresh_xp()
+
+
+func _refresh_xp() -> void:
+	_xp_label.text = "XP: %d / %d" % [GameManager.xp, GameManager.get_xp_para_proximo_nivel()]
+
+
+func _on_skills_button_pressed() -> void:
+	skill_tree_requested.emit()

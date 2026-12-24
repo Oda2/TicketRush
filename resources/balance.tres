@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="BalanceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/BalanceData.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+ticket_value_base = 5
+xp_per_ticket = 10
+xp_base_per_level = 100
+xp_level_exponent = 1.0
+spawn_interval_min = 0.4
+station_duration_min = 3.0

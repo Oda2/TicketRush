@@ -1,0 +1,79 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/HUD.gd" id="1_hud"]
+[ext_resource type="PackedScene" path="res://scenes/UI/StationTimer.tscn" id="2_timer"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_topbar"]
+bg_color = Color(0.07, 0.095, 0.15, 0.95)
+border_width_bottom = 2
+border_color = Color(0.3, 0.5, 0.85, 0.55)
+
+[node name="HUD" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_hud")
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopBar" type="PanelContainer" parent="Root"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 64.0
+grow_horizontal = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_topbar")
+
+[node name="Margin" type="MarginContainer" parent="Root/TopBar"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 8
+
+[node name="Row" type="HBoxContainer" parent="Root/TopBar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="CoinsLabel" type="Label" parent="Root/TopBar/Margin/Row"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "Moedas: 0"
+
+[node name="TicketsLabel" type="Label" parent="Root/TopBar/Margin/Row"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "Bilhetes: 0"
+
+[node name="XpLabel" type="Label" parent="Root/TopBar/Margin/Row"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "XP: 0 / 100"
+
+[node name="LevelLabel" type="Label" parent="Root/TopBar/Margin/Row"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 19
+text = "Nível: 1"
+
+[node name="Spacer" type="Control" parent="Root/TopBar/Margin/Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="StationTimer" parent="Root/TopBar/Margin/Row" instance=ExtResource("2_timer")]
+custom_minimum_size = Vector2(220, 44)
+layout_mode = 2
+size_flags_vertical = 4
+
+[node name="SkillsButton" type="Button" parent="Root/TopBar/Margin/Row"]
+custom_minimum_size = Vector2(140, 40)
+layout_mode = 2
+size_flags_vertical = 4
+text = "Habilidades"
+
+[connection signal="pressed" from="Root/TopBar/Margin/Row/SkillsButton" to="." method="_on_skills_button_pressed"]

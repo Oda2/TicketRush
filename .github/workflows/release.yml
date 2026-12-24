@@ -1,0 +1,97 @@
+name: Web Build & GitHub Pages Deploy
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.3-stable
+  GODOT_BIN: /usr/local/bin/godot
+  EXPORT_PRESET: Web
+  EXPORT_DIR: build
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  build-and-deploy:
+    name: Build Web and deploy to GitHub Pages
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot binary
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot/Godot_v4.3-stable_linux.x86_64
+          key: godot-${{ runner.os }}-4.3-stable
+
+      - name: Download Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/godot"
+          curl -fsSL -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d "$HOME/godot"
+          chmod +x "$HOME/godot/Godot_v4.3-stable_linux.x86_64"
+
+      - name: Cache Godot Web export templates
+        id: cache-templates
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/4.3.stable
+          key: godot-templates-${{ runner.os }}-4.3-stable-web
+
+      - name: Download Godot Web export templates
+        if: steps.cache-templates.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/export_templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.3.stable"
+          unzip -q -j /tmp/export_templates.tpz 'templates/web*' 'templates/version.txt' \
+            -d "$HOME/.local/share/godot/export_templates/4.3.stable"
+          ls -la "$HOME/.local/share/godot/export_templates/4.3.stable"
+
+      - name: Install Godot on PATH
+        run: |
+          set -euo pipefail
+          chmod +x "$HOME/godot/Godot_v4.3-stable_linux.x86_64"
+          sudo ln -sf "$HOME/godot/Godot_v4.3-stable_linux.x86_64" "$GODOT_BIN"
+          godot --version
+
+      - name: Import Godot project
+        run: godot --headless --path . --import
+
+      - name: Export Web build
+        run: |
+          set -euo pipefail
+          rm -rf "$EXPORT_DIR"
+          mkdir -p "$EXPORT_DIR"
+          godot --headless --path . --export-release "$EXPORT_PRESET" "$EXPORT_DIR/index.html"
+          test -f "$EXPORT_DIR/index.html"
+          test -f "$EXPORT_DIR/index.pck"
+          test -f "$EXPORT_DIR/index.wasm"
+          touch "$EXPORT_DIR/.nojekyll"
+          ls -la "$EXPORT_DIR"
+
+      - name: Deploy to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./build
+          publish_branch: gh-pages
+          force_orphan: true
+          commit_message: "Deploy Godot Web build (${{ github.sha }})"

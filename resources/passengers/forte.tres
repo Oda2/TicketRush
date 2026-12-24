@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="PassengerData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/PassengerData.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/icons/passenger_forte.svg" id="2_sprite"]
+
+[resource]
+script = ExtResource("1_script")
+nome = "Forte"
+cliques_base = 6
+bilhetes = 2
+spawn_weight = 28.0
+cor = Color(0.929, 0.490, 0.192, 1)
+sprite = ExtResource("2_sprite")

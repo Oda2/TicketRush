@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/SkillData.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/icons/skill_tempo.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "tempo_4"
+nome = "Tempo IV"
+categoria = "tempo"
+custo = 300
+efeito_valor = 2.0
+pre_requisito = Array[String](["tempo_3"])
+icone = ExtResource("2_icon")
+descricao = "Aumenta a duração da estação em +2 s."

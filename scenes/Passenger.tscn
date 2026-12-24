@@ -1,0 +1,49 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/Passenger.gd" id="1_passenger"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 36.0
+
+[node name="Passenger" type="Area2D"]
+script = ExtResource("1_passenger")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Body" type="Polygon2D" parent="Visual"]
+color = Color(0.357, 0.608, 0.835, 1)
+polygon = PackedVector2Array(34.0, 0.0, 33.1, 7.6, 30.6, 14.8, 26.6, 21.2, 21.2, 26.6, 14.8, 30.6, 7.6, 33.1, 0.0, 34.0, -7.6, 33.1, -14.8, 30.6, -21.2, 26.6, -26.6, 21.2, -30.6, 14.8, -33.1, 7.6, -34.0, 0.0, -33.1, -7.6, -30.6, -14.8, -26.6, -21.2, -21.2, -26.6, -14.8, -30.6, -7.6, -33.1, -0.0, -34.0, 7.6, -33.1, 14.8, -30.6, 21.2, -26.6, 26.6, -21.2, 30.6, -14.8, 33.1, -7.6)
+
+[node name="Sprite" type="Sprite2D" parent="Visual"]
+visible = false
+scale = Vector2(0.72, 0.72)
+
+[node name="HpLabel" type="Label" parent="Visual"]
+offset_left = -34.0
+offset_top = -24.0
+offset_right = 34.0
+offset_bottom = 24.0
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0.04, 0.06, 0.1, 0.95)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 26
+text = "3"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="NameLabel" type="Label" parent="Visual"]
+offset_left = -76.0
+offset_top = 34.0
+offset_right = 76.0
+offset_bottom = 56.0
+theme_override_colors/font_outline_color = Color(0.04, 0.06, 0.1, 0.95)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 14
+text = "Comum"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[connection signal="input_event" from="." to="." method="_on_input_event"]

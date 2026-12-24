@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="PassengerData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/PassengerData.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/icons/passenger_celebridade.svg" id="2_sprite"]
+
+[resource]
+script = ExtResource("1_script")
+nome = "Celebridade"
+cliques_base = 10
+bilhetes = 5
+spawn_weight = 15.0
+cor = Color(1.000, 0.835, 0.502, 1)
+sprite = ExtResource("2_sprite")

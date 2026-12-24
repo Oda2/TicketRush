@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="PassengerData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/PassengerData.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/icons/passenger_gancho_principal.svg" id="2_sprite"]
+
+[resource]
+script = ExtResource("1_script")
+nome = "Gancho Principal"
+cliques_base = 15
+bilhetes = 8
+spawn_weight = 8.0
+cor = Color(1.000, 0.549, 0.549, 1)
+sprite = ExtResource("2_sprite")

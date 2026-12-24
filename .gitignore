@@ -1,0 +1,14 @@
+# Godot generated files
+.godot/
+build/
+exports/
+
+# Python caches
+__pycache__/
+*.pyc
+
+# Local editor/OS files
+.obsidian/workspace.json
+*.tmp
+.DS_Store
+Thumbs.db
