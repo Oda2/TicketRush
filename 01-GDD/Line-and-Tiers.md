@@ -49,7 +49,8 @@ share = min(target, 0.08 + (target - 0.08) × stations_since_unlock / 8)
 - A boss station spawns a single boss passenger: the strongest (`cliques_base`) type of the highest unlocked tier, with `HP × boss_hp_multiplier (20)`, rewards `× boss_ticket_multiplier (5)`, 1.35x scale, and a `BOSS` name prefix. No normal spawn timer runs during a boss station.
 - Boss victory ends the station early, records the station number in `bosses_defeated`, and advances `line_station` by 1. **Boss victory no longer auto-unlocks tiers.**
 - Buying a line node (`linha_regular` = Tier 2/boss 10, `linha_premium` = Tier 3/boss 20, `linha_elite` = Tier 4/boss 30, `linha_lendaria` = Tier 5/boss 40) requires that boss defeated, the Conductor level (5/9/13/17), foundation (6/12/19/23), and coins (120/350/900/3500). Purchase calls `unlock_tier()`, adding the tier to `unlocked_tiers`, setting `tier_unlock_stations[tier] = stations_completed`, and queueing `pending_tier_unlocks`.
-- When the skill tree closes, `Main` calls `_show_pending_tier_unlocks()`, showing `TierUnlock` ("Novo passageiro na plataforma!") listing the 5 newly unlocked passengers before returning to the menu (or before the station summary if triggered from the menu).
+- The **Passageiros** section sits at the top of the skill tree with the 4 line nodes, silhouettes of the 5 new passengers, and `+% bilhetes/passageiro` (Tier 2 +40%, Tier 3 +42%, Tier 4 +51%, Tier 5 +92% in the current mix). Buying a line node requires the boss, Conductor level (5/9/13/17), foundation (6/12/19/23), and coins (120/350/900/3500).
+- When the skill tree closes, `Main` calls `_show_pending_tier_unlocks()`, showing `TierUnlock` ("Novo passageiro na plataforma!") listing the 5 newly unlocked passengers; afterwards, if album is unlocked (Nv. 8), the album page opens highlighting the new tier. `unlock_tier()` also refreshes contracts so the new tier enters the board-tier contract pool.
 - If the timer expires with the boss alive, the line moves back 5 stations (`max(1, station - 5)`), no boss is recorded, and `best_station` is preserved. `best_station = max(best_station, station_number)` is updated on completed stations (including boss attempts).
 - Normal stations advance `line_station += 1`; `stations_completed` remains the total completed count (scaling and prestige re-ramp use it).
 
@@ -66,19 +67,20 @@ Both coefficients live in `BalanceData` (`escala_hp_por_estacao = 0.04`, `escala
 
 - `SaveSystem` writes to `save.json.tmp`, copies the previous primary to `save.json.bak`, and renames temp into `save.json`; `SAVE_VERSION = 3`.
 - If the primary is missing/corrupt, `load_game()` falls back to `.bak`. `delete_save()` removes primary, backup, and temp.
-- Save v3 adds: `bosses_defeated`, `conductor_level`, `conductor_xp`, `special_points`, `prestige_count`, `seals`, `meta_upgrades`, `infinite_forca_level`, `contracts`, `daily_contract_date`, `daily_contract_rerolled`, `contract_seq`, `album_counts`, `last_seen_at` (plus all tier/line fields from v2).
+- Save v3 adds: `bosses_defeated`, `conductor_level`, `conductor_xp`, `special_points`, `prestige_count`, `seals`, `meta_upgrades`, `infinite_forca_level`, `respec_free_used`, `contracts`, `daily_contract_date`, `daily_contract_rerolled`, `contract_seq`, `album_counts`, `last_seen_at` (plus all tier/line fields from v2).
 - Migration:
   - Saves without `unlocked_tiers` (v1/legacy): `legacy_record = stations_completed`; tiers are unlocked retroactively at record ≥ 10/20/30/40 with `tier_unlock_stations` far in the past (steady-state, no ramp), `line_station = legacy_record + 1`, `best_station = legacy_record`; the matching `bosses_defeated` and line nodes are granted.
   - Skill IDs from the old 49-node tree map to v3 indicator ranks proportionally (cap 10); Spawn + Início merge into Fluxo (max 14); the old XP category is refunded 100% of its old costs; old rule/line IDs that already exist in v3 are kept.
   - Conductor level is estimated from record and skill count, with `special_points = floor(level/2)`.
   - v1/v2 saves that already have `unlocked_tiers` (blocks 1–4) also infer `bosses_defeated` and line nodes for those tiers so they remain consistent with v3 gating.
 - Offline: `load_game()` reads `last_seen_at`, computes elapsed time, clamps to 8 hours (backwards clock = 0), and stores pending offline tickets.
+- Before migrating an older/incomplete save, `load_game()` calls `SaveSystem.backup_current()` so the original payload is preserved in `.bak`.
 - Smoke tests use an isolated save path (`user://smoke_test_save.json`) so the real player save is never touched.
 
 ## UI
 
 - `TierUnlock.tscn` / `TierUnlock.gd`: modal layer 38 with title "Novo passageiro na plataforma!", tier name, passenger list, and **Continuar**.
 - `SkillTree.tscn` line row shows the 4 line nodes with lock reasons (`Boss da estação N`, `Nv. X`, `Fundação X/Y`, `Custo: N`) and tooltips listing the tier's passengers.
-- `AlbumPanel.tscn` shows locked tiers as `???`.
+- `AlbumPanel.tscn` shows locked tiers as `???` and unlocks at Condutor Nv. 8 (`album_unlock_level = 8`); after a tier unlock it opens with a `★ Novo Tier N desbloqueado! ★` highlight.
 - Force skill-node breakpoints include station HP scaling via `GameManager.get_passenger_hp_max()`; tooltips show payback estimates.
 - Boss stations are visible in the HUD/Station and summary handling: `Station` exposes `is_boss_station()` / `was_boss_defeated()`.

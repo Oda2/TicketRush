@@ -11,7 +11,7 @@ signal combo_changed(stacks: int, bonus: float)
 
 const SEGMENTOS_ANEL: int = 64
 
-@export var duracao: float = 30.0
+@export var duracao: float = 12.0
 @export var raio_spawn: float = 300.0
 @export var intervalo_spawn: float = 1.2
 @export var passenger_scene: PackedScene

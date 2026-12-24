@@ -68,6 +68,12 @@ func _refresh_contracts() -> void:
 
 
 func _refresh_extra_buttons() -> void:
+	if GameManager.can_use_album():
+		_album_button.text = "Álbum"
+		_album_button.disabled = false
+	else:
+		_album_button.text = "Álbum (Nv. %d)" % GameManager.get_album_unlock_level()
+		_album_button.disabled = true
 	_prestige_button.disabled = not GameManager.can_prestige()
 	if GameManager.can_prestige():
 		_prestige_button.text = "Nova Linha (+%d Selos)" % GameManager.get_prestige_reward()
@@ -98,7 +104,15 @@ func _on_skills_button_pressed() -> void:
 
 
 func _on_album_button_pressed() -> void:
+	if not GameManager.can_use_album():
+		return
 	_album_panel.show_album()
+
+
+func show_album_for_tier(tier: int) -> void:
+	if not GameManager.can_use_album():
+		return
+	_album_panel.show_album_for_tier(tier)
 
 
 func _on_meta_button_pressed() -> void:

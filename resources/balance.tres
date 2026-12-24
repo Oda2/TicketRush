@@ -43,6 +43,7 @@ shiny_chance = 0.005
 shiny_ticket_multiplier = 5.0
 album_milestones = Array[int]([100, 1000])
 album_milestone_bonus = 0.01
+album_unlock_level = 8
 offline_cap_hours = 8.0
 offline_base_tickets_per_hour = 120.0
 offline_active_fraction = 0.25

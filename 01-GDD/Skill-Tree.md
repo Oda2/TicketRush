@@ -5,14 +5,14 @@
 The permanent tree is built around **Conductor level (1–20)** and has three node types:
 
 - **Indicators**: 5 categories × 10 ranks (Força, Raio, Tempo, Valor, Fluxo) — bought with coins.
-- **Line nodes**: 4 nodes that unlock passenger Tiers 2–5 — bought with coins after defeating the corresponding boss.
+- **Passageiros (line nodes)**: 4 nodes that unlock passenger Tiers 2–5 — bought with coins after defeating the corresponding boss. They appear in a dedicated **Passageiros** section at the top of the tree with silhouettes of the 5 new passengers and `+% bilhetes/passageiro`.
 - **Rule nodes**: 3 branches × (6 nodes + 2 exclusive capstones) = 24 nodes — bought with specialization points.
 
 XP was removed from the tree; the XP category no longer exists. **Fluxo** merges the old Spawn + Início categories. Rule nodes are not available at game start; the UI shows every node with its lock reason.
 
 ## Conductor Level (1–20)
 
-- Persistent across runs and prestige; XP comes from completed stations (and boss attempts at 50% on failure).
+- Persistent across runs and prestige; XP comes from completed stations, boss victories/attempts (50% on failure) and completed contracts.
 - Curve: per-level requirement from accumulated `25 × lv^1.7`; catch-up bonus `+50%` when below expected level.
 - Rank `r` of any indicator unlocks at Conductor level `2r − 1`.
 - Even levels grant `+1` specialization point (10 total up to level 20).
@@ -24,7 +24,7 @@ XP was removed from the tree; the XP category no longer exists. **Fluxo** merges
 |-----------|-----------------|------------------------|--------------------|
 | Força (`forca`) | +25% click damage (multiplicative) | 12, 30, 55, 110, 220, 400, 850, 1500, 2800, 5700 | 2.0 → 7.0 |
 | Raio (`raio`) | +15 px cursor hit radius | 31, 58, 95, 160, 270, 450, 720, 1150, 1900, 3150 | 2.0 → 7.0 |
-| Tempo (`tempo`) | +2 s station duration | 24, 47, 80, 140, 235, 400, 660, 1050, 1750, 2850 | 2.0 → 7.0 |
+| Tempo (`tempo`) | +2 s station duration (base 12 s) | 24, 47, 80, 140, 235, 400, 660, 1050, 1750, 2850 | 2.0 → 7.0 |
 | Valor (`valor`) | +1 coin per ticket | 28, 55, 95, 165, 290, 500, 850, 1400, 2300, 3800 | 2.0 → 7.0 |
 | Fluxo (`fluxo`) | -0.10 s spawn interval and +1 initial passenger | 10, 25, 50, 100, 200, 380, 780, 1350, 2500, 4700 | 2.0 → 7.0 |
 
@@ -90,7 +90,7 @@ Each branch has 6 sequential nodes (levels 2, 4, 6, 10, 12, 16) plus 2 mutually 
 
 ## Respec and Infinite Upgrade
 
-- **Respec ranks** (`respec_ranks()`): removes all indicator ranks and refunds 80% of their coin cost; rule nodes and line nodes are preserved.
+- **Respec ranks** (`respec_ranks()`): removes all indicator ranks and refunds 80% of their coin cost; rule nodes and line nodes are preserved. The **first respec in each prestige cycle is free (100% refund)** (`respec_free_used`); prestige resets it. The button shows `Respec (grátis)` when the free respec is available.
 - **Infinite Força upgrade** (outside the tree): `buy_infinite_forca()` gives +10% click damage per level; cost starts at 50 coins and grows ×1.6 per level (`get_infinite_forca_cost()`). Reset on prestige.
 
 ## UI (4 Locks)
@@ -102,7 +102,7 @@ Each node shows one of four states via `GameManager.get_skill_lock_reason()`:
 - **No coins/points**: cost in red (`Custo: N` / `Pontos: 0/1`)
 - **Buyable**: bright with gold cost and pulse/available color
 
-Tooltips include effect, Force breakpoints, rank/level/foundation, estimated payback and (for line nodes) the tier passenger list. The header shows Conductor level/XP, coins, special points and the foundation bar with per-indicator ranks; the footer has the Respec button.
+Tooltips include effect, Force breakpoints, rank/level/foundation, estimated payback and, for line nodes, `Tier N: +X% bilhetes/passageiro`, the 5 new passengers as `???` silhouettes while locked (names after unlock), and the lock reason. The **Passageiros** line section is rendered first/top of the Scroll content, followed by the 5×10 indicator grid and the 3 branch columns. The header shows Conductor level/XP, coins, special points and the foundation bar with per-indicator ranks; the footer has the Respec button (`Respec (grátis)` / `Respec (80%)`). Closing the tree after a line purchase shows `TierUnlock` ("Novo passageiro na plataforma!"); afterwards the album opens highlighting the new tier when Nv. 8 is reached.
 
 ## Migration
 
@@ -110,4 +110,4 @@ Legacy saves (pre-v3 tree) migrate on load: old categories map proportionally to
 
 ## Persistence
 
-`unlocked_skills` stores all purchased node IDs (indicator, line and rule). `conductor_level`, `conductor_xp`, `special_points`, `prestige_count`, `seals`, `meta_upgrades`, `infinite_forca_level` and `bosses_defeated` are persisted in save v3.
+`unlocked_skills` stores all purchased node IDs (indicator, line and rule). `conductor_level`, `conductor_xp`, `special_points`, `prestige_count`, `seals`, `meta_upgrades`, `infinite_forca_level`, `respec_free_used` and `bosses_defeated` are persisted in save v3.

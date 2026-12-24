@@ -79,6 +79,8 @@ extends Resource
 @export var shiny_ticket_multiplier: float = 5.0
 @export var album_milestones: Array[int] = [100, 1000]
 @export var album_milestone_bonus: float = 0.01
+## Nível do Condutor em que Álbum e shiny são desbloqueados.
+@export var album_unlock_level: int = 8
 @export var offline_cap_hours: float = 8.0
 @export var offline_base_tickets_per_hour: float = 120.0
 @export var offline_active_fraction: float = 0.25

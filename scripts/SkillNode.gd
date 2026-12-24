@@ -113,8 +113,17 @@ func _update_tooltip(unlocked: bool) -> void:
 	if _skill.tipo == "indicador":
 		lines.append("Rank %d/10 · Nv. %d · Fundação %d" % [_skill.rank, _skill.nivel_requisito, _skill.fundacao_requisito])
 	elif _skill.tipo == "linha":
-		var names: Array[String] = GameManager.get_passenger_names_for_tier(_skill.tier_desbloqueado)
-		lines.append("Tier %d: %s" % [_skill.tier_desbloqueado, ", ".join(names)])
+		var tier: int = _skill.tier_desbloqueado
+		var gain: int = GameManager.get_tier_ticket_gain_percent(tier)
+		lines.append("Tier %d: +%d%% bilhetes/passageiro" % [tier, gain])
+		var names: Array[String] = GameManager.get_passenger_names_for_tier(tier)
+		if GameManager.is_tier_unlocked(tier):
+			lines.append("Passageiros: %s" % " · ".join(names))
+		else:
+			var silhouettes: Array[String] = []
+			for _i in names.size():
+				silhouettes.append("???")
+			lines.append("Novos passageiros: %s" % " · ".join(silhouettes))
 	elif _skill.tipo == "regra":
 		lines.append("Ramo: %s · Custo: %d ponto(s) · Nv. %d" % [_skill.ramo.capitalize(), _skill.custo_pontos, _skill.nivel_requisito])
 	if _skill.payback_estacoes > 0.0:

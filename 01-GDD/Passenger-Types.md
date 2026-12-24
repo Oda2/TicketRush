@@ -98,7 +98,7 @@ Total spawn weight across all 25 passengers: **695**. The "Spawn Chance" column 
 - Initial wave: `4 + bonus_inicio` passengers spawn immediately at normal station start; Fluxo indicator ranks add `+1` initial passenger and `-0.10 s` spawn interval each (rank 10 gives +10 initial). Rule `regra_vip_plataforma` also guarantees one VIP Ultimate.
 - Subsequent spawns follow the effective interval `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn) / 2^(plataforma_lotada) / 3^(hora_rush_last_5s))`.
 - `regra_turma_escola` makes normal spawn ticks spawn groups of 4 passengers (with global HP ×0.60); `maestro_hora_rush` triples spawn rate in the last 5 s.
-- Golden passengers (`magnata_5`) spawn every 5 s on non-boss stations with ×10 tickets; shiny rolls happen per spawned passenger (1/200, ×5 chance with `magnata_colecionador`) giving ×5 tickets.
+- Golden passengers (`magnata_5`) spawn every 5 s on non-boss stations with ×10 tickets; shiny rolls happen per spawned passenger after Nv. 8 (1/200, ×5 chance with `magnata_colecionador`) giving ×5 tickets.
 - Uniform position in the disc via `sqrt(rand) * radius`, clipped by the visible lower bounds.
 - Minimum distance between simultaneous passengers: `74 px` (`distancia_minima`).
 - Placement attempts per spawn: `24` (`max_tentativas_spawn`); if none succeed, that tick is skipped.

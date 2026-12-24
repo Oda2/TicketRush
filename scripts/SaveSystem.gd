@@ -45,6 +45,25 @@ func has_backup() -> bool:
 	return FileAccess.file_exists(get_backup_path())
 
 
+## Copia o save primário válido para .bak sem alterar o primário.
+## Usado antes de migrações de versão para preservar o save original.
+func backup_current() -> bool:
+	if not FileAccess.file_exists(save_path):
+		return false
+	var file: FileAccess = FileAccess.open(save_path, FileAccess.READ)
+	if file == null:
+		return false
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return false
+	var save_abs: String = ProjectSettings.globalize_path(save_path)
+	var backup_abs: String = ProjectSettings.globalize_path(get_backup_path())
+	if FileAccess.file_exists(get_backup_path()):
+		DirAccess.remove_absolute(backup_abs)
+	return DirAccess.copy_absolute(save_abs, backup_abs) == OK
+
+
 ## Grava o dicionário informado como JSON de forma atômica (tmp + rename),
 ## mantendo o save anterior em .bak. Retorna true em caso de sucesso.
 func save_game(data: Dictionary) -> bool:

@@ -49,6 +49,7 @@ var prestige_count: int = 0
 var seals: int = 0
 var meta_upgrades: Dictionary = {"renda": 0, "pontos": 0, "condutor": 0, "offline": 0}
 var infinite_forca_level: int = 0
+var respec_free_used: bool = false
 
 # --- Contratos, álbum e offline ---
 var contracts: Array[Dictionary] = []
@@ -398,6 +399,56 @@ func get_album_income_multiplier() -> float:
 	return mult
 
 
+func can_use_album() -> bool:
+	return conductor_level >= balance.album_unlock_level
+
+
+func get_album_unlock_level() -> int:
+	return balance.album_unlock_level
+
+
+## Média ponderada de bilhetes por passageiro de um tier (peso = spawn_weight).
+func get_tier_avg_tickets(tier: int) -> float:
+	var total_weight: float = 0.0
+	var weighted: float = 0.0
+	for passenger in passenger_catalog:
+		if passenger.tier != tier:
+			continue
+		var weight: float = maxf(0.0, passenger.spawn_weight)
+		weighted += float(passenger.bilhetes) * weight
+		total_weight += weight
+	if total_weight <= 0.0:
+		return 0.0
+	return weighted / total_weight
+
+
+## Média ponderada de bilhetes por passageiro no mix-alvo de um estágio.
+func get_stage_avg_tickets(stage: int) -> float:
+	var offset: int = (clampi(stage, 1, 5) - 1) * 5
+	if offset + 5 > balance.tier_mix.size():
+		return 0.0
+	var total_share: float = 0.0
+	var weighted: float = 0.0
+	for i in range(5):
+		var share: float = maxf(0.0, balance.tier_mix[offset + i])
+		weighted += share * get_tier_avg_tickets(i + 1)
+		total_share += share
+	if total_share <= 0.0:
+		return 0.0
+	return weighted / total_share
+
+
+## Ganho percentual de bilhetes/passageiro do estágio `tier` sobre o anterior.
+func get_tier_ticket_gain_percent(tier: int) -> int:
+	if tier < 2:
+		return 0
+	var before: float = get_stage_avg_tickets(tier - 1)
+	var after: float = get_stage_avg_tickets(tier)
+	if before <= 0.0:
+		return 0
+	return int(round((after / before - 1.0) * 100.0))
+
+
 func get_income_multiplier() -> float:
 	return get_meta_income_multiplier() * get_album_income_multiplier()
 
@@ -410,6 +461,8 @@ func get_ticket_reward(base_tickets: int) -> int:
 
 
 func get_shiny_chance() -> float:
+	if not can_use_album():
+		return 0.0
 	var chance: float = balance.shiny_chance
 	if has_rule_node("magnata_colecionador"):
 		chance *= 5.0
@@ -524,6 +577,9 @@ func unlock_tier(tier: int) -> void:
 	unlocked_tiers.sort()
 	tier_unlock_stations[tier] = stations_completed
 	pending_tier_unlocks.append(tier)
+	if can_use_contracts():
+		refresh_contracts_if_needed()
+		contracts_changed.emit()
 	tier_unlocked.emit(tier)
 
 
@@ -786,14 +842,21 @@ func purchase_skill(skill: SkillData) -> bool:
 
 
 func respec_ranks() -> int:
+	var ratio: float = 1.0 if not respec_free_used else balance.respec_refund_ratio
 	var refund: int = 0
+	var removed_ranks: int = 0
 	var kept: Array[String] = []
 	for skill_id in unlocked_skills:
 		var skill: SkillData = skills_by_id.get(skill_id) as SkillData
 		if skill != null and skill.tipo == "indicador":
-			refund += int(round(float(skill.custo) * balance.respec_refund_ratio))
+			removed_ranks += 1
+			refund += int(round(float(skill.custo) * ratio))
 		else:
 			kept.append(skill_id)
+	if removed_ranks <= 0:
+		return 0
+	if not respec_free_used:
+		respec_free_used = true
 	unlocked_skills.clear()
 	for skill_id in kept:
 		unlocked_skills.append(skill_id)
@@ -998,9 +1061,11 @@ func _generate_contract(daily: bool = false, template_index: int = -1) -> Dictio
 	var step: int = maxi(1, line_station)
 	var reward_coins: int = maxi(20, 30 + step * 5)
 	var reward_seals: int = 1 if has_rule_node("magnata_6") else 0
+	var reward_xp: int = maxi(3, 5 + int(step / 2))
 	if daily:
 		reward_coins *= 2
 		reward_seals += 1
+		reward_xp *= 2
 	var description: String = ""
 	if tipo == "board_tier":
 		description = str(template["texto"]) % [target, tier]
@@ -1015,6 +1080,7 @@ func _generate_contract(daily: bool = false, template_index: int = -1) -> Dictio
 		"descricao": description,
 		"recompensa_moedas": reward_coins,
 		"recompensa_selos": reward_seals,
+		"recompensa_xp": reward_xp,
 		"diario": daily,
 		"tier": tier,
 	}
@@ -1086,6 +1152,9 @@ func notify_contract_event(event_type: String, data: Variant) -> void:
 			if seal_reward > 0:
 				seals += seal_reward
 				seals_changed.emit(seals)
+			var xp_reward: int = int(contract.get("recompensa_xp", maxi(3, 5 + int(maxi(1, line_station) / 2))))
+			if xp_reward > 0:
+				add_conductor_xp(xp_reward)
 			contracts[i] = _generate_contract(bool(contract.get("diario", false)))
 			changed = true
 	if changed:
@@ -1129,6 +1198,7 @@ func prestige() -> bool:
 	stations_completed = 0
 	infinite_forca_level = 0
 	conductor_xp = 0
+	respec_free_used = false
 	special_points = int(conductor_level / 2) + get_meta_level("pontos")
 	bosses_defeated.clear()
 	contracts.clear()
@@ -1222,6 +1292,7 @@ func get_save_data() -> Dictionary:
 		"seals": seals,
 		"meta_upgrades": meta_upgrades.duplicate(),
 		"infinite_forca_level": infinite_forca_level,
+		"respec_free_used": respec_free_used,
 		"contracts": contracts.duplicate(true),
 		"daily_contract_date": daily_contract_date,
 		"daily_contract_rerolled": daily_contract_rerolled,
@@ -1240,6 +1311,9 @@ func load_game() -> bool:
 	if data.is_empty():
 		return false
 	var legacy_version: int = int(data.get("version", 1))
+	var needs_migration: bool = legacy_version < SaveSystem.SAVE_VERSION or not data.has("conductor_level")
+	if needs_migration:
+		SaveSystem.backup_current()
 	var legacy_record: int = maxi(0, int(data.get("stations_completed", 0)))
 	coins = maxi(0, int(data.get("coins", 0)))
 	tickets = 0
@@ -1248,6 +1322,7 @@ func load_game() -> bool:
 	stations_completed = legacy_record
 	active_passives.clear()
 	pending_tier_unlocks.clear()
+	respec_free_used = false
 	tier_unlock_stations = [0, 0, 0, 0, 0, 0]
 	unlocked_skills.clear()
 	var raw_unlocked: Variant = data.get("unlocked_skills", [])
@@ -1286,7 +1361,7 @@ func load_game() -> bool:
 			var station_num: int = int(entry)
 			if not bosses_defeated.has(station_num):
 				bosses_defeated.append(station_num)
-	if legacy_version < 3 or not data.has("conductor_level"):
+	if needs_migration:
 		_migrate_skills_and_conductor(raw_skill_ids, legacy_record, legacy_version)
 		# Tiers desbloqueados em saves v1/v2 pressupõem os bosses e nós de linha correspondentes.
 		var line_ids: Array[String] = ["linha_regular", "linha_premium", "linha_elite", "linha_lendaria"]
@@ -1309,6 +1384,7 @@ func load_game() -> bool:
 		prestige_count = maxi(0, int(data.get("prestige_count", 0)))
 		seals = maxi(0, int(data.get("seals", 0)))
 		infinite_forca_level = maxi(0, int(data.get("infinite_forca_level", 0)))
+		respec_free_used = bool(data.get("respec_free_used", false))
 		meta_upgrades = {"renda": 0, "pontos": 0, "condutor": 0, "offline": 0}
 		var raw_meta: Variant = data.get("meta_upgrades", {})
 		if raw_meta is Dictionary:
@@ -1425,6 +1501,7 @@ func reset_progress() -> void:
 	seals = 0
 	meta_upgrades = {"renda": 0, "pontos": 0, "condutor": 0, "offline": 0}
 	infinite_forca_level = 0
+	respec_free_used = false
 	contracts.clear()
 	daily_contract_date = ""
 	daily_contract_rerolled = false

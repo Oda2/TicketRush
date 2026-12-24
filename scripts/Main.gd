@@ -94,16 +94,19 @@ func _on_main_menu_skills_requested() -> void:
 
 func _on_skill_tree_closed() -> void:
 	if not _game_active:
-		await _show_pending_tier_unlocks()
+		var unlocked: Array[int] = await _show_pending_tier_unlocks()
 		_main_menu.refresh()
+		if not unlocked.is_empty():
+			_main_menu.show_album_for_tier(unlocked[unlocked.size() - 1])
 
 
-func _show_pending_tier_unlocks() -> void:
+func _show_pending_tier_unlocks() -> Array[int]:
 	var unlocked: Array[int] = GameManager.take_pending_tier_unlocks()
 	for tier in unlocked:
 		_tier_unlock.show_unlock(tier)
 		await _tier_unlock.continue_requested
 		_tier_unlock.hide_unlock()
+	return unlocked
 
 
 func _on_offline_collect_requested() -> void:

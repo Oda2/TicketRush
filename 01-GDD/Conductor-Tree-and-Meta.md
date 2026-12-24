@@ -6,6 +6,7 @@ This document summarizes the remaining blocks of issue #3 implemented on top of 
 
 - Persistent `conductor_level`/`conductor_xp` (does not reset on run end; prestige preserves the level and resets `conductor_xp` to 0).
 - XP per station: `20 + 2 × line_station`; boss failure gives 50%; catch-up `+50%` when `conductor_level < 1 + stations_completed / 4` (clamped to cap).
+- Contracts also grant Conductor XP on completion: `max(3, 5 + floor(line_station/2))`, doubled on daily contracts (`recompensa_xp`).
 - Per-level requirement derived from accumulated `25 × lv^1.7`: `round(25 × ((lv+1)^1.7 − lv^1.7))`.
 - Even levels grant `+1` specialization point (10 total up to level 20).
 - Shown in HUD (`Condutor: Nv. X`), MainMenu, StationSummary and SkillTree header.
@@ -20,16 +21,16 @@ This document summarizes the remaining blocks of issue #3 implemented on top of 
 - Gates: conductor level (`2r−1` for rank r), foundation (`[0,2,4,6,9,12,15,19,23,27]`, capped per other indicator at target rank `r`, plus rank IV/VII width checks), coins. Line nodes also require the corresponding boss station defeated (`bosses_defeated`).
 - Specialization rule nodes require level, previous branch node, no conflicting capstone in the same exclusive group, and 1 point (`custo_pontos`).
 - Legacy save migration: old categories map proportionally to indicator ranks (cap 10), Spawn+Início merge into Fluxo, XP category coins refunded 100%, conductor level/points estimated from record+skills, retroactive tiers + line nodes granted from station record.
-- `respec_ranks()` removes indicator ranks and refunds 80% of their coin cost, keeping rule and line nodes.
+- `respec_ranks()` removes indicator ranks and refunds 80% of their coin cost, keeping rule and line nodes. The first respec in each prestige cycle is **free (100% refund)** via `respec_free_used`; prestige resets it.
 - Migration also infers `bosses_defeated` and line nodes from `unlocked_tiers` for v1/v2 saves.
 - Detailed tree documentation: `Skill-Tree.md`.
 
 ## Block 7 — Tree UI
 
-- `SkillTree.tscn` rebuilt with header (Conductor level/XP, coins, points), foundation bar, respec button, scroll content with indicators grid (5 cols), line row (4 nodes) and 3 branch columns.
+- `SkillTree.tscn` rebuilt with header (Conductor level/XP, coins, points), foundation bar, respec button, scroll content with the **Passageiros** line section first/top (4 line nodes + 5 passenger silhouettes/names + `+% bilhetes/passageiro`), indicators grid (5 cols) and 3 branch columns.
 - `SkillNode.gd` displays four lock states with distinct colors/text: `Nv. X`, `Fundação X/Y`/`Requer...`/`Boss...`/`Capstone exclusivo`, cost in red when unaffordable, or gold when buyable.
-- Tooltips include effect, Força breakpoints against scaled HP, rank/level/foundation, payback estimate, and tier passenger names for line nodes.
-- Locked tiers appear as `???` silhouettes in the Album panel.
+- Tooltips include effect, Força breakpoints against scaled HP, rank/level/foundation, payback estimate, and for line nodes `Tier N: +X% bilhetes/passageiro` plus the 5 new passengers as `???` silhouettes while locked (names after unlock).
+- Locked tiers appear as `???` silhouettes in the Album panel; after the `TierUnlock` modal closes (from the skill tree), the album opens highlighting the new tier if Nv. 8 is reached.
 
 ## Block 8 — Overkill Splash
 
@@ -54,7 +55,7 @@ This document summarizes the remaining blocks of issue #3 implemented on top of 
 
 - Contracts unlock at Conductor level 4 (or early with `magnata_3`, which also adds a 4th slot). `refresh_contracts_if_needed()` maintains 3 active contracts (one daily), replacing the daily on date change.
 - 15-template pool: board tier (only unlocked tiers), total boardings, tickets, stations, combo, boss, spend coins, clicks.
-- Progress is notified from GameManager (`tickets`/`spend`/`stations`/`boss`) and Station (`board`/`combo`/`hit`). Completion pays coins + seals (seals only with `magnata_6`, plus daily bonus); completed slots are replaced so 3 remain active.
+- Progress is notified from GameManager (`tickets`/`spend`/`stations`/`boss`) and Station (`board`/`combo`/`hit`). Completion pays coins + **Conductor XP** (`max(3, 5 + floor(line/2))`, doubled on daily) + seals (seals only with `magnata_6`, plus daily bonus); completed slots are replaced so 3 remain active.
 - Daily contract can be rerolled once per day (`reroll_daily_contract()`); MainMenu lists active contracts and exposes the reroll button.
 
 ## Block 12 — Prestige ("Nova Linha"), Seals, Meta Tree
@@ -66,11 +67,12 @@ This document summarizes the remaining blocks of issue #3 implemented on top of 
 - Passenger mix resets to stage 1 and re-ramps 2× faster: stage thresholds halve (5/10/15/20) and ramp length halves (4 stations).
 - Meta upgrades bought with seals (`buy_meta_upgrade`): `renda` (+5% income per level), `pontos` (+1 special point), `condutor` (+1 conductor level), `offline` (+25% offline). UI in `MetaPanel.tscn` from MainMenu `Meta` button.
 
-## Block 13 — Album and Shiny
+## Block 13 — Album and Shiny (Nv. 8)
 
+- Album and shiny unlock at **Condutor Nv. 8** (`BalanceData.album_unlock_level = 8`): `can_use_album()` gates the menu button (`Álbum (Nv. 8)`) and `get_shiny_chance()` returns 0 before Nv. 8.
 - `album_counts` stores boarding counts per passenger name (persisted). Milestones 100/1,000 give `+1%` permanent income each (`album_milestone_bonus`); with `magnata_colecionador` and a complete album (all 25 types boarded), income is multiplied by 1.5.
 - `AlbumPanel.tscn` shows counts by tier; locked tiers appear as `???`.
-- Shiny roll: base 1/200, ×5 with `magnata_colecionador`; shiny passengers give ×5 tickets and a gold-tinted visual/name prefix. Tests can force the roll via `balance.shiny_chance = 1.0`.
+- Shiny roll: base 1/200 after Nv. 8, ×5 with `magnata_colecionador`; shiny passengers give ×5 tickets and a gold-tinted visual/name prefix. Tests force the roll via `balance.shiny_chance = 1.0` with Conductor Nv. 8.
 
 ## Block 14 — Idle / Offline
 
@@ -81,10 +83,10 @@ This document summarizes the remaining blocks of issue #3 implemented on top of 
 
 ## Block 15 — Simulation, Tests, Docs
 
-- `scripts/sim.py` rewritten for the v3 model: continuous HP/damage, 30 s stations, tier mix/ramp, bosses/line, Conductor curve/points, 5 indicators/ranks with foundation gates, price-per-value, line nodes. Crit/combo/passives/rules/contracts/prestige/album/offline remain unmodeled and documented as conservative.
-- Smoke test expanded to 300 checks covering all of the above + isolated save/atomic backup/migration.
+- `scripts/sim.py` rewritten for the v3 model: continuous HP/damage, 12 s base stations, crit, combo, knockback, splash, Terremoto/Executor, 24 percentage passives + 12 rule cards (weighted 2 rules + 1 percentage offers), branch rules/capstones, auto conductors, golden/VIP/shiny, contracts with Conductor XP, tier mix/ramp/re-ramp, bosses/line, Conductor curve/points, indicators/foundation/line nodes, infinite upgrade, prestige/Seals/meta, album milestones, offline calculation, and acceptance-metric reporting (boss/level-cap/prestige times, cycle 2 ratio, income drop, boarded %, ranks, payback). The default `--prestiges 1` auto-prestiges once to measure cycle 2; scenarios `atual`, `custos_2x`, `ajuste` remain.
+- Smoke test expanded to **317 checks** covering all of the above + base 12 s duration, Nv. 8 album/shiny gate, free respec per prestige, contract Conductor XP, pre-migration backup snapshot, line node tooltips/silhouettes/top section, album auto-open after tier unlock, and isolated save/atomic backup/migration.
 - README, Mechanics, Skill-Tree, Balance, Passive-Abilities, Design-Summary, Scripts, Line-and-Tiers and Devlog updated.
 
 ## Save v3 Fields
 
-`coins`, `tickets`, `xp`, `level`, `unlocked_skills`, `stations_completed`, `line_station`, `best_station`, `unlocked_tiers`, `tier_unlock_stations`, `bosses_defeated`, `conductor_level`, `conductor_xp`, `special_points`, `prestige_count`, `seals`, `meta_upgrades`, `infinite_forca_level`, `contracts`, `daily_contract_date`, `daily_contract_rerolled`, `contract_seq`, `album_counts`, `last_seen_at`, plus `version` and `saved_at`.
+`coins`, `tickets`, `xp`, `level`, `unlocked_skills`, `stations_completed`, `line_station`, `best_station`, `unlocked_tiers`, `tier_unlock_stations`, `bosses_defeated`, `conductor_level`, `conductor_xp`, `special_points`, `prestige_count`, `seals`, `meta_upgrades`, `infinite_forca_level`, `respec_free_used`, `contracts`, `daily_contract_date`, `daily_contract_rerolled`, `contract_seq`, `album_counts`, `last_seen_at`, plus `version` and `saved_at`.

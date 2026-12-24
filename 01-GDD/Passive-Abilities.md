@@ -19,7 +19,7 @@ XP and levels are **run-only** progression: at the start of every station, `xp =
 
 | System | Formula |
 |--------|---------|
-| Time | `max(3.0, (30.0 + bonus_tempo) × (1 + passive_tempo) × 0.70^(regra_trem_expresso))` |
+| Time | `max(3.0, (12.0 + bonus_tempo) × (1 + passive_tempo) × 0.70^(regra_trem_expresso))` |
 | Ray (hit radius) | `max(10.0, (55.0 + bonus_raio) × (1 + passive_raio))` |
 | Force / click damage | `click_power = multiplicador_forca × (1 + passive_forca) × 1.25^(punho_1) × 1.25^(punho_4) × 1.10^infinite`; `click_damage = 10 × click_power × (1 + combo) × 2^(apito_final_low_time)` |
 | Value / ticket value | `ticket_value = max(1, round((5 + bonus_valor) × (1 + passive_valor)))`; ticket rewards scale `× 1.05^stations_completed` and global income multipliers |

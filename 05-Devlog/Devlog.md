@@ -170,8 +170,19 @@ The complete Sprint 1 structure was implemented with 7 main files:
 - **Block 15 (sim/docs/tests)**: rewrote `scripts/sim.py` for the v3 model (continuous combat, tiers/ramp/boss line, Conductor curve, v3 indicators/foundation/line nodes, scenarios); expanded smoke test to **300 checks, 0 failures** (catalog, Conductor, tree gates/capstones/respec, migration, rule cards/splash, contracts, prestige/meta persistence, album/shiny, offline, UI/integration); rewrote README, Mechanics, Skill-Tree, Line-and-Tiers, Passive-Abilities, Balance, Design-Summary, Scripts, and added `01-GDD/Conductor-Tree-and-Meta.md`. Also added `assets/icons/skill_fluxo.svg` and moved `SAVE_VERSION` to 3.
 - **Validation**: Godot 4.3 headless import clean, 5-frame startup clean, smoke test `300 checks, 0 falhas`, Python compile and simulation run, YAML parse clean, `git diff --check` clean.
 
+## Issue #3 Follow-up: 12 s Base, Passageiros Section, and Remaining Acceptance Items
+
+- **Base station duration lowered to 12 s** (`Station.duracao`, `StationTimer`): the player starts with short stations and grows duration via the Tempo indicator (+2 s/rank) and time passives/rule cards; first station at 3 clicks/s yields ~14 tickets/70 coins, enough to buy the first tree nodes immediately.
+- **Passengers unlock visible in the skill tree**: the **Passageiros** line section is now the first/top section of the skill tree, with a hint, the 4 line nodes, a silhouettes/names label per tier and `+% bilhetes/passageiro` computed from the real mix (`get_tier_ticket_gain_percent`: +40%, +42%, +51%, +92%). Tooltips show silhouettes `???` while locked and names after unlock. `unlock_tier()` refreshes contracts; after the `TierUnlock` modal closes from the tree, the album opens highlighting the new tier when Nv. 8 is reached.
+- **Free respec 1×/prestige**: `respec_free_used` persisted in save v3; first respec per cycle refunds 100%, later ones 80%; prestige/reset renew it; SkillTree button shows `Respec (grátis)`/`Respec (80%)`.
+- **Contract Conductor XP**: generated contracts carry `recompensa_xp = max(3, 5 + floor(line/2))` (daily ×2); completion calls `add_conductor_xp` and replaces the slot.
+- **Album + shiny Nv. 8 gate**: added `BalanceData.album_unlock_level = 8`, `GameManager.can_use_album()`, menu button `Álbum (Nv. 8)` disabled before Nv. 8, `get_shiny_chance()` returns 0 before Nv. 8.
+- **Pre-migration backup**: `SaveSystem.backup_current()` copies a valid primary save to `.bak` before migrating saves missing `conductor_level` or older than v3.
+- **Complete simulation**: `scripts/sim.py` now models crit/combo/knockback/splash/Terremoto/Executor, 24 percentage passives + 12 rule cards, branch nodes/capstones, auto conductors/golden/VIP/shiny, contracts with Conductor XP, prestige/Seals/meta/auto-prestige, album, offline and reports acceptance metrics. Current results at 3 clicks/s/50 stations: first boss station 10 (2.5 min), Nv. 20/first prestige station 39 (15.9 min), 53/54 coin ranks in cycle 1, Tiers 4, cycle 2 boss 1 in 4.8 min (1.95× cycle 1), 97.7% boarded average. The complete model confirms the 12 s base shifts the old 45–60 min target and exposes economy/cycle-2 targets for later tuning (documented in `Balance.md`).
+- **Tests/docs**: smoke test expanded to **317 checks, 0 failures** (new checks for 12 s duration, top Passageiros section/silhouettes/tooltips, free+paid respec, contract XP, Nv. 8 album/shiny gate, album auto-open highlight, migration backup). README, GDD, Scripts and Balance updated.
+
 ## Next Steps
 
 - Add desktop export presets if native builds are needed alongside Web.
 - Expand automated tests for additional passenger/station edge cases.
-- Continue balance iterations using `scripts/sim.py`, especially modeling crit/combo/rule cards/contracts for higher boss tiers.
+- Tune `balance.tres` using the complete `scripts/sim.py` model: the 12 s base plus passive/rule synergies currently finish the coin tree in cycle 1 and make cycle 2 boss 1 slower than cycle 1.

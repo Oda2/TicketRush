@@ -20,6 +20,7 @@ const BRANCH_TITLES: Dictionary = {
 }
 
 var _nodes_by_id: Dictionary = {}
+var _line_silhouette_labels: Dictionary = {}
 
 @onready var _content: VBoxContainer = $Window/Margin/VBox/Scroll/Content
 @onready var _coins_label: Label = $Window/Margin/VBox/Header/CoinsLabel
@@ -55,10 +56,40 @@ func _build_tree() -> void:
 		_content.remove_child(child)
 		child.queue_free()
 	_nodes_by_id.clear()
+	_line_silhouette_labels.clear()
+
+	# --- Passageiros / linhas (primeiro no topo: desbloqueio de tiers) ---
+	_content.add_child(_make_section_title("Passageiros — desbloqueie novos tiers na plataforma"))
+	var line_hint: Label = Label.new()
+	line_hint.text = "Linhas liberam 5 passageiros novos por tier; exigem boss vencido, nível, fundação e moedas."
+	line_hint.add_theme_font_size_override("font_size", 12)
+	line_hint.add_theme_color_override("font_color", Color(0.85, 0.88, 0.98, 0.78))
+	_content.add_child(line_hint)
+	var line_row: HBoxContainer = HBoxContainer.new()
+	line_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	line_row.add_theme_constant_override("separation", 10)
+	_content.add_child(line_row)
+	for line_skill in GameManager.get_line_nodes():
+		var entry: VBoxContainer = VBoxContainer.new()
+		entry.add_theme_constant_override("separation", 2)
+		entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line_row.add_child(entry)
+		var line_node: SkillNode = SKILL_NODE_SCENE.instantiate() as SkillNode
+		line_node.custom_minimum_size = Vector2(270.0, 78.0)
+		entry.add_child(line_node)
+		line_node.setup(line_skill)
+		line_node.purchase_requested.connect(_on_purchase_requested)
+		_nodes_by_id[line_skill.id] = line_node
+		var silhouettes: Label = Label.new()
+		silhouettes.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		silhouettes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		silhouettes.add_theme_font_size_override("font_size", 11)
+		silhouettes.add_theme_color_override("font_color", Color(0.72, 0.78, 0.9, 0.85))
+		entry.add_child(silhouettes)
+		_line_silhouette_labels[line_skill.id] = silhouettes
 
 	# --- Indicadores (5 colunas x 10 ranks) ---
-	var indicator_title: Label = _make_section_title("Indicadores (Força · Raio · Tempo · Valor · Fluxo)")
-	_content.add_child(indicator_title)
+	_content.add_child(_make_section_title("Indicadores (Força · Raio · Tempo · Valor · Fluxo)"))
 	var indicator_grid: GridContainer = GridContainer.new()
 	indicator_grid.columns = 5
 	indicator_grid.add_theme_constant_override("h_separation", 10)
@@ -82,20 +113,6 @@ func _build_tree() -> void:
 			else:
 				indicator_grid.add_child(_make_placeholder(Vector2(220.0, 78.0)))
 
-	# --- Linhas (tiers de passageiros) ---
-	_content.add_child(_make_section_title("Linhas de Passageiros (desbloqueio de tiers)"))
-	var line_row: HBoxContainer = HBoxContainer.new()
-	line_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	line_row.add_theme_constant_override("separation", 10)
-	_content.add_child(line_row)
-	for line_skill in GameManager.get_line_nodes():
-		var line_node: SkillNode = SKILL_NODE_SCENE.instantiate() as SkillNode
-		line_node.custom_minimum_size = Vector2(270.0, 78.0)
-		line_row.add_child(line_node)
-		line_node.setup(line_skill)
-		line_node.purchase_requested.connect(_on_purchase_requested)
-		_nodes_by_id[line_skill.id] = line_node
-
 	# --- Ramos de regra (3 colunas) ---
 	_content.add_child(_make_section_title("Ramos de Regra (pontos de especialização)"))
 	var branches_row: HBoxContainer = HBoxContainer.new()
@@ -118,7 +135,6 @@ func _build_tree() -> void:
 			branch_node.setup(branch_skill)
 			branch_node.purchase_requested.connect(_on_purchase_requested)
 			_nodes_by_id[branch_skill.id] = branch_node
-
 
 func _make_section_title(text: String) -> Label:
 	var label: Label = Label.new()
@@ -148,10 +164,32 @@ func _refresh_all() -> void:
 		rank_summary.append("%s %d" % [str(CATEGORY_TITLES.get(category, category)), GameManager.get_indicator_rank(category)])
 	_foundation_label.text = "Fundação: %d pontos (%s)" % [GameManager.get_foundation_points_total(), " · ".join(rank_summary)]
 	_respec_button.disabled = GameManager.get_foundation_points_total() <= 0
+	_respec_button.text = "Respec (grátis)" if not GameManager.respec_free_used else "Respec (80%)"
+	_refresh_line_silhouettes()
 	for skill_id in _nodes_by_id.keys():
 		var node: SkillNode = _nodes_by_id[skill_id] as SkillNode
 		if node != null:
 			node.refresh_skill(GameManager.is_skill_unlocked(skill_id))
+
+
+func _refresh_line_silhouettes() -> void:
+	for skill_id in _line_silhouette_labels.keys():
+		var label: Label = _line_silhouette_labels[skill_id] as Label
+		var skill: SkillData = GameManager.skills_by_id.get(skill_id) as SkillData
+		if label == null or skill == null:
+			continue
+		var tier: int = skill.tier_desbloqueado
+		var gain: int = GameManager.get_tier_ticket_gain_percent(tier)
+		var names: Array[String] = GameManager.get_passenger_names_for_tier(tier)
+		if GameManager.is_tier_unlocked(tier):
+			label.text = "+%d%% bilhetes · %s" % [gain, " · ".join(names)]
+			label.add_theme_color_override("font_color", Color(0.62, 1.0, 0.68, 0.95))
+		else:
+			var silhouettes: Array[String] = []
+			for _i in names.size():
+				silhouettes.append("???")
+			label.text = "+%d%% bilhetes · %s" % [gain, " · ".join(silhouettes)]
+			label.add_theme_color_override("font_color", Color(0.72, 0.78, 0.9, 0.85))
 
 
 func _on_state_changed(_value: Variant = null) -> void:

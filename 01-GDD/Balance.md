@@ -1,6 +1,6 @@
 # Balance - TicketRush
 
-This document describes the shipped balance for the v3 plan (issue #3) and the output of `scripts/sim.py`.
+This document describes the shipped balance for the v3 plan (issue #3), including the 12 s base station duration and the remaining issue adjustments, and the output of `scripts/sim.py`.
 
 ## Base Conversion and Rewards
 
@@ -27,15 +27,23 @@ This document describes the shipped balance for the v3 plan (issue #3) and the o
 - **Executor** (`punho_executor`): clicked passengers at ≤30% HP board instantly.
 - **Auto conductors**: `maestro_5` = 1, `maestro_orquestra` = 3; each clicks once per second for `click_damage` (no crit/splash) on the highest-ticket active passenger.
 - **Golden passenger**: `magnata_5` spawns one every 5 s on non-boss stations; ×10 tickets.
-- **Shiny**: base `0.5%` (1/200), ×5 chance with `magnata_colecionador`; ×5 tickets.
+- **Shiny (Nv. 8)**: base `0.5%` (1/200), ×5 chance with `magnata_colecionador`; ×5 tickets; chance is 0 before Conductor Nv. 8.
 - **Station scaling**: HP `×1.04^stations_completed`; ticket rewards `×1.05^stations_completed`.
 - **Rule cards**: listed in `Passive-Abilities.md` (Domino 30% max HP neighbor damage, Apito Final ×2 last 3 s, Turma groups of 4 with −40% HP, Trem Expresso −30% duration + ×2 tickets, Plataforma Lotada ×2 spawn + +30% HP, Ímã drift, Segunda Chance +5 s once, VIP Ultimate guaranteed, Combo Eterno, Mão Pesada, Bilhete Premiado +1 run level per 20 tickets).
+
+## Station Duration and Timing
+
+- Base duration: `12 s` (`Station.duracao`), lowered from 30 s so the first purchases/tree unlocks happen quickly.
+- Effective duration: `max(3.0, (12.0 + bonus_tempo) × (1 + passive_tempo) × 0.70^(regra_trem_expresso))`.
+- Tempo indicator adds `+2 s` per rank (12 s at rank 0 → 32 s at rank X before passives).
+- Base spawn interval `1.2 s`; Fluxo indicator −0.10 s and +1 initial passenger per rank; base initial wave `4 + Fluxo`.
+- Basic pace at 3 clicks/s, 12 s base, first station: ~14 tickets / 70 coins, enough to buy Fluxo I (10), Força I (12), Tempo I (24) on the first visit to the tree.
 
 ## Run XP and Levels
 
 - XP per ticket: `round(tickets × 10 × (1 + bonus_xp) × (1 + passive_xp))`, with `bonus_xp = 0.25` if `magnata_2`.
 - Level requirement: `max(1, round(100 × level^1.0))` (linear: 100, 200, 300, ...).
-- XP/level/tickets/active passives reset every station and on `start_run_state()`.
+- XP/level/tickets/passive/rule-card stacks reset every station and on `start_run_state()`.
 - Every level grants a 3-choice offer; at most 1 pure percentage passive per offer, the rest are unowned rule cards (12-card pool, max 1 stack each).
 
 ## Conductor Level (1–20+)
@@ -43,6 +51,7 @@ This document describes the shipped balance for the v3 plan (issue #3) and the o
 - Per-level requirement: `round(25 × ((lv+1)^1.7 − lv^1.7))`; cumulative XP to reach level 20 is `round(25 × (20^1.7 − 1)) = 4,046`.
 - Level-up requirements (Nv 1→2 ... 19→20): `56, 81, 102, 122, 140, 158, 174, 190, 205, 220, 235, 249, 263, 276, 289, 302, 315, 328, 340`.
 - Station Conductor XP: `base = 20 + 2 × line_station`; boss loss gives `50%`; if `conductor_level < 1 + floor(stations_completed / 4)` multiplies by `1.5` (catch-up); clamped at cap; reaching cap sets XP to 0.
+- Contract Conductor XP: `max(3, 5 + floor(line_station / 2))` on completion, doubled for daily contracts (stored in `recompensa_xp`).
 - Cap: `20 + 5 × prestige_count`.
 - Specialization points: +1 on every even level (10 by Nv. 20), restored/added by meta `pontos`; prestige restores `floor(level/2) + meta_pontos`.
 
@@ -54,35 +63,36 @@ This document describes the shipped balance for the v3 plan (issue #3) and the o
 |-----------|-----------------|----------------|---------------------|
 | Força | +25% click damage (multiplicative) | 12, 30, 55, 110, 220, 400, 850, 1500, 2800, 5700 | 11,677 |
 | Raio | +15 px hit radius | 31, 58, 95, 160, 270, 450, 720, 1150, 1900, 3150 | 7,984 |
-| Tempo | +2 s station duration | 24, 47, 80, 140, 235, 400, 660, 1050, 1750, 2850 | 7,236 |
+| Tempo | +2 s station duration (base 12 s) | 24, 47, 80, 140, 235, 400, 660, 1050, 1750, 2850 | 7,236 |
 | Valor | +1 coin per ticket | 28, 55, 95, 165, 290, 500, 850, 1400, 2300, 3800 | 9,483 |
 | Fluxo | −0.10 s spawn interval and +1 initial passenger | 10, 25, 50, 100, 200, 380, 780, 1350, 2500, 4700 | 10,095 |
 
 - All 50 indicator ranks cost `46,475` coins total.
 - Rank `r` requires Conductor level `2r−1`, the previous rank, foundation points from other indicators `[0,2,4,6,9,12,15,19,23,27]` (each other indicator contributes `min(rank, r)`), plus width checks (rank IV: ≥3 other indicators at rank ≥II; rank VII: ≥4 others at rank ≥III).
-- Respec removes all indicator ranks and refunds `80%` of their coin cost (`round(cost × 0.8)` per node; total premium paid to respec).
+- Respec removes all indicator ranks and refunds `100%` for the **first respec per prestige cycle** (`respec_free_used = false`), then `80%` (`round(cost × 0.8)` per node); prestige resets the free respec. Rule and line nodes are kept.
 
-### Line Nodes (Coins + Boss)
+### Passageiros (Line Nodes — Coins + Boss)
 
-| Node | Tier | Conductor level | Foundation | Cost | Boss required |
-|------|------|-----------------|------------|------|---------------|
-| `linha_regular` | 2 | 5 | 6 | 120 | station 10 |
-| `linha_premium` | 3 | 9 | 12 | 350 | station 20 |
-| `linha_elite` | 4 | 13 | 19 | 900 | station 30 |
-| `linha_lendaria` | 5 | 17 | 23 | 3,500 | station 40 |
+| Node | Tier | Conductor level | Foundation | Cost | Boss required | Tickets/passenger gain |
+|------|------|-----------------|------------|------|---------------|-----------------------|
+| `linha_regular` | 2 | 5 | 6 | 120 | station 10 | +40% (1.00 → 1.40) |
+| `linha_premium` | 3 | 9 | 12 | 350 | station 20 | +42% (1.40 → 1.98) |
+| `linha_elite` | 4 | 13 | 19 | 900 | station 30 | +51% (1.98 → 2.98) |
+| `linha_lendaria` | 5 | 17 | 23 | 3,500 | station 40 | +92% (2.98 → 5.74) |
 
-All line nodes cost `4,870` coins total; buying one unlocks the tier permanently (`unlocked_tiers`) and triggers the unlock modal after the tree closes. Prestige keeps line nodes and unlocked tiers.
+- The **Passageiros** section is the first/top section of the skill tree, with silhouettes of the 5 new passengers and `+% bilhetes/passageiro` (computed from `get_tier_ticket_gain_percent`).
+- All line nodes cost `4,870` coins total; buying one unlocks the tier permanently (`unlocked_tiers`), triggers the unlock modal, and refreshes contracts for the new tier's board-tier pool. Prestige keeps line nodes and unlocked tiers.
 
 ### Rule Branches (1 specialization point per node)
 
 - **Punho de Ferro** (levels 2,4,6,10,12,16 + capstone 18): Punho I (+25% damage, mult.), Crítico I (+10% crit), Impacto (knockback ×2), Punho II (+25% damage, mult.), Splash (100% overkill), Crítico II (crit ×4, +1 ticket per crit kill); capstone **Terremoto** (every 10 hits wave) or **Executor** (≤30% HP instant board).
 - **Maestro da Plataforma** (levels 2,4,6,10,12,16 + capstone 18): Raio I (+20 px), Cadência (−0.15 s spawn), Combo (+2%/stack, +25 cap), Raio II (+20 px), Condutor Automático (1 NPC click/s), Combo Eterno (no miss reset); capstone **Hora do Rush** (last 5 s: spawn ×3, tickets ×2) or **Orquestra** (3 auto conductors).
 - **Magnata** (levels 2,4,6,10,12,16 + capstone 18): Valor I (+1 coin/ticket), XP +25%, Contratos (+1 slot / early unlock), Valor II (+2 coins/ticket), Passageiro Dourado (every 5 s, ×10 tickets), Contratos Pagam Selo (+1 Seal); capstone **Império** (offline ×2 + auto collect) or **Colecionador** (shiny ×5 chance, complete album +50% income).
-- Capstones within a branch are mutually exclusive; all 24 rule nodes require 24 points total, while a level-20 cycle provides 10 points (so players choose a branch path and capstone, with meta `pontos`/prestiges adding more).
+- Capstones within a branch are mutually exclusive; all 24 rule nodes require 24 points total, while a level-20 cycle provides 10 points (players choose a path/capstone; meta `pontos`/prestiges add more).
 
 ### Infinite Upgrade
 
-- **Força Infinita** (MainMenu): +10% click damage per level (multiplicative); cost `round(50 × 1.6^level)` (50, 80, 128, 205, ...); reset on prestige.
+- **Força Infinita** (MainMenu): +10% click damage per level (multiplicative); cost `round(50 × 1.6^level)`; reset on prestige.
 
 ## Tiers, Mix, Ramp, and Re-ramp
 
@@ -98,50 +108,56 @@ All line nodes cost `4,870` coins total; buying one unlocks the tier permanently
 | 5 | 5% | 15% | 30% | 32% | 18% |
 
 - Stage = highest unlocked tier; new tiers enter at `tier_starting_share = 8%` and ramp linearly to target over `tier_ramp_stations = 8` stations; remaining tiers shrink proportionally and weights renormalize to 100%; locked tiers have weight 0.
-- Boss stations at line 10/20/30/40: single boss = strongest type of highest unlocked tier; HP ×20, tickets ×5; win records boss + advances; loss moves back 5. Boss victory no longer auto-unlocks tiers (buy the line node).
+- Boss stations at line 10/20/30/40: single boss = strongest type of highest unlocked tier; HP ×20, tickets ×5; win records boss + advances; loss moves back 5. Boss victory does not auto-unlock tiers (buy the line node).
 - After prestige (`prestige_count > 0`): stage advances at half thresholds (`ceil(threshold/2)` = 5/10/15/20) and ramp length halves to 4 stations.
 
-## Contracts, Album, Prestige, Meta, and Offline
+## Contracts, Album, Records, and Prestige/Meta
 
-- **Contracts**: unlock at Conductor lv4 or `magnata_3`; 3 slots (4 with `magnata_3`), one daily; 15 templates; rewards `max(20, 30 + 5 × line_station)` coins (×2 daily), plus 1 Seal for daily and +1 Seal with `magnata_6`. Daily reroll once per day.
-- **Album**: milestones 100/1,000 per passenger type give +1% income each; complete 25-type album with `magnata_colecionador` ×1.5.
-- **Prestige**: available at `best_station >= 50` or `conductor_level >= cap`; reward `max(1, floor(best_station/10) + floor(conductor_level/2))` Seals; resets coins/indicators/rules/infinite/line/bosses/contracts and `conductor_xp`; keeps level/tiers/line nodes/album/meta/seals; raises cap by +5; restores points to `floor(level/2) + meta_pontos`.
+- **Contracts**: unlock at Conductor lv4 or `magnata_3`; 3 slots (4 with `magnata_3`), one daily; 15 templates; rewards `max(20, 30 + 5 × line_station)` coins (×2 daily), Conductor XP `max(3, 5 + floor(line_station/2))` (×2 daily), plus 1 Seal for daily and +1 Seal with `magnata_6`. Daily reroll once per day.
+- **Album + shiny (Nv. 8)**: unlock at Conductor level 8 (`album_unlock_level = 8`). Milestones 100/1,000 per passenger type give +1% income each; complete 25-type album with `magnata_colecionador` ×1.5. Album counts every boarding; the UI highlights the newly unlocked tier after the `TierUnlock` modal.
+- **Prestige**: available at `best_station >= 50` or `conductor_level >= cap`; reward `max(1, floor(best_station/10) + floor(conductor_level/2))` Seals; resets coins/indicators/rules/infinite/line/bosses/contracts and `conductor_xp`; keeps level/tiers/line nodes/album/meta/seals; raises cap by +5; restores points to `floor(level/2) + meta_pontos`; resets `respec_free_used`.
 - **Meta upgrades** (Seal costs `[1,2,3,5]`, capped at 5 per key): `renda` +5% income/level, `pontos` +1 point, `condutor` +1 level (up to cap), `offline` +25%/level.
 - **Offline**: requires auto conductors; `rate/h = 120 × 0.25 × conductors × (1 + 0.25 × (stage−1)) × (1 + 0.25 × meta_offline) × 2^(magnata_imperio)`; elapsed clamped to `[0, 8h]`; result floored; backward clock gives 0.
 
 ## Balance Simulation (`scripts/sim.py`)
 
 The simulation reads the real `.tres` resources and models:
-- continuous HP/damage and ×1.04/×1.05 station scaling;
-- initial wave `4 + Fluxo`. effective duration/interval, fixed 300 px spawn disc clipped to the lower visible region;
-- two-step tier→type spawning with tier mix/ramp/stage/re-ramp after prestige and Tier 1-only new saves;
-- bosses every 10 line stations (HP ×20, tickets ×5, win/lose line movement), line nodes, boss gates;
-- Conductor level curve, even-level points, catch-up XP, level cap;
-- 5 indicators × 10 ranks with level/foundation gates, price-per-value costs, line nodes (54 purchasable coin nodes).
-
-Not modeled (conservative): crit, combo, knockback, overkill splash, all 24 percentage passives and 12 rule cards, auto conductors/golden/VIP, contracts, album/shiny, prestige/meta (except the re-ramp formula is available in logic but bot doesn't prestige), infinite upgrade, and offline. The bot uses a constant click rate and picks the lowest-HP target; it cannot open the skill tree during combat, so hit radius does not create multi-hits.
+- continuous HP/damage, crit, combo, knockback, overkill splash, Terremoto/Executor;
+- 12 s base stations, dynamic duration/spawn interval, initial wave, spawn disc clipped to lower visible region;
+- 24 percentage passives + 12 rule cards, weighted offers (2 rule cards + 1 percentage), level ups reset per station;
+- branch rule nodes/capstones, auto conductors, golden/VIP/shiny, album milestones;
+- contracts (coins, Conductor XP, Seals), daily bonus, Spend/tickets/board/clicks/combo/boss/stations events;
+- two-step tier→type spawning with mix/ramp/stage/re-ramp after prestige;
+- bosses every 10 line stations (HP ×20, tickets ×5, win/lose line movement), line nodes/boss gates;
+- Conductor curve, even-level points, catch-up XP, cap, contracts XP;
+- 5 indicators × 10 ranks with level/foundation gates, price-per-value, line nodes;
+- prestige/Seals/meta upgrades and auto-prestige (`--prestiges`, default 1) to measure cycle 2;
+- offline calculation.
 
 Run from the project root:
 
 ```bash
 python3 scripts/sim.py --scenario atual --stations 50 --rates 3
 python3 scripts/sim.py --stations 50 --rates 2,3,4
+python3 scripts/sim.py --stations 200 --rates 3 --prestiges 1
 ```
 
-### Results: 50 stations, seed 1234 (current scenario)
+### Results: 50 stations, seed 1234, current scenario
 
-| Click rate | First purchase | First boss | Final line | Final Condutor | Tiers | Coin skills | Avg first 10 | Avg last 20 | Growth |
-|------------|----------------|------------|------------|----------------|-------|-------------|--------------|-------------|--------|
-| 2 clicks/s | station 1 | station 10 (lost) | 8 | Nv. 12 | 1 | 30 | 140.8 | 1,186.2 | ×8.4 |
-| 3 clicks/s | station 1 | station 10 (won) | 26 | Nv. 16 | 3 | 42 | 196.3 | 3,175.2 | ×16.2 |
-| 4 clicks/s | station 1 | station 10 (won) | 38 | Nv. 17 | 4 | 48 | 204.9 | 5,292.3 | ×25.8 |
+| Click rate | First purchase | First boss win | Nv. 20 / first prestige | Ranks/line nodes cycle 1 | Tiers final | Cycle 2 to boss 1 | Boarded avg 1–50 |
+|------------|----------------|----------------|--------------------------|--------------------------|-------------|-------------------|------------------|
+| 2 clicks/s | station 1 | station 10 (2.6 min) | station 32 (12.4 min) | 53/54 + 14 rules | 4 | 4.7 min (1.79× cycle 1) | 89.4% |
+| 3 clicks/s | station 1 | station 10 (2.5 min) | station 39 (15.9 min) | 53/54 + 13 rules | 4 | 4.8 min (1.95× cycle 1) | 97.7% |
+| 4 clicks/s | station 1 | station 10 (2.6 min) | Nv. 20 station 32 (12.0 min) / prestige station 31 (11.8 min) | 53/54 + 12 rules | 4 | 4.5 min (1.76× cycle 1) | 97.3% |
 
-At 3 clicks/s the milestone stations are: station 1 first purchase, station 10 boss (Tier 2 line unlock available), station 20 boss (Tier 3 line unlock available), station 35 line 29 (after a boss 30 defeat moved the line back 5 from 30, then progressed to 29), station 50 line 26. Effective values at station 50 (3 clicks/s): duration `46 s`, spawn interval `0.40 s`, ticket value `6` (Valor I), skills 42/54 coin nodes, Tiers 2–3 unlocked (Tier 4/5 line nodes not yet reached). The 200-station conservative run reaches Condutor cap (Nv. 20), 52 coin skills, Tier 3, and then stalls at boss 30 because crit/combo/passives/contracts/prestige/offline are not modeled; those systems are expected to bridge the remaining bosses in real play.
+At 3 clicks/s: station 1 buys 3 nodes (`fluxo_1`, `forca_1`, `tempo_1`), first boss at station 10 (2.5 min), first prestige at station 39 (15.9 min), cycle 2 reaches boss 1 in 4.8 min, final state after 50 iterations is cycle 2 line 11, Condutor Nv. 22, Tiers 4, 53 coin skills + 15 rules. Offline 1h with 1 auto conductor/T1 = 30 tickets. Payback field is present and positive for every indicator/line node.
+
+> Note: with the new `12 s` base and the passives/rule-card model now simulated, the bot reaches Nv. 20/prestige much earlier than the original 45–60 min target, completes the coin tree in cycle 1 (53/54 instead of ~30), and cycle 2 takes longer than cycle 1 to beat boss 1 because prestige preserves the highest unlocked tier while resetting indicators/rules. These are real balance observations from the complete simulation and should be tuned in `balance.tres` if the original acceptance targets remain mandatory.
 
 ### Alternative scenarios
 
-- `custos_2x`: doubles all indicator and line costs (rule nodes untouched). At 3 clicks/s / 50 stations: 42 skills, same final line 26, avg first 10 `193.0`, avg last 20 `3,175.2` (×16.5) — progression is only slightly delayed because income is dominated by scaling/tier mix.
-- `ajuste`: indicator costs ×1.5 and effects ×1.25. At 3 clicks/s / 50 stations: 48 skills, final line 38, Tier 4, Condutor Nv. 17, avg first 10 `204.5`, avg last 20 `6,192.6` (×30.3).
+- `custos_2x`: doubles all indicator and line costs (rule nodes untouched). At 3 clicks/s / 50 stations: 53/54 coin skills, first prestige station 33 (12.9 min), cycle 2 boss 1 in 4.2 min (1.65×), tiers final 4, final line 17.
+- `ajuste`: indicator costs ×1.5 and effects ×1.25. At 3 clicks/s / 50 stations: 53/54 coin skills, first prestige station 32 (13.6 min), cycle 2 boss 1 in 4.6 min (1.69×), tiers final 4, final line 18.
 
 These scenarios are simulation-only proposals; the shipped resources use the `atual` values.
 

@@ -3,7 +3,7 @@
 ## Core Game Loop
 
 1. **Main menu**: the game opens on the main menu showing coins, **Condutor: Nv. X**, completed stations, Seals, active contracts (or "Contratos: desbloqueia no Nv. 4"), **Iniciar Jogo**, **Habilidades**, **Álbum**, **Meta**, **Nova Linha**, **Força Infinita**, and **Reiniciar Progresso**.
-2. **Station starts**: pressing **Iniciar Jogo** resets run-only state, shows the station/HUD, starts the train entrance tween, and starts the timer with the effective duration (`30 s` base + Tempo indicator, modified by passives/rule cards, minimum `3 s`).
+2. **Station starts**: pressing **Iniciar Jogo** resets run-only state, shows the station/HUD, starts the train entrance tween, and starts the timer with the effective duration (`12 s` base + Tempo indicator, modified by passives/rule cards, minimum `3 s`).
 3. **Passengers spawn**: an initial wave of `4 + bonus_inicio` passengers spawns immediately (Fluxo adds `+1` initial passenger per rank); further passengers spawn at the effective interval within the bottom spawn area. Spawning rolls the tier first (unlocked tiers, mix/ramp) then the type by `spawn_weight` within that tier. HP scales ×1.04 and ticket rewards ×1.05 per completed station. Boss stations (multiples of 10) spawn only the boss.
 4. **Player clicks**: the cursor has a circular hit radius; clicking/tapping deals continuous damage to every passenger inside it, with combo, critical hits, knockback, and overkill splash. Branch rule nodes and rule cards add further effects (Terremoto/Executor, auto conductors, golden passenger, etc.).
 5. **Passenger boards**: at 0 HP the passenger emits `passenger_boarded`, grants tickets and XP (including crit-ticket bonuses, golden/shiny multipliers, Trem Expresso, Hora do Rush), updates contracts and album counts, plays feedback effects, and is removed. Domino rule may damage nearby passengers.
@@ -59,7 +59,7 @@
 
 ### Station Timer, Spawning, and Scaling
 
-- Base duration: `30 s`; effective duration: `max(3.0, (30.0 + bonus_tempo) × (1 + passive_tempo) × 0.70^(regra_trem_expresso))`. Tempo indicator adds `+2 s` per rank.
+- Base duration: `12 s` (`Station.duracao`); effective duration: `max(3.0, (12.0 + bonus_tempo) × (1 + passive_tempo) × 0.70^(regra_trem_expresso))`. Tempo indicator adds `+2 s` per rank (12 s → 32 s at rank X before passives).
 - Base spawn interval: `1.2 s`; effective interval: `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn) / 2^(plataforma_lotada) / 3^(hora_rush_last_5s))`. Fluxo adds `-0.10 s` per rank; `maestro_2` subtracts `0.15 s`.
 - Station scaling: HP multiplier `1.04 ^ stations_completed` (plus rule-card modifiers) and ticket reward multiplier `1.05 ^ stations_completed` (× global income multiplier).
 - Spawn area: disc of `raio_spawn = 300 px` centered at the lower center (`Vector2(640, 520)`), constrained to the visible lower region (`spawn_top_limit = 360`, `spawn_margin = 64`) below the train. Ray does not change this radius.
@@ -81,13 +81,13 @@
 
 - Unlock at Conductor level 4, or early via `magnata_3` (which also raises active contract slots from 3 to 4).
 - `refresh_contracts_if_needed()` maintains 3 (or 4) active contracts including one daily. On a date change the daily is regenerated and reroll permission resets. `reroll_daily_contract()` replaces the daily once per day.
-- 15-template pool: board specific tier (only unlocked tiers), total boardings, tickets, stations, combo, bosses, spend coins, clicks on passengers. Progress is notified from `GameManager` (`tickets`, `spend`, `stations`, `boss`) and `Station` (`board`, `combo`, `hit`). Completed contracts pay coins, plus Seals when `magnata_6` or daily bonus applies, and are replaced.
+- 15-template pool: board specific tier (only unlocked tiers), total boardings, tickets, stations, combo, bosses, spend coins, clicks on passengers. Progress is notified from `GameManager` (`tickets`, `spend`, `stations`, `boss`) and `Station` (`board`, `combo`, `hit`). Completed contracts pay coins, **Conductor XP** (`max(3, 5 + floor(line_station/2))`, doubled on daily contracts), plus Seals when `magnata_6` or daily bonus applies, and are replaced.
 - Contract rewards scale with `line_station`; daily contracts double coin reward and add +1 Seal.
 
 ### Album, Shiny, and Prestige/Meta
 
-- **Album**: `album_counts[nome]` increments on every boarding (normal, golden, shiny, boss). Milestones `100` and `1,000` per type grant `+1%` permanent income each; all 25 types boarded makes the album complete.
-- **Shiny**: `shiny_chance = 0.005` (1/200), ×5 with `magnata_colecionador`; rolled on spawn for non-boss/non-golden passengers, gives ×5 tickets and a golden-tinted visual/name.
+- **Album (Nv. 8)**: `can_use_album()` requires `conductor_level >= balance.album_unlock_level` (8). `album_counts[nome]` increments on every boarding (normal, golden, shiny, boss). Milestones `100` and `1,000` per type grant `+1%` permanent income each; all 25 types boarded makes the album complete. The menu button shows `Álbum (Nv. 8)` and stays disabled until Nv. 8.
+- **Shiny (Nv. 8)**: `shiny_chance = 0.005` (1/200), ×5 with `magnata_colecionador`, returns 0 before Nv. 8; rolled on spawn for non-boss/non-golden passengers, gives ×5 tickets and a golden-tinted visual/name.
 - **Prestige ("Nova Linha")**: requires `best_station >= 50` or `conductor_level >= cap`. Grants `max(1, floor(best_station/10) + floor(conductor_level/2))` Seals, increments `prestige_count`, resets coins, indicator ranks, rule nodes, infinite upgrade, line/bosses/contracts, active passives, and `conductor_xp`; keeps Conductor level, `unlocked_tiers`, line nodes, album, meta upgrades, and seals; restores specialization points to `floor(level/2) + meta pontos`; raises cap by +5; re-ramps tier mix at half thresholds and half ramp length.
 - **Meta upgrades** (`buy_meta_upgrade`, costs `[1,2,3,5]` capped at 5): `renda` +5% income per level, `pontos` +1 specialization point, `condutor` +1 Conductor level (up to cap), `offline` +25% offline per level.
 - **Infinite Força**: `buy_infinite_forca()` outside the tree, cost `round(50 × 1.6^level)`, +10% click damage per level (multiplicative); reset on prestige.
@@ -107,8 +107,9 @@
 ### Save System
 
 - Save file: `user://save.json` JSON with `SAVE_VERSION = 3`, written atomically (`save.json.tmp` + rename), keeping previous file as `save.json.bak`; `load_game()` falls back to `.bak` if primary is missing/corrupt. `SaveSystem.set_save_path()` allows isolated tests.
-- Persisted fields (v3): `coins`, `tickets` (always reset on load), `xp`/`level` (always reset), `unlocked_skills`, `stations_completed`, `line_station`, `best_station`, `unlocked_tiers`, `tier_unlock_stations`, `bosses_defeated`, `conductor_level`, `conductor_xp`, `special_points`, `prestige_count`, `seals`, `meta_upgrades`, `infinite_forca_level`, `contracts`, `daily_contract_date`, `daily_contract_rerolled`, `contract_seq`, `album_counts`, `last_seen_at`, plus `version` and `saved_at`.
+- Persisted fields (v3): `coins`, `tickets` (always reset on load), `xp`/`level` (always reset), `unlocked_skills`, `stations_completed`, `line_station`, `best_station`, `unlocked_tiers`, `tier_unlock_stations`, `bosses_defeated`, `conductor_level`, `conductor_xp`, `special_points`, `prestige_count`, `seals`, `meta_upgrades`, `infinite_forca_level`, `respec_free_used`, `contracts`, `daily_contract_date`, `daily_contract_rerolled`, `contract_seq`, `album_counts`, `last_seen_at`, plus `version` and `saved_at`.
 - Auto-save occurs at station end and after purchases (skills, infinite upgrade, meta, respec, prestige, offline collection).
+- `SaveSystem.backup_current()` copies a valid primary save to `.bak` before migration (`legacy_version < SAVE_VERSION` or missing `conductor_level`).
 - Migration:
   - Legacy saves without `unlocked_tiers` get retroactive tiers at steady-state (record ≥10/20/30/40), `line_station = record + 1`, and matching `bosses_defeated`/line nodes.
   - Legacy skill IDs map to v3 indicator ranks proportionally (cap 10): Spawn+Início merge into Fluxo (max 14), old XP category is refunded 100% of old tier costs `[20,50,120,300,750,1800,4500]`.
@@ -125,7 +126,7 @@
 - Displays **Moedas**, **Condutor: Nv. X**, **Estações · Selos**, active contracts (including `[Diário]` prefix and `progress/target`), and **Rerolar Contrato Diário** (disabled after daily reroll or before unlock).
 - **Iniciar Jogo** starts a station (`Main.start_run()`).
 - **Habilidades** opens the skill tree (ignored during a station).
-- **Álbum** opens `AlbumPanel`; **Meta** opens `MetaPanel`; **Nova Linha** prestiges when available (shows pending reward or requirement); **Força Infinita** buys the next infinite Force upgrade when affordable.
+- **Álbum** opens `AlbumPanel` once Nv. 8 is reached (before that the button reads `Álbum (Nv. 8)` and is disabled); **Meta** opens `MetaPanel`; **Nova Linha** prestiges when available (shows pending reward or requirement); **Força Infinita** buys the next infinite Force upgrade when affordable.
 - **Reiniciar Progresso** opens `ConfirmationDialog`; confirming calls `GameManager.reset_progress()` and `SaveSystem.delete_save()`, clears panels, and refreshes the menu.
 
 ### HUD
@@ -137,7 +138,7 @@
 ### Panels and Modals
 
 - `PassiveChoice.tscn`: layer 50, `process_mode = ALWAYS`; displays 3 rarity/card cards (`comum`, `incomum`, `raro`, `epico`, `lendario`, `regra`) and pauses the tree while visible; selection applies and shows next queued choice or resumes.
-- `SkillTree.tscn`: tree v3 (see `Skill-Tree.md`): header shows Conductor Nv/XP, coins, specialization points; foundation footer shows per-indicator ranks; indicators grid 5×10, line row, 3 branch columns; 4 lock states; tooltips; Respec button; opening pauses the tree, closing resumes it.
+- `SkillTree.tscn`: tree v3 (see `Skill-Tree.md`): header shows Conductor Nv/XP, coins, specialization points; foundation footer shows per-indicator ranks; **Passageiros** line section is first (4 line nodes with silhouettes/names and `+% bilhetes/passageiro`), then indicators grid 5×10 and 3 branch columns; 4 lock states; tooltips; Respec button (`Respec (grátis)` once per prestige, then `Respec (80%)`); opening pauses the tree, closing resumes it. Closing after a line purchase shows `TierUnlock` and, if album is unlocked, opens the album highlighting the new tier.
 - `StationSummary.tscn`: layer 35, shows station number, tickets, coins earned, run level, Conductor level/XP, total coins, and **Próxima Estação** / **Menu Principal**.
 - `TierUnlock.tscn`: layer 38 modal "Novo passageiro na plataforma!" listing the 5 newly unlocked passengers; **Continuar** closes it.
 - `AlbumPanel.tscn`: counts per unlocked tier, locked tiers as `???`, milestone stars, shiny/milestone summary.
@@ -199,5 +200,5 @@
 | `meta_upgrade_costs` | [1,2,3,5] | Seal costs per meta level |
 | `auto_conductor_interval` / `golden_interval` / `golden_ticket_multiplier` | 1.0 / 5.0 / 10 | Branch spawns |
 | `shiny_chance` / `shiny_ticket_multiplier` | 0.005 / 5 | Shiny |
-| `album_milestones` / `album_milestone_bonus` | [100,1000] / 0.01 | Album bonuses |
+| `album_milestones` / `album_milestone_bonus` / `album_unlock_level` | [100,1000] / 0.01 / 8 | Album bonuses and Nv. 8 unlock |
 | `offline_cap_hours` / `offline_base_tickets_per_hour` / `offline_active_fraction` / `offline_tier_bonus` | 8 / 120 / 0.25 / 0.25 | Offline formula |

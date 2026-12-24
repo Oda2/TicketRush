@@ -199,9 +199,18 @@ func _test_tree_v3_gates_and_rules() -> void:
 	# Respec reembolsa 80% dos indicadores e preserva regras/linha.
 	var coins_before_respec: int = GameManager.coins
 	var refund: int = GameManager.respec_ranks()
-	_check(refund > 0 and GameManager.coins == coins_before_respec + refund, "respec devolve 80%% das moedas gastas em indicadores")
+	_check(refund > 0 and GameManager.coins == coins_before_respec + refund, "respec grátis devolve 100%% das moedas gastas em indicadores")
 	_check(GameManager.get_indicator_rank("forca") == 0 and GameManager.get_indicator_rank("raio") == 0, "respec remove ranks dos indicadores")
 	_check(GameManager.is_skill_unlocked("punho_1") and GameManager.is_skill_unlocked("linha_regular"), "respec preserva regras e linhas")
+	_check(GameManager.respec_free_used == true, "primeiro respec do ciclo consome o respec grátis")
+	# Segundo respec no mesmo ciclo devolve 80%; prestígio renova o grátis.
+	GameManager.conductor_level = 18
+	GameManager.add_coins(1000)
+	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_1"]) == true, "recompra Força I para testar respec pago")
+	GameManager.add_coins(1000)
+	var paid_coins_before: int = GameManager.coins
+	var paid_refund: int = GameManager.respec_ranks()
+	_check(paid_refund == int(round(12.0 * 0.8)) and GameManager.coins == paid_coins_before + paid_refund, "respec pago devolve 80%")
 
 	# Upgrade infinito fora da árvore.
 	GameManager.coins = 1000
@@ -283,6 +292,7 @@ func _test_save_atomic_backup_and_migration() -> void:
 	})
 	GameManager.reset_progress()
 	_check(GameManager.load_game() == true, "load de save legado funciona")
+	_check(SaveSystem.has_backup(), "migração cria backup .bak antes de migrar")
 	_check(GameManager.coins == 123 + 20, "migração reembolsa 100% do gasto com XP")
 	_check(GameManager.is_skill_unlocked("raio_1"), "migração mapeia skill antiga para indicador")
 	_check(GameManager.unlocked_tiers == [1, 2, 3], "migração desbloqueia tiers retroativos (recorde 25 -> T2/T3)")
@@ -462,17 +472,28 @@ func _test_contracts_prestige_album_offline() -> void:
 	_check(has_daily, "um contrato diário ativo")
 	_check(locked_tier_requested == false, "contratos nunca pedem tier travado")
 	_check(GameManager.reroll_daily_contract() == true and GameManager.reroll_daily_contract() == false, "reroll diário permitido 1x")
-	var reward_contract: Dictionary = {"id": "teste", "tipo": "tickets", "alvo": 10, "progresso": 0, "descricao": "Ganhe 10 bilhetes", "recompensa_moedas": 100, "recompensa_selos": 1, "diario": false, "tier": 0}
+	var reward_contract: Dictionary = {"id": "teste", "tipo": "tickets", "alvo": 10, "progresso": 0, "descricao": "Ganhe 10 bilhetes", "recompensa_moedas": 100, "recompensa_selos": 1, "recompensa_xp": 50, "diario": false, "tier": 0}
 	GameManager.contracts[0] = reward_contract
 	var coins_before: int = GameManager.coins
 	var seals_before: int = GameManager.seals
 	GameManager.notify_contract_event("tickets", 10)
 	_check(GameManager.coins == coins_before + 100 and GameManager.seals == seals_before + 1, "contrato concluído paga moedas e Selos")
+	_check(GameManager.conductor_xp == 50, "contrato concluído paga XP ao Condutor")
 	_check(GameManager.contracts.size() == 3, "contrato concluído é substituído (3 ativos)")
+	var contracts_have_xp: bool = true
+	for contract in GameManager.contracts:
+		if int(contract.get("recompensa_xp", 0)) <= 0:
+			contracts_have_xp = false
+	_check(contracts_have_xp, "contratos gerados carregam recompensa_xp")
 
-	# Álbum e milestones.
+	# Álbum e milestones (desbloqueiam no Condutor Nv. 8).
 	GameManager.reset_progress()
 	var comum_data: PassengerData = GameManager.find_passenger_by_name("Comum")
+	_check(GameManager.can_use_album() == false, "álbum/shinny bloqueados antes do Nv. 8")
+	_check(is_equal_approx(GameManager.get_shiny_chance(), 0.0), "shiny chance zero antes do Nv. 8")
+	GameManager.conductor_level = 8
+	_check(GameManager.can_use_album() == true, "álbum/shinny liberados no Nv. 8")
+	_check(GameManager.get_shiny_chance() > 0.0, "shiny ativo após Nv. 8")
 	for _i in 100:
 		GameManager.record_boarding(comum_data)
 	_check(int(GameManager.album_counts.get("Comum", 0)) == 100, "álbum conta embarques por tipo")
@@ -487,6 +508,7 @@ func _test_contracts_prestige_album_offline() -> void:
 
 	# Shiny forçado.
 	GameManager.reset_progress()
+	GameManager.conductor_level = 8
 	var old_shiny: float = GameManager.balance.shiny_chance
 	GameManager.balance.shiny_chance = 1.0
 	var passenger_scene: PackedScene = load("res://scenes/Passenger.tscn") as PackedScene
@@ -540,6 +562,7 @@ func _test_contracts_prestige_album_offline() -> void:
 	_check(GameManager.unlocked_tiers.has(2) and GameManager.is_skill_unlocked("linha_regular"), "desbloqueios de tier são permanentes")
 	_check(GameManager.is_skill_unlocked("forca_1") == false and GameManager.is_skill_unlocked("punho_1") == false, "prestígio limpa indicadores e regras")
 	_check(GameManager.special_points == 10, "pontos de especialização voltam disponíveis (10)")
+	_check(GameManager.respec_free_used == false, "prestígio renova o respec grátis")
 	var post_weights: Array[float] = GameManager.get_tier_spawn_weights()
 	_check(is_equal_approx(post_weights[0], 1.0), "mix volta ao estágio 1 após prestígio")
 	GameManager.stations_completed = 5
@@ -584,6 +607,8 @@ func _test_main_scene_integration() -> void:
 	_check(menu_level_label.text.begins_with("Condutor:"), "menu exibe Condutor")
 	_check(menu_stations_label.text.begins_with("Estações:"), "menu exibe Estações/Selos")
 	_check((main_menu.get_node("Root/Center/Panel/Margin/VBox/ContractsLabel") as Label).text.contains("Nv. 4"), "menu mostra contratos bloqueados no Nv. 1")
+	var menu_album_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/ExtraButtons/AlbumButton") as Button
+	_check(menu_album_button.disabled == true and menu_album_button.text.contains("Nv. 8"), "menu mostra álbum bloqueado até o Nv. 8")
 
 	GameManager.add_coins(200)
 	var menu_skills_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/SkillsButton") as Button
@@ -595,6 +620,11 @@ func _test_main_scene_integration() -> void:
 	var node_raio_2: SkillNode = skill_tree._nodes_by_id["raio_2"] as SkillNode
 	var node_forca_1: SkillNode = skill_tree._nodes_by_id["forca_1"] as SkillNode
 	_check(node_forca_1.tooltip_text.contains("cliques") and node_forca_1.tooltip_text.contains("Payback"), "tooltip de Força mostra breakpoint e payback")
+	var node_linha_regular: SkillNode = skill_tree._nodes_by_id["linha_regular"] as SkillNode
+	_check(node_linha_regular.tooltip_text.contains("bilhetes/passageiro") and node_linha_regular.tooltip_text.contains("???"), "tooltip de linha mostra ganho e silhuetas dos novos passageiros")
+	_check(skill_tree._line_silhouette_labels.has("linha_regular"), "linha de passageiros tem silhuetas visíveis na árvore")
+	var first_tree_title: Label = skill_tree._content.get_child(0) as Label
+	_check(first_tree_title != null and first_tree_title.text.contains("Passageiros"), "seção Passageiros aparece no topo da árvore")
 	_check(node_raio_1.disabled == false, "raio_1 comprável no Nv.1 com moedas")
 	_check(node_raio_2.disabled == true and node_raio_2._cost_label.text.begins_with("Nv. 3"), "raio_2 mostra trava de nível 'Nv. 3'")
 	node_raio_1.pressed.emit()
@@ -621,7 +651,7 @@ func _test_main_scene_integration() -> void:
 	_check(train.visible == true and train.z_index == 100, "trem aparece no topo acima de tudo")
 	_check(station.get_active_passenger_count() == 5, "estação começa com 5 passageiros")
 	(station.get_node("SpawnTimer") as Timer).stop()
-	_check(is_equal_approx(station.tempo_total, 30.0), "duração base da estação = 30s")
+	_check(is_equal_approx(station.tempo_total, 12.0), "duração base da estação = 12s")
 	_check(skill_tree.visible == false, "SkillTree não abre durante a partida")
 	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.1).timeout
 	_check(train.position.is_equal_approx(main.TRAIN_TOP_POSITION), "trem termina a entrada no topo")
@@ -800,14 +830,14 @@ func _test_station_end_and_summary() -> void:
 	var coins_after_run: int = GameManager.coins
 	var unlocked_before: int = GameManager.unlocked_skills.size()
 	var summary_next_button: Button = station_summary.get_node("Root/Center/Panel/Margin/VBox/Buttons/NextStationButton") as Button
-	station.duracao = 30.0
+	station.duracao = 12.0
 	summary_next_button.pressed.emit()
 	await get_tree().process_frame
 	_check(station_summary.visible == false and main_menu.visible == false, "Próxima Estação continua sem menu")
 	_check(station.get_active_passenger_count() == 4, "nova estação inicia com 4 passageiros")
 	_check(GameManager.coins == coins_after_run and GameManager.unlocked_skills.size() == unlocked_before, "progresso preservado")
 	_check(GameManager.xp == 0 and GameManager.level == 1 and GameManager.active_passives.is_empty(), "nova estação reseta run")
-	_check(is_equal_approx(station.tempo_total, 30.0), "nova estação usa 30s")
+	_check(is_equal_approx(station.tempo_total, 12.0), "nova estação usa 12s")
 	balance_ref.station_duration_min = 3.0
 	main.queue_free()
 	await get_tree().process_frame
@@ -864,7 +894,7 @@ func _test_boss_unlock_flow() -> void:
 	_check(not GameManager.unlocked_tiers.has(2), "tier não desbloqueia automaticamente")
 	# Compra Linha Regular e testa modal TierUnlock (via fechamento da árvore).
 	GameManager.coins = 1000
-	GameManager.conductor_level = 5
+	GameManager.conductor_level = 9
 	GameManager.unlocked_skills = ["forca_1", "forca_2", "forca_3", "raio_1", "tempo_1", "valor_1", "fluxo_1"]
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["linha_regular"]) == true, "compra Linha Regular após boss")
 	_check(GameManager.unlocked_tiers.has(2), "Tier 2 desbloqueado pela linha")
@@ -885,6 +915,10 @@ func _test_boss_unlock_flow() -> void:
 	continue_button.pressed.emit()
 	await get_tree().process_frame
 	_check(tier_unlock.visible == false, "Continuar fecha o modal de desbloqueio")
+	var album_panel: AlbumPanel = main_menu.get_node("Root/AlbumPanel") as AlbumPanel
+	_check(album_panel.visible == true, "página do álbum abre após desbloquear o tier")
+	var album_content: Label = album_panel.get_node("Center/Panel/Margin/VBox/Scroll/ContentLabel") as Label
+	_check(album_content.text.contains("Novo Tier 2 desbloqueado"), "álbum destaca o novo tier")
 	balance_ref.chance_critico = old_crit
 	main.queue_free()
 	await get_tree().process_frame

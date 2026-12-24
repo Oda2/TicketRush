@@ -13,6 +13,8 @@ const TIER_NAMES: Dictionary = {
 @onready var _content_label: Label = $Center/Panel/Margin/VBox/Scroll/ContentLabel
 @onready var _close_button: Button = $Center/Panel/Margin/VBox/CloseButton
 
+var _highlight_tier: int = 0
+
 
 func _ready() -> void:
 	visible = false
@@ -20,6 +22,13 @@ func _ready() -> void:
 
 
 func show_album() -> void:
+	_highlight_tier = 0
+	refresh()
+	visible = true
+
+
+func show_album_for_tier(tier: int) -> void:
+	_highlight_tier = tier
 	refresh()
 	visible = true
 
@@ -30,6 +39,9 @@ func hide_album() -> void:
 
 func refresh() -> void:
 	var lines: Array[String] = []
+	if _highlight_tier > 0:
+		lines.append("★ Novo Tier %d desbloqueado! ★" % _highlight_tier)
+		lines.append("")
 	for tier in range(1, 6):
 		if not GameManager.is_tier_unlocked(tier):
 			lines.append("Tier %d — ??? (bloqueado)" % tier)
