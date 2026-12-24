@@ -5,11 +5,22 @@ extends Node2D
 
 signal station_started(duracao_total: float)
 signal station_time_changed(tempo_restante: float, tempo_total: float)
+## Tempo acabou (ou boss derrotado): apito tocado, cliques/spawn desligados,
+## mas o trem ainda espera quem está caminhando para embarcar.
+signal station_closing
+## Todos os que estavam embarcando já entraram: o trem pode sair.
 signal station_ended
 signal passenger_boarded(bilhetes: int, posicao_global: Vector2)
+## Um passageiro terminou de entrar pela porta do trem.
+signal passenger_entered_train
 signal combo_changed(stacks: int, bonus: float)
 
 const SEGMENTOS_ANEL: int = 64
+## Porta do trem parado na estação (o trem fica em 640,190, sprite 230×130).
+const PORTA_TREM: Vector2 = Vector2(640.0, 238.0)
+## Teto de segurança da espera no fechamento: a caminhada mais longa dura
+## 1,25 s, então 3 s só dispara se algo travar — nunca prende o jogador.
+const ESPERA_EMBARQUE_MAXIMA: float = 3.0
 
 @export var duracao: float = 12.0
 ## Área jogável em coordenadas globais da tela 1280×720: toda a largura
@@ -28,6 +39,10 @@ const SEGMENTOS_ANEL: int = 64
 var tempo_total: float = 0.0
 
 var _ativa: bool = false
+var _preparada: bool = false
+var _encerrando: bool = false
+var _embarcando: int = 0
+var _geracao_fechamento: int = 0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _combo_stacks: int = 0
 var _is_boss_station: bool = false
@@ -44,12 +59,13 @@ var _domino_running: bool = false
 @onready var _spawn_timer: Timer = $SpawnTimer
 @onready var _click_player: AudioStreamPlayer = $ClickPlayer
 @onready var _board_player: AudioStreamPlayer = $BoardPlayer
-@onready var _station_end_player: AudioStreamPlayer = $StationEndPlayer
-@onready var _train_connector: Node2D = $TrainConnector
+@onready var _whistle_player: AudioStreamPlayer = $WhistlePlayer
 
 
 func _ready() -> void:
 	_rng.randomize()
+	if _whistle_player != null and _whistle_player.stream == null:
+		_whistle_player.stream = _make_whistle_stream()
 	if _hit_ring != null:
 		_hit_ring.visible = false
 	_update_hit_ring()
@@ -157,7 +173,8 @@ func process_click_at(world_position: Vector2) -> void:
 func _terremoto_wave(damage: float) -> void:
 	var snapshot: Array[Passenger] = []
 	for child in _passengers_root.get_children():
-		if child is Passenger and not child.is_queued_for_deletion():
+		if child is Passenger and not child.is_queued_for_deletion() \
+				and not (child as Passenger).is_boarding():
 			snapshot.append(child as Passenger)
 	for passenger in snapshot:
 		if not passenger.is_queued_for_deletion() and passenger.hp_atual > 0.0:
@@ -228,10 +245,15 @@ func apply_passive_timers() -> void:
 		_spawn_timer.wait_time = new_interval
 
 
-func start_station() -> void:
+## Prepara a estação: passageiros já esperam na plataforma enquanto o trem
+## chega, mas timer, spawn e cliques só ligam em begin_station().
+func prepare_station() -> void:
 	clear_passengers()
 	tempo_total = get_effective_duration()
-	_ativa = true
+	_ativa = false
+	_preparada = true
+	_encerrando = false
+	_embarcando = 0
 	_is_boss_station = GameManager.is_boss_station()
 	_boss_defeated = false
 	_combo_stacks = 0
@@ -242,14 +264,9 @@ func start_station() -> void:
 	_domino_running = false
 	_emit_combo_changed()
 	if _hit_ring != null:
-		_hit_ring.visible = true
-	_update_hit_ring()
-	_station_timer.start(tempo_total)
-	if _is_boss_station:
-		_spawn_timer.stop()
-	else:
-		_spawn_timer.start(get_effective_spawn_interval())
-	station_started.emit(tempo_total)
+		_hit_ring.visible = false
+	_station_timer.stop()
+	_spawn_timer.stop()
 	station_time_changed.emit(tempo_total, tempo_total)
 	if _is_boss_station:
 		_spawn_boss()
@@ -262,16 +279,57 @@ func start_station() -> void:
 				_spawn_passenger_with_data(vip_data, false, false)
 
 
+## Libera o jogo quando o trem termina de chegar e para na estação.
+func begin_station() -> void:
+	if _ativa or not _preparada:
+		return
+	_ativa = true
+	if _hit_ring != null:
+		_hit_ring.visible = true
+	_update_hit_ring()
+	_station_timer.start(tempo_total)
+	if _is_boss_station:
+		_spawn_timer.stop()
+	else:
+		_spawn_timer.start(get_effective_spawn_interval())
+	station_started.emit(tempo_total)
+	station_time_changed.emit(tempo_total, tempo_total)
+
+
+## Atalho prepare+begin (sem animação de chegada), para testes e chamadas diretas.
+func start_station() -> void:
+	prepare_station()
+	begin_station()
+
+
+func is_active() -> bool:
+	return _ativa
+
+
+func is_closing() -> bool:
+	return _encerrando
+
+
+## Quantos passageiros já ganharam o bilhete e ainda estão caminhando ao trem.
+func get_boarding_count() -> int:
+	return _embarcando
+
+
 func clear_passengers() -> void:
+	_embarcando = 0
+	_encerrando = false
+	_geracao_fechamento += 1
 	for child in _passengers_root.get_children():
 		_passengers_root.remove_child(child)
 		child.queue_free()
 
 
+## Passageiros ainda jogáveis (quem está caminhando ao trem não conta).
 func get_active_passenger_count() -> int:
 	var count: int = 0
 	for child in _passengers_root.get_children():
-		if child is Passenger and not child.is_queued_for_deletion():
+		if child is Passenger and not child.is_queued_for_deletion() \
+				and not (child as Passenger).is_boarding():
 			count += 1
 	return count
 
@@ -285,17 +343,90 @@ func _on_station_timer_timeout(force_end: bool = false) -> void:
 		_station_timer.start(5.0)
 		station_time_changed.emit(5.0, tempo_total)
 		return
+	# Fechamento: apito, sem cliques nem spawn novos. Quem já ganhou o
+	# bilhete termina de caminhar e entrar; quem ficou na plataforma fica
+	# visível até o trem sair. station_ended só sai depois do último embarque.
 	_ativa = false
+	_encerrando = true
+	_geracao_fechamento += 1
 	if _hit_ring != null:
 		_hit_ring.visible = false
 	if _combo_stacks != 0:
 		_combo_stacks = 0
 		_emit_combo_changed()
 	_spawn_timer.stop()
-	clear_passengers()
-	_play_sound(_station_end_player)
+	_station_timer.stop()
+	play_whistle()
 	station_time_changed.emit(0.0, tempo_total)
+	station_closing.emit()
+	if _embarcando <= 0:
+		_finish_closing()
+	else:
+		var geracao: int = _geracao_fechamento
+		get_tree().create_timer(ESPERA_EMBARQUE_MAXIMA).timeout.connect(
+			_on_boarding_wait_timeout.bind(geracao))
+
+
+func _on_boarding_wait_timeout(geracao: int) -> void:
+	if not _encerrando or geracao != _geracao_fechamento:
+		return
+	# Segurança: se algum embarque travar, libera quem ficou e encerra.
+	for child in _passengers_root.get_children():
+		if child is Passenger and (child as Passenger).is_boarding():
+			child.queue_free()
+	_embarcando = 0
+	_finish_closing()
+
+
+func _finish_closing() -> void:
+	if not _encerrando:
+		return
+	_encerrando = false
+	_preparada = false
 	station_ended.emit()
+
+
+## Apito do trem (sintetizado em código, sem asset de terceiros).
+func play_whistle() -> void:
+	_play_sound(_whistle_player)
+
+
+func _make_whistle_stream() -> AudioStreamWAV:
+	# Dois apitos (curto + longo) em acorde de terça menor, com vibrato e
+	# respiro de ruído — o clássico "piiiii" de locomotiva, gerado na hora.
+	var sample_rate: int = 22050
+	var blasts: Array = [[0.0, 0.28], [0.42, 0.75]]
+	var total: float = 1.25
+	var frames: int = int(total * float(sample_rate))
+	var data: PackedByteArray = PackedByteArray()
+	data.resize(frames)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 42
+	for i in frames:
+		var t: float = float(i) / float(sample_rate)
+		var value: float = 0.0
+		for blast in blasts:
+			var start: float = float(blast[0])
+			var duration: float = float(blast[1])
+			var local: float = t - start
+			if local < 0.0 or local > duration:
+				continue
+			var attack: float = clampf(local / 0.03, 0.0, 1.0)
+			var release: float = clampf((duration - local) / 0.08, 0.0, 1.0)
+			var envelope: float = attack * release
+			var vibrato: float = 1.0 + 0.004 * sin(TAU * 5.5 * t)
+			var chord: float = sin(TAU * 466.16 * vibrato * t) * 0.55 \
+				+ sin(TAU * 622.25 * vibrato * t) * 0.45 \
+				+ sin(TAU * 932.33 * vibrato * t) * 0.18
+			var breath: float = rng.randf_range(-1.0, 1.0) * 0.05
+			value += (chord + breath) * envelope
+		data[i] = int(clampf(128.0 + value * 90.0, 0.0, 255.0))
+	var stream: AudioStreamWAV = AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_8_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.data = data
+	return stream
 
 
 func _on_spawn_timer_timeout() -> void:
@@ -343,7 +474,7 @@ func _spawn_boss() -> void:
 
 
 func _spawn_passenger(allow_group_rule: bool = true) -> void:
-	if not _ativa or passenger_scene == null or passageiros_disponiveis.is_empty():
+	if not _preparada or passenger_scene == null or passageiros_disponiveis.is_empty():
 		return
 	if allow_group_rule and GameManager.has_rule_card("regra_turma_escola"):
 		for _i in 4:
@@ -364,7 +495,7 @@ func _spawn_golden_passenger() -> void:
 
 
 func _spawn_passenger_with_data(data: PassengerData, is_golden: bool, is_boss: bool, fixed_position: Variant = null) -> Passenger:
-	if not _ativa or passenger_scene == null:
+	if not _preparada or passenger_scene == null:
 		return null
 	var spawn_position: Variant = fixed_position
 	if spawn_position == null:
@@ -381,6 +512,7 @@ func _spawn_passenger_with_data(data: PassengerData, is_golden: bool, is_boss: b
 	passenger.position = spawn_position as Vector2
 	passenger.passenger_boarded.connect(GameManager.add_tickets)
 	passenger.passenger_boarded.connect(_on_passenger_boarded.bind(passenger))
+	passenger.boarding_finished.connect(_on_passenger_entered_train)
 	_passengers_root.add_child(passenger)
 	return passenger
 
@@ -406,6 +538,8 @@ func _clamp_passengers_to_play_area() -> void:
 		if not (child is Passenger) or child.is_queued_for_deletion():
 			continue
 		var passenger: Passenger = child as Passenger
+		if passenger.is_boarding():
+			continue
 		passenger.global_position = passenger.global_position.clamp(area_jogavel.position, area_jogavel.end)
 
 
@@ -414,6 +548,8 @@ func _is_position_free(candidate: Vector2) -> bool:
 		if not (child is Passenger) or child.is_queued_for_deletion():
 			continue
 		var other: Passenger = child as Passenger
+		if other.is_boarding():
+			continue
 		if other.position.distance_to(candidate) < distancia_minima:
 			return false
 	return true
@@ -436,7 +572,7 @@ func _auto_conductor_click() -> void:
 		if not (child is Passenger) or child.is_queued_for_deletion():
 			continue
 		var passenger: Passenger = child as Passenger
-		if passenger.hp_atual <= 0.0:
+		if passenger.hp_atual <= 0.0 or passenger.is_boarding():
 			continue
 		if target == null or passenger.bilhetes_recompensa > target.bilhetes_recompensa:
 			target = passenger
@@ -461,6 +597,13 @@ func _play_click_sound() -> void:
 
 
 func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
+	_embarcando += 1
+	# Porta com deslocamento rotativo para a fila não empilhar num ponto só.
+	# Roda durante o sinal, antes de o passageiro montar o tween da caminhada.
+	var boarded: Passenger = passenger as Passenger
+	if boarded != null:
+		var door_offset: float = float(((_embarcando - 1) % 5) - 2) * 36.0
+		boarded.boarding_target = PORTA_TREM + Vector2(0.0 if boarded.is_boss else door_offset, 0.0)
 	var boarding_position: Vector2 = global_position
 	var boarded_passenger: Passenger = passenger as Passenger
 	if is_instance_valid(passenger):
@@ -478,7 +621,8 @@ func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
 				var domino_damage: float = boarded_passenger.hp_max * 0.30
 				var snapshot: Array[Passenger] = []
 				for child in _passengers_root.get_children():
-					if child is Passenger and child != boarded_passenger and not child.is_queued_for_deletion():
+					if child is Passenger and child != boarded_passenger and not child.is_queued_for_deletion() \
+							and not (child as Passenger).is_boarding():
 						snapshot.append(child as Passenger)
 				for other in snapshot:
 					if other.global_position.distance_to(boarding_position) <= 100.0 and other.hp_atual > 0.0:
@@ -486,16 +630,13 @@ func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
 				_domino_running = false
 	_play_sound(_board_player)
 	passenger_boarded.emit(bilhetes, boarding_position)
-	var connector: Node2D = _train_connector.duplicate() as Node2D
-	connector.position = boarding_position
-	connector.z_index = 10
-	connector.modulate = Color(1.0, 1.0, 1.0, 1.0)
-	get_parent().add_child(connector)
-	var tween: Tween = create_tween()
-	tween.tween_property(connector, "position:y", boarding_position.y - 80.0, 0.5) \
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(connector, "modulate:a", 0.0, 0.3).set_delay(0.45)
-	tween.finished.connect(connector.queue_free)
+
+
+func _on_passenger_entered_train() -> void:
+	_embarcando = maxi(0, _embarcando - 1)
+	passenger_entered_train.emit()
+	if _encerrando and _embarcando <= 0:
+		_finish_closing()
 
 
 func _play_sound(player: AudioStreamPlayer) -> void:

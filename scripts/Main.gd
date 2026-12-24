@@ -2,14 +2,17 @@ extends Node2D
 ## Main: orquestra o menu principal, a estação, o trem, o HUD e a árvore de habilidades.
 ## Fluxo: menu (Iniciar Jogo / Habilidades) -> estação -> trem parte -> menu.
 
-## Tempo entre o fim de uma estação e o início da saída do trem.
+## Pausa entre o último embarque e o início da saída do trem.
 const RETURN_TO_MENU_DELAY: float = 0.35
-## Duração das animações de entrada e saída do trem.
-const TRAIN_ENTER_DURATION: float = 0.5
-const TRAIN_LEAVE_DURATION: float = 0.6
-## Posições do trem: no topo da tela (visível) e acima da tela (fora de cena).
+## Duração das animações de chegada e partida do trem.
+const TRAIN_ENTER_DURATION: float = 0.9
+const TRAIN_LEAVE_DURATION: float = 1.0
+## Posições do trem: parado na estação, chegando pela esquerda e partindo
+## pela direita (mesmo sentido da viagem).
 const TRAIN_TOP_POSITION: Vector2 = Vector2(640, 190)
-const TRAIN_HIDDEN_POSITION: Vector2 = Vector2(640, -240)
+const TRAIN_ENTER_FROM_POSITION: Vector2 = Vector2(-220, 190)
+const TRAIN_LEAVE_TO_POSITION: Vector2 = Vector2(1500, 190)
+const TRAIN_HIDDEN_POSITION: Vector2 = TRAIN_ENTER_FROM_POSITION
 
 @onready var _station: Station = $Station
 @onready var _train: Train = $Train
@@ -23,6 +26,8 @@ const TRAIN_HIDDEN_POSITION: Vector2 = Vector2(640, -240)
 
 ## Evita iniciar duas estações enquanto uma estação ou animação está em andamento.
 var _game_active: bool = false
+## True entre o apito de fechamento e a saída do trem (sem modal de passiva).
+var _station_closing: bool = false
 ## Níveis alcançados durante a estação que ainda precisam abrir a escolha de passiva.
 var _pending_level_ups: Array[int] = []
 
@@ -30,8 +35,10 @@ var _pending_level_ups: Array[int] = []
 func _ready() -> void:
 	_station.station_started.connect(_on_station_started)
 	_station.station_time_changed.connect(_on_station_time_changed)
+	_station.station_closing.connect(_on_station_closing)
 	_station.station_ended.connect(_on_station_ended)
 	_station.passenger_boarded.connect(_on_passenger_boarded)
+	_station.passenger_entered_train.connect(_on_passenger_entered_train)
 	_main_menu.start_game_requested.connect(_on_main_menu_start_requested)
 	_main_menu.skills_requested.connect(_on_main_menu_skills_requested)
 	_skill_tree.closed.connect(_on_skill_tree_closed)
@@ -47,6 +54,7 @@ func _ready() -> void:
 ## Volta para o menu principal, escondendo os elementos da estação.
 func _show_main_menu() -> void:
 	_game_active = false
+	_station_closing = false
 	_pending_level_ups.clear()
 	_passive_choice.hide_choice()
 	_station_summary.hide_summary()
@@ -68,6 +76,7 @@ func start_run() -> void:
 	if _game_active:
 		return
 	_game_active = true
+	_station_closing = false
 	_pending_level_ups.clear()
 	_passive_choice.hide_choice()
 	_station_summary.hide_summary()
@@ -78,8 +87,13 @@ func start_run() -> void:
 	_station.visible = true
 	_hud.visible = true
 	_hud._refresh_all()
-	_train.enter_station(TRAIN_TOP_POSITION, TRAIN_HIDDEN_POSITION, TRAIN_ENTER_DURATION)
-	_station.start_station()
+	# Passageiros já esperam na plataforma; o trem chega e só então o
+	# timer/cliques são liberados (a chegada não come tempo de jogo).
+	_station.prepare_station()
+	await _train.enter_station(TRAIN_TOP_POSITION, TRAIN_ENTER_FROM_POSITION, TRAIN_ENTER_DURATION).finished
+	if not _game_active or _station_closing:
+		return
+	_station.begin_station()
 
 
 func _on_main_menu_start_requested() -> void:
@@ -123,7 +137,18 @@ func _on_station_time_changed(time_left: float, time_total: float) -> void:
 	_hud.update_station_timer(time_left, time_total)
 
 
+## Apito de fechamento: a estação espera os embarcando entrarem. Fecha
+## qualquer escolha de passiva pendente para a animação não ficar pausada.
+func _on_station_closing() -> void:
+	_station_closing = true
+	_pending_level_ups.clear()
+	_passive_choice.hide_choice()
+	get_tree().paused = false
+	_hud.update_station_timer(0.0, _station.tempo_total)
+
+
 func _on_station_ended() -> void:
+	# Todos que estavam embarcando já entraram: agora o trem pode sair.
 	_game_active = false
 	_pending_level_ups.clear()
 	_passive_choice.hide_choice()
@@ -135,7 +160,8 @@ func _on_station_ended() -> void:
 	_hud.update_station_timer(0.0, 0.0)
 	# Pequena pausa para o jogador perceber o fim da estação antes do trem partir.
 	await get_tree().create_timer(RETURN_TO_MENU_DELAY).timeout
-	await _train.leave_station(TRAIN_HIDDEN_POSITION, TRAIN_LEAVE_DURATION).finished
+	await _train.leave_station(TRAIN_LEAVE_TO_POSITION, TRAIN_LEAVE_DURATION).finished
+	_station_closing = false
 	_station.visible = false
 	_hud.visible = false
 	_train.visible = false
@@ -167,15 +193,19 @@ func _on_passenger_boarded(bilhetes: int, _position: Vector2) -> void:
 	_train.notify_boarding(bilhetes)
 
 
+func _on_passenger_entered_train() -> void:
+	_train.notify_passenger_entered()
+
+
 func _on_level_up_gained(new_level: int) -> void:
-	if not _game_active:
+	if not _game_active or _station_closing:
 		return
 	_pending_level_ups.append(new_level)
 	_try_show_next_passive_choice()
 
 
 func _try_show_next_passive_choice() -> void:
-	if not _game_active or _passive_choice.visible or _pending_level_ups.is_empty():
+	if not _game_active or _station_closing or _passive_choice.visible or _pending_level_ups.is_empty():
 		return
 	var new_level: int = _pending_level_ups.pop_front()
 	var options: Array[PassiveData] = GameManager.roll_passive_options(3)
