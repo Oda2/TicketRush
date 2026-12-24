@@ -7,17 +7,23 @@ const ALTURA_PULO: float = 10.0
 const DISTANCIA_LABEL: float = 46.0
 
 @onready var _art: Node2D = $Art
+@onready var _smoke: CPUParticles2D = $Smoke
+@onready var _door_left: Polygon2D = $DoorLeft
+@onready var _door_right: Polygon2D = $DoorRight
 @onready var _boarding_label: Label = $BoardingLabel
 
 var _boarding_origin: Vector2 = Vector2.ZERO
 var _bump_tween: Tween
 var _label_tween: Tween
 var _move_tween: Tween
+var _door_tween: Tween
+var _doors_open: bool = false
 
 
 func _ready() -> void:
 	_boarding_origin = _boarding_label.position
 	_boarding_label.modulate.a = 0.0
+	_set_doors(0.0)
 
 
 ## Anima o trem chegando à estação (freando até parar na plataforma).
@@ -26,9 +32,13 @@ func enter_station(target_position: Vector2, offscreen_position: Vector2, durati
 		_move_tween.kill()
 	position = offscreen_position
 	visible = true
+	close_doors(true)
+	_set_smoke_amount(42)
 	_move_tween = create_tween().bind_node(self)
 	_move_tween.tween_property(self, "position", target_position, duration) \
 		.set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	_move_tween.tween_callback(open_doors)
+	_move_tween.tween_callback(_set_smoke_amount.bind(22))
 	return _move_tween
 
 
@@ -36,14 +46,61 @@ func enter_station(target_position: Vector2, offscreen_position: Vector2, durati
 func leave_station(offscreen_position: Vector2, duration: float = 1.0) -> Tween:
 	if _move_tween != null and _move_tween.is_valid():
 		_move_tween.kill()
+	close_doors()
+	_set_smoke_amount(52)
 	_move_tween = create_tween().bind_node(self)
+	_move_tween.tween_interval(0.38)
 	_move_tween.tween_property(self, "position", offscreen_position, duration) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	return _move_tween
 
 
 ## Pulso curto quando um passageiro termina de entrar pela porta.
+## Abre as portas deslizantes (ao parar na estação / durante o embarque).
+func open_doors() -> void:
+	_animate_doors(1.0)
+
+
+## Fecha as portas (antes de partir). instant=true pula a animação.
+func close_doors(instant: bool = false) -> void:
+	if instant:
+		if _door_tween != null and _door_tween.is_valid():
+			_door_tween.kill()
+		_set_doors(0.0)
+		return
+	_animate_doors(0.0)
+
+
+func are_doors_open() -> bool:
+	return _doors_open
+
+
+func _animate_doors(target: float) -> void:
+	_doors_open = target > 0.5
+	if _door_tween != null and _door_tween.is_valid():
+		_door_tween.kill()
+	var from_left: float = _door_left.position.x
+	_door_tween = create_tween().bind_node(self)
+	_door_tween.tween_method(_set_doors, -from_left / 27.0, target, 0.38) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+
+
+func _set_doors(open_amount: float) -> void:
+	_doors_open = open_amount > 0.5
+	if _door_left != null:
+		_door_left.position.x = -27.0 * open_amount
+	if _door_right != null:
+		_door_right.position.x = 27.0 * open_amount
+
+
+func _set_smoke_amount(amount: int) -> void:
+	if _smoke != null:
+		_smoke.amount = amount
+		_smoke.emitting = true
+
+
 func notify_passenger_entered() -> void:
+	open_doors()
 	if _bump_tween != null and _bump_tween.is_valid():
 		_bump_tween.kill()
 	_art.position = Vector2.ZERO
@@ -58,6 +115,7 @@ func notify_passenger_entered() -> void:
 func notify_boarding(bilhetes: int) -> void:
 	if bilhetes <= 0:
 		return
+	open_doors()
 
 	_boarding_label.text = "+%d bilhete%s" % [bilhetes, "" if bilhetes == 1 else "s"]
 

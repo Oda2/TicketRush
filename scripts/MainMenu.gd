@@ -18,6 +18,8 @@ signal skills_requested
 @onready var _reroll_button: Button = $Root/Center/Panel/Margin/VBox/RerollContractButton
 @onready var _reset_button: Button = $Root/Center/Panel/Margin/VBox/ResetButton
 @onready var _reset_dialog: ConfirmationDialog = $ResetDialog
+@onready var _panel: PanelContainer = $Root/Center/Panel
+@onready var _title: Label = $Root/Center/Panel/Margin/VBox/Title
 @onready var _album_panel: AlbumPanel = $Root/AlbumPanel
 @onready var _meta_panel: MetaPanel = $Root/MetaPanel
 
@@ -38,7 +40,26 @@ func _ready() -> void:
 	_reroll_button.pressed.connect(_on_reroll_button_pressed)
 	_reset_button.pressed.connect(_on_reset_button_pressed)
 	_reset_dialog.confirmed.connect(_on_reset_confirmed)
+	get_viewport().size_changed.connect(_apply_responsive_layout)
+	_apply_responsive_layout()
 	refresh()
+
+
+## Menu maior e adaptado à tela: painel, título e botões escalam com a
+## janela (celular estreito encolhe sem cortar; tela grande cresce).
+func _apply_responsive_layout() -> void:
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	if viewport_size.x <= 0.0:
+		return
+	var scale_factor: float = clampf(minf(viewport_size.x / 1280.0, viewport_size.y / 720.0), 0.72, 1.30)
+	var panel_width: float = clampf(viewport_size.x * 0.62, 430.0, 880.0)
+	_panel.custom_minimum_size = Vector2(panel_width, 0.0)
+	_title.add_theme_font_size_override("font_size", int(round(56.0 * scale_factor)))
+	for button in [_start_button, _skills_button]:
+		button.custom_minimum_size = Vector2(0.0, 62.0 * scale_factor)
+		button.add_theme_font_size_override("font_size", int(round(24.0 * scale_factor)))
+	for button in [_album_button, _meta_button, _prestige_button, _infinite_button, _reset_button]:
+		button.custom_minimum_size = Vector2(0.0, 48.0 * scale_factor)
 
 
 func refresh() -> void:
