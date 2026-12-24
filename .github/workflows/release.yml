@@ -2,7 +2,7 @@ name: Release
 
 # Tag a release (git push origin 0.1.0) to:
 #   1. run the Godot import + smoke tests (ci.yml)
-#   2. publish the Web build to GitHub Pages
+#   2. publish the Web build (plus assets/play/privacy.html) to GitHub Pages
 #   3. generate a signed Android App Bundle (.aab) and attach it to the
 #      GitHub Release for that tag (also kept as a run artifact)
 #
@@ -132,6 +132,20 @@ jobs:
           test -f "$EXPORT_DIR/index.wasm"
           touch "$EXPORT_DIR/.nojekyll"
           ls -la "$EXPORT_DIR"
+
+      # The Play Store requires a public privacy-policy URL. Pages only
+      # publishes ./build (force_orphan), so copy the page from
+      # assets/play/ into the build; it lands at
+      # https://oda2.github.io/TicketRush/privacy.html
+      - name: Add privacy policy page
+        run: |
+          set -euo pipefail
+          if [ -f assets/play/privacy.html ]; then
+            cp assets/play/privacy.html "$EXPORT_DIR/privacy.html"
+            test -f "$EXPORT_DIR/privacy.html"
+          else
+            echo "::warning::assets/play/privacy.html not found; Pages will deploy without the privacy page"
+          fi
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
