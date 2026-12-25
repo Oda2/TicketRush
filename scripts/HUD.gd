@@ -8,6 +8,7 @@ signal pause_requested
 
 @onready var _coins_label: Label = $Root/TopBar/Margin/Row/CoinsLabel
 @onready var _tickets_label: Label = $Root/TopBar/Margin/Row/TicketsLabel
+@onready var _seats_label: Label = $Root/TopBar/Margin/Row/SeatsLabel
 @onready var _level_label: Label = $Root/TopBar/Margin/Row/LevelLabel
 @onready var _xp_label: Label = $Root/TopBar/Margin/Row/XpLabel
 @onready var _passives_label: Label = $Root/TopBar/Margin/Row/PassivesLabel
@@ -23,6 +24,7 @@ func _ready() -> void:
 	GameManager.xp_changed.connect(_on_xp_changed)
 	GameManager.level_changed.connect(_on_level_changed)
 	GameManager.passives_changed.connect(_refresh_passives)
+	GameManager.seats_changed.connect(_on_seats_changed)
 	GameManager.conductor_changed.connect(_on_conductor_changed)
 	_pause_button.pressed.connect(func() -> void: pause_requested.emit())
 	_refresh_all()
@@ -35,6 +37,7 @@ func _refresh_all() -> void:
 	_on_level_changed(GameManager.level)
 	_refresh_xp()
 	_refresh_passives()
+	_refresh_seats()
 	_refresh_conductor()
 	update_combo(0, 0.0)
 	_station_timer.set_time(0.0, 0.0)
@@ -73,6 +76,25 @@ func _refresh_xp() -> void:
 
 func _refresh_passives() -> void:
 	_passives_label.text = "Passivas: %d" % GameManager.get_total_active_passives()
+	_refresh_seats()
+
+
+## Assentos ocupados/capacidade; boss fora do teto, Trem Infinito sem teto.
+func update_seats(used: int, capacity: int) -> void:
+	if GameManager.is_boss_station():
+		_seats_label.text = "🚂 BOSS"
+	elif capacity < 0:
+		_seats_label.text = "🚂 %d/∞" % used
+	else:
+		_seats_label.text = "🚂 %d/%d" % [used, capacity]
+
+
+func _refresh_seats() -> void:
+	update_seats(GameManager.station_seats_used, GameManager.get_seat_capacity())
+
+
+func _on_seats_changed(used: int, capacity: int) -> void:
+	update_seats(used, capacity)
 
 
 func _on_conductor_changed(_level: int, _xp: int) -> void:

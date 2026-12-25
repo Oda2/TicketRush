@@ -5,7 +5,7 @@ extends Control
 const KEYS: Array[String] = ["renda", "pontos", "condutor", "offline"]
 const LABELS: Dictionary = {
 	"renda": "Renda +5%",
-	"pontos": "+1 ponto de especialização",
+	"pontos": "Desconto +2% na árvore",
 	"condutor": "+1 nível de Condutor",
 	"offline": "Offline +25%",
 }

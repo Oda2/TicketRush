@@ -2,6 +2,8 @@ class_name Station
 extends Node2D
 ## Estação: timer, spawn em dois passos (tier → tipo), boss, combate contínuo,
 ## combo, crítico, knockback, overkill splash, condutores automáticos e regras.
+## Capacidade: ao lotar os assentos o trem parte (boss fora do teto e isento
+## do corte de duração x0,67); família ocupa 3 assentos.
 
 signal station_started(duracao_total: float)
 signal station_time_changed(tempo_restante: float, tempo_total: float)
@@ -119,7 +121,7 @@ func process_click_at(world_position: Vector2) -> void:
 	var radius: float = get_effective_hit_radius()
 	var combo_mult: float = 1.0 + get_combo_bonus()
 	var damage: float = GameManager.get_click_damage() * combo_mult
-	if GameManager.has_rule_card("regra_apito_final") and _station_timer.time_left <= 3.0:
+	if GameManager.has_rule_card("regra_apito_final") and _station_timer.time_left <= tempo_total * 0.25:
 		damage *= 2.0
 	var is_crit: bool = _rng.randf() < GameManager.get_crit_chance()
 	if is_crit:
@@ -199,9 +201,12 @@ func get_effective_duration() -> float:
 		duration *= 0.70
 	if GameManager.has_rule_card("regra_pacto_maquinista"):
 		duration *= 0.50
-	if GameManager.has_rule_card("regra_relogio_quebrado"):
-		# Sem timer na prática: acaba ao embarcar 25 (teto de segurança).
+	if GameManager.has_rule_card("regra_relogio_quebrado") and not GameManager.is_boss_station():
+		# Sem timer na prática: acaba quando o trem lota (teto de segurança).
 		return 60.0
+	# Corte multiplicativo da duração total; boss é isento (DPS contra HP fixo).
+	if not GameManager.is_boss_station():
+		duration *= GameManager.balance.station_duration_scale
 	return maxf(GameManager.get_min_station_duration(), duration)
 
 
@@ -237,7 +242,7 @@ func get_effective_spawn_interval() -> float:
 	var interval: float = base_interval / maxf(0.01, passive_speed)
 	if GameManager.has_rule_card("regra_plataforma_lotada"):
 		interval /= 2.0
-	if GameManager.has_rule_node("maestro_hora_rush") and _ativa and _station_timer.time_left <= 5.0:
+	if GameManager.has_rule_node("maestro_hora_rush") and _ativa and _station_timer.time_left <= tempo_total * 0.30:
 		interval /= 3.0
 	return maxf(GameManager.get_min_spawn_interval(), interval)
 
@@ -279,6 +284,7 @@ func prepare_station() -> void:
 	_ghost_timer = 0.0
 	_boarded_this_station = 0
 	_eco_running = false
+	GameManager.reset_station_seats()
 	_emit_combo_changed()
 	if _hit_ring != null:
 		_hit_ring.visible = false
@@ -379,9 +385,10 @@ func _on_station_timer_timeout(force_end: bool = false) -> void:
 		return
 	if not force_end and GameManager.has_rule_card("regra_segunda_chance") and not _segunda_chance_used:
 		_segunda_chance_used = true
-		tempo_total += 5.0
-		_station_timer.start(5.0)
-		station_time_changed.emit(5.0, tempo_total)
+		var extra: float = maxf(2.0, tempo_total * 0.30)
+		tempo_total += extra
+		_station_timer.start(extra)
+		station_time_changed.emit(extra, tempo_total)
 		return
 	# Fechamento: apito, sem cliques nem spawn novos. Quem já ganhou o
 	# bilhete termina de caminhar e entrar; quem ficou na plataforma fica
@@ -632,13 +639,14 @@ func _auto_conductor_click() -> void:
 	target.receber_dano(GameManager.get_click_damage(), false)
 
 
-## Condutor Fantasma (lendária): embarca 1 passageiro a cada 2s.
+## Condutor Fantasma (lendária): embarca 1 passageiro a cada 20% da duração.
 func _process_ghost_conductor(delta: float) -> void:
 	if not GameManager.has_rule_card("regra_condutor_fantasma"):
 		return
 	_ghost_timer += delta
-	while _ghost_timer >= 2.0:
-		_ghost_timer -= 2.0
+	var ghost_interval: float = clampf(tempo_total * 0.20, 1.2, 3.0)
+	while _ghost_timer >= ghost_interval:
+		_ghost_timer -= ghost_interval
 		_auto_conductor_click()
 
 
@@ -646,7 +654,8 @@ func _process_golden(delta: float) -> void:
 	if not GameManager.has_rule_node("magnata_5") or _is_boss_station:
 		return
 	_golden_timer += delta
-	if _golden_timer >= GameManager.balance.golden_interval:
+	var golden_interval: float = maxf(3.0, tempo_total * GameManager.balance.golden_interval / 12.0)
+	if _golden_timer >= golden_interval:
 		_golden_timer = 0.0
 		_spawn_golden_passenger()
 
@@ -660,6 +669,12 @@ func _play_click_sound() -> void:
 func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
 	_embarcando += 1
 	_boarded_this_station += 1
+	var boarded_seats: int = 1
+	var seat_passenger: Passenger = passenger as Passenger
+	if seat_passenger != null and seat_passenger.data != null:
+		boarded_seats = seat_passenger.data.assentos
+	var train_full: bool = GameManager.note_boarding(boarded_seats,
+		seat_passenger != null and seat_passenger.is_boss)
 	# Porta com deslocamento rotativo para a fila não empilhar num ponto só.
 	# Roda durante o sinal, antes de o passageiro montar o tween da caminhada.
 	var boarded: Passenger = passenger as Passenger
@@ -677,7 +692,7 @@ func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
 				_boss_defeated = true
 				AudioManager.play_sfx("boss")
 				call_deferred("_finish_boss_station")
-			if GameManager.has_rule_node("maestro_hora_rush") and _station_timer.time_left <= 5.0:
+			if GameManager.has_rule_node("maestro_hora_rush") and _station_timer.time_left <= tempo_total * 0.30:
 				GameManager.add_tickets(bilhetes)
 			if GameManager.has_rule_card("regra_domino") and not _domino_running:
 				_domino_running = true
@@ -708,8 +723,8 @@ func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
 				if nearest != null:
 					nearest.receber_dano(nearest.hp_atual + 1.0, false)
 				_eco_running = false
-			if GameManager.has_rule_card("regra_relogio_quebrado") \
-					and _boarded_this_station >= 25 and _ativa:
+			# Trem lotou: parte na hora (quem já embarcou termina de entrar).
+			if train_full and _ativa:
 				call_deferred("_on_station_timer_timeout", true)
 	_play_sound(_board_player)
 	passenger_boarded.emit(bilhetes, boarding_position)
@@ -732,6 +747,18 @@ func _finish_boss_station() -> void:
 	if not _ativa:
 		return
 	_on_station_timer_timeout(true)
+
+
+func get_seats_used() -> int:
+	return GameManager.station_seats_used
+
+
+func get_seat_capacity() -> int:
+	return GameManager.get_seat_capacity()
+
+
+func is_train_full() -> bool:
+	return GameManager.station_train_full
 
 
 func is_boss_station() -> bool:

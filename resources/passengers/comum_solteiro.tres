@@ -11,6 +11,7 @@ nome = "Comum Solteiro"
 cliques_base = 4
 bilhetes = 1
 spawn_weight = 65.0
+assentos = 1
 tier = 1
 cor = Color(0.773, 0.878, 0.957, 1)
 sprite = ExtResource("2_sprite")

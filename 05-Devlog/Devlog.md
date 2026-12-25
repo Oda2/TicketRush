@@ -275,3 +275,11 @@ The complete Sprint 1 structure was implemented with 7 main files:
 - Updated credits/docs; smoke tests cover the city cycle, distinct textures,
   layer/platform/label/menu wiring and the station 6 city switch: 462 checks,
   0 failures.
+
+## Capacidade do trem + árvore livre (save v4)
+
+- Assentos base 30 com partida ao lotar e HUD `🚂 n/30`; tronco Vagões (6 + 4 pós-prestígio, gate de Condutor); cartas de capacidade nas 5 raridades incl. Trem Infinito mítica.
+- Duração total ×0,67 (boss isento), relógios em %/assentos, Tempo +1 s/rank, boss HP ×14.
+- Árvore livre: fundação e nível-requisito fora do ciclo 1 (linear, tier atrás do boss e capstone mantidos); regra paga em moeda com custo crescente; ponto de especialização vira desconto do Condutor.
+- XP por embarque + bônus trem lotado, contratos recalibrados, sink infinito +3% `100 × 1,25^n`, migração v3 com vagões retroativos e pontos→moedas.
+- `sim.py` espelhado com métricas §7.4; smoke com testes novos de assentos/cartas/migração/lotação.

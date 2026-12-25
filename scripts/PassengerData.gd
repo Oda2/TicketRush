@@ -11,6 +11,8 @@ extends Resource
 @export_range(1, 100000, 1) var bilhetes: int = 1
 ## Peso relativo no sorteio de spawn (peso maior = aparece mais).
 @export_range(0.0, 100000.0, 0.01) var spawn_weight: float = 1.0
+## Assentos ocupados ao embarcar (família = 3; boss ocupa 0, fora do teto).
+@export_range(1, 10, 1) var assentos: int = 1
 ## Tier do passageiro (1-5); tiers são liberados progressivamente na linha.
 @export_range(1, 5, 1) var tier: int = 1
 ## Cor principal (usada no corpo fallback e nas partículas).

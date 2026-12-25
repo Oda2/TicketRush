@@ -11,6 +11,7 @@ nome = "Atleta"
 cliques_base = 9
 bilhetes = 4
 spawn_weight = 18.0
+assentos = 1
 tier = 3
 cor = Color(1.000, 0.910, 0.722, 1)
 sprite = ExtResource("2_sprite")

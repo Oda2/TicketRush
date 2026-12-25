@@ -11,6 +11,7 @@ nome = "Mega Sorte"
 cliques_base = 50
 bilhetes = 14
 spawn_weight = 1.0
+assentos = 1
 tier = 5
 cor = Color(1.000, 0.722, 0.722, 1)
 sprite = ExtResource("2_sprite")

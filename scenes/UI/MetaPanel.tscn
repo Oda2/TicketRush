@@ -78,7 +78,7 @@ text = "Renda +5% (Nv. 0) — 1 Selo(s)"
 [node name="PontosButton" type="Button" parent="Center/Panel/Margin/VBox"]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
-text = "+1 ponto de especialização (Nv. 0) — 1 Selo(s)"
+text = "Desconto +2% na árvore (Nv. 0) — 1 Selo(s)"
 
 [node name="CondutorButton" type="Button" parent="Center/Panel/Margin/VBox"]
 custom_minimum_size = Vector2(0, 42)

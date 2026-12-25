@@ -42,6 +42,7 @@ func _run_all() -> void:
 	_test_tree_v3_gates_and_rules()
 	_test_branch_effects()
 	_test_balance_rework()
+	await _test_seats_capacity()
 	_test_save_atomic_backup_and_migration()
 	_test_tiers_and_ramp()
 	_test_line_and_boss_rules()
@@ -61,18 +62,21 @@ func _run_all() -> void:
 func _test_catalog_and_data() -> void:
 	print("== Catálogo e dados ==")
 	GameManager.reset_progress()
-	_check(GameManager.skill_catalog.size() == 109, "árvore tem 109 nós (75 indicadores + 4 linhas + 30 regras)")
+	_check(GameManager.skill_catalog.size() == 119, "árvore tem 119 nós (75 indicadores + 4 linhas + 10 vagões + 30 regras)")
 	var indicator_count: int = 0
 	var line_count: int = 0
+	var wagon_count: int = 0
 	var rule_count: int = 0
 	for skill in GameManager.skill_catalog:
 		if skill.tipo == "indicador":
 			indicator_count += 1
 		elif skill.tipo == "linha":
 			line_count += 1
+		elif skill.tipo == "vagao":
+			wagon_count += 1
 		elif skill.tipo == "regra":
 			rule_count += 1
-	_check(indicator_count == 75 and line_count == 4 and rule_count == 30, "contagem por tipo confere")
+	_check(indicator_count == 75 and line_count == 4 and wagon_count == 10 and rule_count == 30, "contagem por tipo confere")
 	_check(GameManager.get_category_order() == ["forca", "raio", "tempo", "valor", "fluxo"], "5 indicadores (XP removido, Fluxo funde Spawn+Início)")
 	_check(GameManager.skills_by_id.has("forca_15") and GameManager.skills_by_id.has("fluxo_1"), "indicadores vão até o rank 15 (maestria)")
 	_check(GameManager.skills_by_id.has("linha_regular") and GameManager.skills_by_id.has("linha_lendaria"), "nós de linha presentes")
@@ -81,7 +85,7 @@ func _test_catalog_and_data() -> void:
 	var raio_1: SkillData = GameManager.skills_by_id["raio_1"] as SkillData
 	var linha_regular: SkillData = GameManager.skills_by_id["linha_regular"] as SkillData
 	_check(forca_1.custo == 20 and raio_1.custo == 25, "preço por fórmula: Força I=20, Raio I=25")
-	_check(linha_regular.custo == 300 and linha_regular.nivel_requisito == 5 and linha_regular.fundacao_requisito == 6, "Linha Regular: custo 300, Nv 5, fundação 6")
+	_check(linha_regular.custo == 300 and linha_regular.nivel_requisito == 1 and linha_regular.fundacao_requisito == 0, "Linha Regular: custo 300, só boss+moedas")
 	_check(GameManager.passenger_catalog.size() == 25, "catálogo de passageiros tem 25 tipos")
 	var tier_counts: Dictionary = {}
 	var unique_sprites: Dictionary = {}
@@ -95,17 +99,17 @@ func _test_catalog_and_data() -> void:
 	_check(tier_counts.size() == 5 and tier_counts.get(1, 0) == 5 and tier_counts.get(5, 0) == 5, "25 passageiros em 5 tiers de 5")
 	_check(unique_sprites.size() == 25, "25 passageiros com sprites únicos")
 	_check(all_animated, "passageiros com folhas idle, walk e hurt")
-	_check(GameManager.passive_catalog.size() == 50, "catálogo tem 50 cartas (29 percentuais + 21 de regra)")
+	_check(GameManager.passive_catalog.size() == 56, "catálogo tem 56 cartas (32 percentuais + 24 de regra)")
 	var rule_cards: int = 0
 	var rarity_counts: Dictionary = {}
 	for passive in GameManager.passive_catalog:
 		if passive.tipo == "regra":
 			rule_cards += 1
 		rarity_counts[passive.raridade] = int(rarity_counts.get(passive.raridade, 0)) + 1
-	_check(rule_cards == 21, "21 cartas de regra no catálogo")
-	_check(rarity_counts.get("normal", 0) == 19 and rarity_counts.get("rara", 0) == 12 \
-		and rarity_counts.get("epica", 0) == 7 and rarity_counts.get("lendaria", 0) == 8 \
-		and rarity_counts.get("mitica", 0) == 4, "pool por raridade: 19/12/7/8/4")
+	_check(rule_cards == 24, "24 cartas de regra no catálogo")
+	_check(rarity_counts.get("normal", 0) == 20 and rarity_counts.get("rara", 0) == 13 \
+		and rarity_counts.get("epica", 0) == 8 and rarity_counts.get("lendaria", 0) == 10 \
+		and rarity_counts.get("mitica", 0) == 5, "pool por raridade: 20/13/8/10/5")
 	_check(GameManager.get_min_spawn_interval() == 0.4, "intervalo mínimo de spawn = 0.4")
 	_check(GameManager.get_min_station_duration() == 3.0, "duração mínima de estação = 3s")
 	_check(is_equal_approx(GameManager.ticket_value, 5.0), "ticket_value inicial = 5")
@@ -171,10 +175,10 @@ func _test_conductor() -> void:
 	_check(need_1 > 0 and need_1 < 200, "curva de XP do Condutor (Nv.1→2 = %d)" % need_1)
 	GameManager.add_conductor_xp(need_1)
 	_check(GameManager.conductor_level == 2 and GameManager.conductor_xp == 0, "sobe para Nv. 2 ao atingir XP")
-	_check(GameManager.special_points == 1, "nível par concede 1 ponto de especialização")
+	_check(GameManager.special_points == 0 and is_equal_approx(GameManager.get_conductor_discount(), 0.01), "ponto aposentado: Nv.2 = desconto de 1%")
 	GameManager.add_conductor_xp(100000)
 	_check(GameManager.conductor_level == 20 and GameManager.conductor_xp == 0, "XP trava no teto Nv. 20")
-	_check(GameManager.special_points == 10, "10 pontos de especialização até o Nv. 20")
+	_check(is_equal_approx(GameManager.get_conductor_discount(), 0.19), "desconto do Condutor no Nv.20 = 19%")
 	GameManager.reset_progress()
 
 
@@ -187,33 +191,31 @@ func _test_tree_v3_gates_and_rules() -> void:
 	GameManager.add_coins(50000)
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_1"]) == true, "compra Força I por 20")
 	_check(GameManager.coins == 50000 - 20 and is_equal_approx(GameManager.multiplicador_forca, 1.25), "Força I aplica x1.25")
-	_check(GameManager.get_skill_lock_reason(forca_2).begins_with("Nv. 3"), "Força II bloqueada por nível (Nv. 3)")
-	GameManager.conductor_level = 3
-	_check(GameManager.get_skill_lock_reason(forca_2).begins_with("Fundação 0/3"), "Força II mostra Fundação 0/3")
+	_check(GameManager.can_purchase_skill(forca_2) == true, "árvore livre: Força II comprável sem nível/fundação")
+	_check(GameManager.get_skill_lock_reason(forca_2).begins_with("Custo"), "Força II mostra só o custo")
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["raio_1"]) == true, "compra Raio I (25)")
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["fluxo_1"]) == true, "compra Fluxo I (15)")
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["tempo_1"]) == true, "compra Tempo I (20)")
 	_check(GameManager.bonus_raio == 15 and is_equal_approx(GameManager.bonus_spawn, 0.1) and GameManager.bonus_inicio == 1, "Raio I=+15, Fluxo I=-0.1s e +1 inicial")
-	_check(GameManager.can_purchase_skill(forca_2) == true, "fundação 3 (Raio+Fluxo+Tempo) libera Força II")
+	_check(GameManager.can_purchase_skill(forca_2) == true, "Força II segue comprável (linear)")
 	_check(GameManager.purchase_skill(forca_2) == true, "compra Força II")
 	_check(is_equal_approx(GameManager.multiplicador_forca, 1.5625), "Força II multiplica para 1.5625x")
-	GameManager.conductor_level = 5
-	_check(GameManager.get_skill_lock_reason(GameManager.skills_by_id["forca_3"]).begins_with("Fundação"), "Força III pede mais fundação")
+	_check(GameManager.can_purchase_skill(GameManager.skills_by_id["forca_4"]) == false, "Força IV exige o rank anterior")
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["valor_1"]) == true, "compra Valor I")
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["raio_2"]) == true and GameManager.purchase_skill(GameManager.skills_by_id["fluxo_2"]) == true, "compra Raio II e Fluxo II (largura)")
-	_check(GameManager.can_purchase_skill(GameManager.skills_by_id["forca_3"]) == true, "fundação 6 libera Força III")
+	_check(GameManager.can_purchase_skill(GameManager.skills_by_id["forca_3"]) == true, "rank anterior libera Força III")
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_3"]) == true, "compra Força III")
 	_check(is_equal_approx(GameManager.multiplicador_forca, pow(1.25, 3)), "3 nós de Força = 1.25^3")
 	_check(GameManager.get_cliques_necessarios(3) == 2 and GameManager.get_cliques_necessarios(12) == 7, "breakpoints com Força III (3→2, 12→7)")
-	_check(GameManager.bonus_tempo == 2.0 and is_equal_approx(GameManager.bonus_valor, 0.04) and is_equal_approx(GameManager.ticket_value, 5.2), "Tempo I/Valor I (+4%) aplicados")
-	_check(GameManager.is_skill_unlocked("raio_2"), "Raio II comprado com gate descompassado Nv. 5")
+	_check(GameManager.bonus_tempo == 1.0 and is_equal_approx(GameManager.bonus_valor, 0.04) and is_equal_approx(GameManager.ticket_value, 5.2), "Tempo I (+1s)/Valor I (+4%) aplicados")
+	_check(GameManager.is_skill_unlocked("raio_2"), "Raio II comprado na árvore livre")
 
 	# Regra: ramo Punho de Ferro (6 nós + capstone exclusivo).
 	GameManager.conductor_level = 18
-	GameManager.special_points = 10
+	GameManager.add_coins(100000)
 	for node_id in ["punho_1", "punho_2", "punho_3", "punho_4", "punho_5", "punho_6"]:
 		_check(GameManager.purchase_skill(GameManager.skills_by_id[node_id]) == true, "compra regra %s" % node_id)
-	_check(GameManager.special_points == 4, "6 regras consomem 6 pontos (sobram 4)")
+	_check(GameManager.get_rule_nodes_owned_count() == 6, "6 regras compradas em moeda")
 	_check(is_equal_approx(GameManager.get_crit_chance(), 0.15), "Crítico I soma +10% (15%)")
 	_check(is_equal_approx(GameManager.get_crit_multiplier(), 4.0), "Crítico II eleva crítico para x4")
 	_check(GameManager.get_crit_ticket_bonus() == 1, "Crítico II dá +1 bilhete por abate crítico")
@@ -231,7 +233,7 @@ func _test_tree_v3_gates_and_rules() -> void:
 	GameManager.contracts.clear()
 	for _i in 3:
 		GameManager.contracts.append({"id": "dummy", "tipo": "boss", "alvo": 99, "progresso": 0, "descricao": "dummy", "recompensa_moedas": 0, "recompensa_selos": 0, "diario": false, "tier": 0})
-	_check(GameManager.can_purchase_skill(linha_regular) == true, "Linha Regular liberada após boss/nível/fundação")
+	_check(GameManager.can_purchase_skill(linha_regular) == true, "Linha Regular liberada após o boss")
 	_check(GameManager.purchase_skill(linha_regular) == true, "compra Linha Regular")
 	_check(GameManager.unlocked_tiers.has(2) and GameManager.take_pending_tier_unlocks() == [2], "compra da linha desbloqueia Tier 2 e enfileira modal")
 	_check(GameManager.coins == 5000 - 300, "Linha Regular desconta 300 moedas")
@@ -244,7 +246,7 @@ func _test_tree_v3_gates_and_rules() -> void:
 	_check(GameManager.is_skill_unlocked("punho_1") and GameManager.is_skill_unlocked("linha_regular"), "respec preserva regras e linhas")
 	_check(GameManager.respec_free_used == true, "primeiro respec do ciclo consome o respec grátis")
 	# Segundo respec no mesmo ciclo devolve 90%; prestígio renova o grátis.
-	GameManager.conductor_level = 18
+	GameManager.conductor_level = 1
 	GameManager.add_coins(1000)
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["forca_1"]) == true, "recompra Força I para testar respec pago")
 	GameManager.add_coins(1000)
@@ -258,7 +260,7 @@ func _test_tree_v3_gates_and_rules() -> void:
 	_check(infinite_cost == 100, "custo inicial do upgrade infinito = 100")
 	var power_before: float = GameManager.get_click_power()
 	_check(GameManager.buy_infinite_forca() == true, "compra upgrade infinito de Força")
-	_check(GameManager.infinite_forca_level == 1 and GameManager.get_infinite_forca_cost() == 135, "custo cresce x1.35 (100 -> 135)")
+	_check(GameManager.infinite_forca_level == 1 and GameManager.get_infinite_forca_cost() == 125, "custo cresce x1.25 (100 -> 125)")
 	_check(GameManager.get_click_power() > power_before, "upgrade infinito aumenta poder de clique")
 	GameManager.reset_progress()
 
@@ -267,7 +269,7 @@ func _test_branch_effects() -> void:
 	print("== Ramificações: Maestro, Magnata e capstones ==")
 	GameManager.reset_progress()
 	GameManager.conductor_level = 18
-	GameManager.special_points = 10
+	GameManager.add_coins(100000)
 	var maestro_all: bool = true
 	for node_id in ["maestro_1", "maestro_2", "maestro_3", "maestro_4", "maestro_5", "maestro_6"]:
 		if not GameManager.purchase_skill(GameManager.skills_by_id[node_id]):
@@ -282,7 +284,7 @@ func _test_branch_effects() -> void:
 
 	GameManager.reset_progress()
 	GameManager.conductor_level = 18
-	GameManager.special_points = 10
+	GameManager.add_coins(100000)
 	var magnata_all: bool = true
 	for node_id in ["magnata_1", "magnata_2", "magnata_3", "magnata_4", "magnata_5", "magnata_6"]:
 		if not GameManager.purchase_skill(GameManager.skills_by_id[node_id]):
@@ -301,7 +303,7 @@ func _test_branch_effects() -> void:
 
 	GameManager.reset_progress()
 	GameManager.conductor_level = 18
-	GameManager.special_points = 10
+	GameManager.add_coins(100000)
 	for node_id in ["maestro_1", "maestro_2", "maestro_3", "maestro_4", "maestro_5", "maestro_6"]:
 		GameManager.purchase_skill(GameManager.skills_by_id[node_id])
 	_check(GameManager.purchase_skill(GameManager.skills_by_id["maestro_orquestra"]), "compra capstone Orquestra")
@@ -313,12 +315,12 @@ func _test_balance_rework() -> void:
 	print("== Rebalanceamento: gates, tetos, sinks e maestria ==")
 	GameManager.reset_progress()
 	# Gates descompassados: rank 5 abre em níveis diferentes por categoria.
-	_check((GameManager.skills_by_id["forca_5"] as SkillData).nivel_requisito == 9, "Força V libera no Nv. 9")
-	_check((GameManager.skills_by_id["tempo_5"] as SkillData).nivel_requisito == 10, "Tempo V libera no Nv. 10")
-	_check((GameManager.skills_by_id["raio_5"] as SkillData).nivel_requisito == 11, "Raio V libera no Nv. 11")
-	_check((GameManager.skills_by_id["valor_10"] as SkillData).nivel_requisito == 21, "Valor X só pós-prestígio (Nv. 21)")
-	_check((GameManager.skills_by_id["forca_15"] as SkillData).nivel_requisito == 29, "Maestria XV exige Nv. 29")
-	_check((GameManager.skills_by_id["forca_15"] as SkillData).fundacao_requisito == 56, "Maestria XV pede fundação 56")
+	_check((GameManager.skills_by_id["forca_5"] as SkillData).nivel_requisito == 1, "Força V livre (sem nível)")
+	_check((GameManager.skills_by_id["tempo_5"] as SkillData).nivel_requisito == 1, "Tempo V livre (sem nível)")
+	_check((GameManager.skills_by_id["raio_5"] as SkillData).nivel_requisito == 1, "Raio V livre (sem nível)")
+	_check((GameManager.skills_by_id["valor_10"] as SkillData).nivel_requisito == 1, "Valor X livre no ciclo 1")
+	_check((GameManager.skills_by_id["forca_15"] as SkillData).nivel_requisito == 29, "Maestria XV exige Nv. 29 (pós-prestígio)")
+	_check((GameManager.skills_by_id["forca_15"] as SkillData).fundacao_requisito == 0, "fundação removida de todos os nós")
 	# Bilhetes T4/T5 achatados.
 	_check(is_equal_approx(GameManager.get_tier_avg_tickets(5), 8.0), "Tier 5 médio = 8 bilhetes")
 	_check(GameManager.get_tier_avg_tickets(4) < 4.2, "Tier 4 médio ~4 bilhetes")
@@ -353,12 +355,12 @@ func _test_balance_rework() -> void:
 	# Nó de regra sink custa ponto + moedas.
 	GameManager.reset_progress()
 	GameManager.conductor_level = 22
-	GameManager.special_points = 5
 	GameManager.unlocked_skills.append("punho_6")
 	var furia: SkillData = GameManager.skills_by_id["punho_furia_final"] as SkillData
-	_check(GameManager.can_purchase_skill(furia) == false, "nó sink exige moedas além do ponto")
+	_check(GameManager.can_purchase_skill(furia) == false, "nó sink exige moedas")
+	var furia_cost: int = GameManager.get_skill_cost(furia)
 	GameManager.add_coins(5000)
-	_check(GameManager.purchase_skill(furia) and GameManager.coins == 3000 and GameManager.special_points == 4, "nó sink desconta ponto + 2000 moedas")
+	_check(GameManager.purchase_skill(furia) and GameManager.coins == 5000 - furia_cost, "nó sink desconta custo crescente + fixo com desconto")
 	_check(GameManager.get_crit_chance() > 0.14, "Fúria Final soma chance de crítico")
 	# Migração sem confiscar: save antigo mantém nós/moedas e infinito de Força.
 	var legacy: Dictionary = GameManager.get_save_data()
@@ -372,6 +374,143 @@ func _test_balance_rework() -> void:
 	_check(GameManager.get_infinite_level("forca") == 3, "migração mantém infinito de Força antigo")
 	GameManager.reset_progress()
 
+
+
+func _test_seats_capacity() -> void:
+	print("== Capacidade: assentos, vagões, cartas, XP e migração ==")
+	GameManager.reset_progress()
+	_check(GameManager.get_base_seat_capacity() == 30 and GameManager.get_seat_capacity() == 30, "base de 30 assentos")
+	var vagao_1: SkillData = GameManager.skills_by_id["vagao_1"] as SkillData
+	GameManager.add_coins(10000)
+	_check(GameManager.can_purchase_skill(vagao_1) == false, "Vagão I exige Condutor Nv. 2")
+	_check(GameManager.get_skill_lock_reason(vagao_1) == "Nv. 2", "Vagão I mostra gate Nv. 2")
+	GameManager.conductor_level = 2
+	var coins_before_wagon: int = GameManager.coins
+	_check(GameManager.purchase_skill(vagao_1) == true and GameManager.coins == coins_before_wagon - 400, "Vagão I custa 400")
+	_check(GameManager.get_base_seat_capacity() == 40, "Vagão I: 30 -> 40 assentos")
+	_check(GameManager.can_purchase_skill(GameManager.skills_by_id["vagao_2"]) == false, "Vagão II exige Nv. 5")
+
+	# Cartas de capacidade: stacks com teto, % e inversas.
+	GameManager.reset_progress()
+	for _i in 4:
+		GameManager.apply_passive(GameManager.passives_by_id["capacidade_banco_extra"] as PassiveData)
+	_check(GameManager.get_seat_capacity() == 45, "Banco Extra empilha até +15 (4º vira fragmento)")
+	for _i in 3:
+		GameManager.apply_passive(GameManager.passives_by_id["capacidade_vagao_reserva"] as PassiveData)
+	_check(GameManager.get_seat_capacity() == 65, "Vagão Reserva empilha até 2x (+20)")
+	GameManager.apply_passive(GameManager.passives_by_id["capacidade_trem_longo"] as PassiveData)
+	GameManager.apply_passive(GameManager.passives_by_id["capacidade_trem_longo"] as PassiveData)
+	_check(GameManager.get_seat_capacity() == 65 + 20 + 14, "Trem Longo +20 com retorno decrescente")
+	GameManager.reset_progress()
+	GameManager.apply_passive(GameManager.passives_by_id["capacidade_corredor_pe"] as PassiveData)
+	_check(GameManager.get_seat_capacity() == 45, "Corredor em Pé: +50% assentos")
+	_check(GameManager.get_ticket_reward(100) == 85, "Corredor em Pé: bilhetes -15%")
+	GameManager.reset_progress()
+	GameManager.apply_passive(GameManager.passives_by_id["capacidade_classe_executiva"] as PassiveData)
+	_check(GameManager.get_seat_capacity() == 20, "Classe Executiva: -10 assentos")
+	_check(GameManager.get_ticket_reward(10) == 20, "Classe Executiva: bilhetes x2")
+	GameManager.reset_progress()
+	GameManager.apply_passive(GameManager.passives_by_id["capacidade_trem_infinito"] as PassiveData)
+	_check(GameManager.get_seat_capacity() == -1 and GameManager.has_unlimited_seats(), "Trem Infinito: sem teto")
+
+	# Regra paga em moeda com custo crescente + desconto.
+	GameManager.reset_progress()
+	GameManager.add_coins(10000)
+	var punho_1: SkillData = GameManager.skills_by_id["punho_1"] as SkillData
+	_check(GameManager.get_skill_cost(punho_1) == 300, "1ª regra custa 300 moedas")
+	_check(GameManager.purchase_skill(punho_1) == true, "compra regra em moeda")
+	_check(GameManager.get_skill_cost(GameManager.skills_by_id["punho_2"]) == 405, "2ª regra custa 300 x1,35 = 405")
+	GameManager.conductor_level = 11
+	_check(is_equal_approx(GameManager.get_conductor_discount(), 0.10), "Condutor Nv.11 = desconto de 10%")
+	_check(GameManager.get_skill_cost(GameManager.skills_by_id["forca_1"]) == 18, "desconto aplica no indicador (20 -> 18)")
+
+	# XP de Condutor por embarque + trem lotado.
+	GameManager.reset_progress()
+	GameManager.line_station = 1
+	GameManager.station_boarded_count = 30
+	GameManager.station_train_full = true
+	GameManager.end_station()
+	_check(GameManager.conductor_xp == 22 + 3 + 6, "XP: base 22 + 3 (30 embarques) + 6 (lotou)")
+
+	# Contratos de embarque cabem em ~1 estação.
+	var max_board_target: int = 0
+	for template in GameManager.CONTRACT_TEMPLATES:
+		if str(template.get("tipo", "")) == "board_total":
+			max_board_target = maxi(max_board_target, int(template.get("base", 0)))
+	_check(max_board_target <= 30, "contrato board_total máximo = 30")
+
+	# Migração v3: vagões retroativos, regra mantida, pontos viram moedas.
+	GameManager.reset_progress()
+	var legacy_save: Dictionary = GameManager.get_save_data()
+	legacy_save["version"] = 3
+	legacy_save["best_station"] = 40
+	legacy_save["line_station"] = 41
+	legacy_save["unlocked_skills"] = ["punho_1", "forca_1"]
+	legacy_save["special_points"] = 4
+	legacy_save["coins"] = 100
+	SaveSystem.save_game(legacy_save)
+	# save_game grava a versão atual; regrava como v3 na mão.
+	var raw_file: FileAccess = FileAccess.open(SaveSystem.save_path, FileAccess.READ)
+	var raw_text: String = raw_file.get_as_text()
+	raw_file.close()
+	var write_file: FileAccess = FileAccess.open(SaveSystem.save_path, FileAccess.WRITE)
+	write_file.store_string(raw_text.replace("\"version\":4", "\"version\":3").replace("\"version\": 4", "\"version\": 3"))
+	write_file.close()
+	GameManager.reset_progress()
+	_check(GameManager.load_game() == true, "load de save v3 funciona")
+	_check(GameManager.get_wagon_count() == 3, "recorde 40 concede Vagões I-III retroativos")
+	_check(GameManager.get_base_seat_capacity() == 60, "capacidade migrada = 60 assentos")
+	_check(GameManager.is_skill_unlocked("punho_1") and GameManager.is_skill_unlocked("forca_1"), "regra/indicador já comprados mantidos")
+	_check(GameManager.coins == 100 + 4 * 150, "pontos não gastos viram 150 moedas/ponto")
+	SaveSystem.delete_save()
+	GameManager.reset_progress()
+
+	# Estação real: lotar parte o trem; família (3) não embarca sem lugar.
+	var main_scene: PackedScene = load("res://scenes/Main.tscn") as PackedScene
+	var main: Node = main_scene.instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	main.start_run()
+	await get_tree().process_frame
+	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.15).timeout
+	var station: Station = main.get_node("Station") as Station
+	_check(station.is_active() == true, "estação ativa para teste de lotação")
+	_check(is_equal_approx(station.tempo_total, 12.0 * 0.67), "duração total x0,67 na estação")
+	station.clear_passengers()
+	GameManager.reset_station_seats()
+	GameManager.station_seats_used = 28
+	var comum: PassengerData = GameManager.find_passenger_by_name("Comum")
+	var familia_data: PassengerData = comum.duplicate() as PassengerData
+	familia_data.assentos = 3
+	var passenger_scene: PackedScene = load("res://scenes/Passenger.tscn") as PackedScene
+	var familia: Passenger = passenger_scene.instantiate() as Passenger
+	familia.data = familia_data
+	station.get_node("Passengers").add_child(familia)
+	await get_tree().process_frame
+	familia.receber_dano(100000.0)
+	_check(familia.hp_atual > 0.0 and GameManager.station_seats_used == 28, "família de 3 não embarca com 2 lugares")
+	familia.queue_free()
+	await get_tree().process_frame
+	var last_one: Passenger = passenger_scene.instantiate() as Passenger
+	last_one.data = comum
+	last_one.passenger_boarded.connect(GameManager.add_tickets)
+	last_one.passenger_boarded.connect(station._on_passenger_boarded.bind(last_one))
+	last_one.boarding_finished.connect(station._on_passenger_entered_train)
+	station.get_node("Passengers").add_child(last_one)
+	await get_tree().process_frame
+	GameManager.station_seats_used = 29
+	last_one.receber_dano(100000.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check(GameManager.station_train_full == true, "trem lotou ao atingir 30/30")
+	_check(station.is_closing() or not station.is_active(), "trem parte ao lotar (fechamento)")
+	var hud: HUD = main.get_node("HUD") as HUD
+	hud.update_seats(30, 30)
+	_check((hud.get_node("Root/TopBar/Margin/Row/SeatsLabel") as Label).text == "🚂 30/30", "HUD mostra assentos n/30")
+	main.queue_free()
+	await get_tree().process_frame
+	GameManager.reset_progress()
+	SaveSystem.delete_save()
 
 func _test_save_atomic_backup_and_migration() -> void:
 	print("== Save atômico, backup e migração ==")
@@ -642,7 +781,7 @@ func _test_card_rarities() -> void:
 
 	# Álbum, fragmentos e títulos.
 	GameManager.reset_progress()
-	_check(GameManager.get_card_album_progress("mitica")[1] == 4, "álbum agrupa por raridade (4 Míticas)")
+	_check(GameManager.get_card_album_progress("mitica")[1] == 5, "álbum agrupa por raridade (5 Míticas)")
 	GameManager.roll_passive_options(3)
 	_check(GameManager.card_album_seen.size() == 3, "cartas vistas entram no álbum como silhueta")
 	var chosen_card: PassiveData = GameManager.passives_by_id["regra_domino"] as PassiveData
@@ -661,7 +800,7 @@ func _test_card_rarities() -> void:
 	for passive in GameManager.passive_catalog:
 		if passive.raridade == "mitica":
 			GameManager.card_album_chosen[passive.id] = true
-	_check(GameManager.get_card_album_title() == "Maquinista Mítico", "4 Míticas escolhidas = título Maquinista Mítico")
+	_check(GameManager.get_card_album_title() == "Maquinista Mítico", "5 Míticas escolhidas = título Maquinista Mítico")
 
 	# Reroll com carta travada custa +50% e mantém a carta.
 	GameManager.reset_progress()
@@ -814,7 +953,7 @@ func _test_contracts_prestige_album_offline() -> void:
 	_check(GameManager.conductor_level == 20 and GameManager.get_conductor_level_cap() == 25, "Condutor não reseta e teto sobe +5")
 	_check(GameManager.unlocked_tiers.has(2) and GameManager.is_skill_unlocked("linha_regular"), "desbloqueios de tier são permanentes")
 	_check(GameManager.is_skill_unlocked("forca_1") == false and GameManager.is_skill_unlocked("punho_1") == false, "prestígio limpa indicadores e regras")
-	_check(GameManager.special_points == 10, "pontos de especialização voltam disponíveis (10)")
+	_check(GameManager.special_points == 0 and GameManager.get_wagon_count() == 0, "prestígio: sem pontos e vagões resetam")
 	_check(GameManager.respec_free_used == false, "prestígio renova o respec grátis")
 	var post_weights: Array[float] = GameManager.get_tier_spawn_weights()
 	_check(is_equal_approx(post_weights[0], 1.0), "mix volta ao estágio 1 após prestígio")
@@ -825,10 +964,10 @@ func _test_contracts_prestige_album_offline() -> void:
 	_check(GameManager.buy_meta_upgrade("renda") == true, "compra meta upgrade de renda")
 	_check(GameManager.seals == seals_before_meta - 1 and GameManager.get_meta_level("renda") == 1, "meta upgrade consome Selos")
 	_check(is_equal_approx(GameManager.get_meta_income_multiplier(), 1.05), "renda meta +5%")
-	_check(GameManager.buy_meta_upgrade("pontos") == true and GameManager.special_points == 11, "meta pontos concede +1 ponto")
+	_check(GameManager.buy_meta_upgrade("pontos") == true and GameManager.get_conductor_discount() > 0.19, "meta pontos vira desconto extra")
 	_check(GameManager.buy_meta_upgrade("offline") == true, "meta offline comprado")
 	GameManager.best_station = 50
-	_check(GameManager.prestige() == true and GameManager.special_points == 11, "meta pontos permanece após novo prestígio")
+	_check(GameManager.prestige() == true and GameManager.get_meta_level("pontos") == 1, "meta desconto permanece após novo prestígio")
 	GameManager.reset_progress()
 
 
@@ -873,7 +1012,7 @@ func _test_main_scene_integration() -> void:
 	menu_skills_button.pressed.emit()
 	await get_tree().process_frame
 	_check(skill_tree.visible == true and get_tree().paused == true, "Habilidades abre a árvore e pausa")
-	_check(skill_tree._nodes_by_id.size() == 109, "SkillTree monta os 109 nós")
+	_check(skill_tree._nodes_by_id.size() == 119, "SkillTree monta os 119 nós")
 	var node_raio_1: SkillNode = skill_tree._nodes_by_id["raio_1"] as SkillNode
 	var node_raio_2: SkillNode = skill_tree._nodes_by_id["raio_2"] as SkillNode
 	var node_forca_1: SkillNode = skill_tree._nodes_by_id["forca_1"] as SkillNode
@@ -883,14 +1022,14 @@ func _test_main_scene_integration() -> void:
 	_check(skill_tree._line_silhouette_labels.has("linha_regular"), "linha de passageiros tem silhuetas visíveis na árvore")
 	var first_tree_title: Label = skill_tree._content.get_child(0) as Label
 	_check(first_tree_title != null and first_tree_title.text.contains("Passageiros"), "seção Passageiros aparece no topo da árvore")
-	_check(node_raio_1.disabled == false, "raio_1 comprável no Nv.3 (gate descompassado) com moedas")
-	_check(node_raio_2.disabled == true and node_raio_2._cost_label.text.begins_with("Nv. 5"), "raio_2 mostra trava descompassada 'Nv. 5'")
+	_check(node_raio_1.disabled == false, "raio_1 comprável com moedas")
+	_check(node_raio_2.disabled == true and node_raio_2._cost_label.text.begins_with("Requer"), "raio_2 mostra pré-requisito linear")
 	node_raio_1.pressed.emit()
 	await get_tree().process_frame
 	_check(GameManager.is_skill_unlocked("raio_1") and GameManager.coins == 175 and GameManager.bonus_raio == 15, "clique compra raio_1 por 25 moedas")
 	_check(node_raio_1.disabled == true and node_raio_1.modulate.is_equal_approx(SkillNode.COR_DESBLOQUEADO), "nó comprado fica desbloqueado")
 	var tree_foundation_label: Label = skill_tree.get_node("Window/Margin/VBox/Footer/FoundationLabel") as Label
-	_check(tree_foundation_label.text.contains("Fundação: 1"), "barra de fundação atualiza")
+	_check(tree_foundation_label.text.contains("Assentos base: 30"), "barra de assentos atualiza")
 	skill_tree.close()
 	await get_tree().process_frame
 	_check(skill_tree.visible == false and get_tree().paused == false, "SkillTree.close retoma o menu")
@@ -911,7 +1050,7 @@ func _test_main_scene_integration() -> void:
 	_check(train.position.x < main.TRAIN_TOP_POSITION.x, "trem chega pela esquerda")
 	_check(station.get_active_passenger_count() == 5, "passageiros esperam na plataforma (5)")
 	_check(station.is_active() == false, "timer/cliques só liberam com o trem parado")
-	_check(is_equal_approx(station.tempo_total, 12.0), "duração base da estação = 12s")
+	_check(is_equal_approx(station.tempo_total, 12.0 * 0.67), "duração base = 12s x0,67")
 	_check(skill_tree.visible == false, "SkillTree não abre durante a partida")
 	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.15).timeout
 	_check(train.position.is_equal_approx(main.TRAIN_TOP_POSITION), "trem para na estação")
@@ -1108,7 +1247,7 @@ func _test_station_end_and_summary() -> void:
 	var train: Train = main.get_node("Train") as Train
 	var hud: HUD = main.get_node("HUD") as HUD
 	var station_summary: StationSummary = main.get_node("StationSummary") as StationSummary
-	station.duracao = 0.4
+	station.duracao = 0.9
 	_check(is_equal_approx(station.get_effective_duration(), 3.0), "duração mínima de 3s respeitada")
 	var balance_ref: BalanceData = GameManager.balance
 	balance_ref.station_duration_min = 0.2
@@ -1191,7 +1330,7 @@ func _test_station_end_and_summary() -> void:
 	_check(station.is_active() == false, "nova estação também espera a chegada")
 	_check(GameManager.coins == coins_after_run and GameManager.unlocked_skills.size() == unlocked_before, "progresso preservado")
 	_check(GameManager.xp == 0 and GameManager.level == 1 and GameManager.active_passives.is_empty(), "nova estação reseta run")
-	_check(is_equal_approx(station.tempo_total, 12.0), "nova estação usa 12s")
+	_check(is_equal_approx(station.tempo_total, 12.0 * 0.67), "nova estação usa 12s x0,67")
 	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.15).timeout
 	_check(station.is_active() == true and train.position.is_equal_approx(main.TRAIN_TOP_POSITION), "nova estação libera com o trem parado")
 	balance_ref.station_duration_min = 3.0

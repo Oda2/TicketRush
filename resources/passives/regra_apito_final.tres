@@ -7,7 +7,7 @@
 script = ExtResource("1_script")
 id = "regra_apito_final"
 nome = "Apito Final"
-descricao = "Nos últimos 3s da estação, dano x2."
+descricao = "Nos últimos 25% da estação, dano x2."
 categoria = "regra"
 tipo = "regra"
 raridade = "rara"
