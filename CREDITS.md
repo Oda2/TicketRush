@@ -29,3 +29,17 @@ Kenney / www.kenney.nl apreciado, não obrigatório:
 - `assets/audio/sfx_boss.ogg` — Music Jingles (`jingles_HIT07.ogg`)
 
 O apito do trem (`WhistlePlayer`) continua sintetizado no próprio jogo.
+
+## Sprites do trem (CraftPix)
+
+Pacote **Free Metro Station and Trains Pixel Art Asset Pack**, de
+CraftPix.net (https://craftpix.net/freebies/), sob a licença de arquivos
+gratuitos do CraftPix (https://craftpix.net/file-licenses/). Assets
+extraídos para `assets/sprites/`:
+
+- `assets/sprites/train_carriage.png` — `3 Objects/1 Trains & Modules/2.png`
+- `assets/sprites/train_locomotive.png` — `3 Objects/1 Trains & Modules/1.png`
+- `assets/sprites/train_door_double.png` — `4 AnimatedObjects/Door1.png`
+  (6 quadros de 32×42)
+- `assets/sprites/train_door_single.png` — `4 AnimatedObjects/Door2.png`
+  (6 quadros de 32×42)

@@ -214,3 +214,21 @@ The complete Sprint 1 structure was implemented with 7 main files:
 - Validation: smoke 437 checks, 0 failures (isolated HOME); sim 3 clicks/s
   60 stations: offers Normal 64.3% / Rara 23.7% / Épica 8.6% / Lendária
   3.2% / Mítica 0.15%, chosen-card power avg 61.9.
+
+## CraftPix Metro Train Assets and Animated Doors (2026-12-25)
+
+- Replaced the old single-sprite train with CraftPix metro pack assets copied
+  to `assets/sprites/`: carriage module `train_carriage.png`, locomotive module
+  `train_locomotive.png`, and 6-frame door sheets `train_door_double.png`
+  (Door1) and `train_door_single.png` (Door2).
+- `Train.tscn` now composes a two-car train (600×162 at 2× nearest); the double
+  doors on the carriage and single door on the locomotive animate in sync via
+  `Train.gd` (`DoorDouble`/`DoorSingle` frames 0–5).
+- Boarding target moved to the carriage double door (`Station.PORTA_TREM` and
+  `Passenger.boarding_target` = `(440, 215)`), with narrower queue spread to
+  stay inside the door; removed the old polygon doors and `train.png`.
+- Applied the same CraftPix assets to the main-menu animated background
+  (`MenuBackground.gd`), replacing the procedural rectangle train: the
+  two-car train now crosses the rails with both doors cycling 0–5 frames.
+- Added CraftPix credits in `CREDITS.md`; smoke tests updated for the animated
+  doors, two-car setup, and menu train: 439 checks, 0 failures.

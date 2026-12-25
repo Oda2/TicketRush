@@ -1,13 +1,27 @@
 class_name MenuBackground
 extends Control
-## Fundo animado do menu principal: céu, colinas, trilhos e um trem
-## atravessando a tela com fumacinha, em loop. Só desenho (sem assets).
+## Fundo animado do menu principal: céu, colinas, trilhos e o trem do
+## pacote CraftPix (vagão + locomotiva) atravessando a tela em loop, com
+## as portas abrindo e fechando.
+
+const CARRIAGE_TEXTURE = preload("res://assets/sprites/train_carriage.png")
+const LOCOMOTIVE_TEXTURE = preload("res://assets/sprites/train_locomotive.png")
+const DOOR_DOUBLE_TEXTURE = preload("res://assets/sprites/train_door_double.png")
+const DOOR_SINGLE_TEXTURE = preload("res://assets/sprites/train_door_single.png")
+const TRAIN_SCALE: float = 2.0
+const TRAIN_MODULE_SIZE := Vector2(150.0, 81.0)
+const DOOR_FRAME_SIZE := Vector2(32.0, 42.0)
+const DOOR_FRAMES: int = 6
+## Origem do quadro da porta dentro de cada módulo (150×81).
+const CARRIAGE_DOOR_ORIGIN := Vector2(34.0, 19.0)
+const LOCOMOTIVE_DOOR_ORIGIN := Vector2(56.0, 19.0)
 
 var _time: float = 0.0
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	set_process(true)
 	Settings.settings_changed.connect(queue_redraw)
 
@@ -72,37 +86,43 @@ func _draw_hills(base_y: float, amp: float, shift: float, color: Color) -> void:
 	draw_colored_polygon(points, color)
 
 
+## Quadro (0–5) das portas do trem no menu: fecha, abre, segura e fecha.
+func get_door_frame(at_time: float = -1.0) -> int:
+	if Settings.reduce_animations:
+		return 0
+	var t: float = _time if at_time < 0.0 else at_time
+	var cycle: float = fposmod(t, 5.2)
+	var amount: float = 0.0
+	if cycle >= 1.2 and cycle < 1.8:
+		amount = (cycle - 1.2) / 0.6
+	elif cycle >= 1.8 and cycle < 3.4:
+		amount = 1.0
+	elif cycle >= 3.4 and cycle < 4.0:
+		amount = 1.0 - (cycle - 3.4) / 0.6
+	return roundi(clampf(amount, 0.0, 1.0) * float(DOOR_FRAMES - 1))
+
+
 func _draw_train(w: float, rail_y: float) -> void:
-	# Trem atravessa em loop (~14 s), balançando de leve.
+	# Trem de dois carros atravessa em loop (~14 s), balançando de leve.
 	var cycle: float = fmod(_time, 14.0) / 14.0
-	var train_w: float = 430.0
+	var module_size: Vector2 = TRAIN_MODULE_SIZE * TRAIN_SCALE
+	var train_w: float = module_size.x * 2.0
 	var x: float = lerpf(-train_w - 60.0, w + 60.0, cycle)
 	var bob: float = sin(_time * 18.0) * 1.6
-	var body_y: float = rail_y - 92.0 + bob
-	var body := Color(0.10, 0.38, 0.78)
-	var dark := Color(0.05, 0.10, 0.22)
-	# Fumacinha saindo da chaminé.
-	for i in 9:
-		var age: float = fmod(_time * 1.4 + float(i) / 9.0, 1.0)
-		var puff := Vector2(x + 52.0 - age * 70.0, body_y - 26.0 - age * 74.0)
-		draw_circle(puff, 8.0 + age * 22.0, Color(0.92, 0.94, 0.97, 0.38 * (1.0 - age)))
-	# Vagões + locomotiva.
-	for car in 3:
-		var cx: float = x + float(car) * 118.0
-		draw_rect(Rect2(cx, body_y, 108.0, 74.0), body if car < 2 else Color(0.08, 0.30, 0.66))
-		draw_rect(Rect2(cx, body_y + 58.0, 108.0, 8.0), Color(0.98, 0.66, 0.10))
-		for win in 3:
-			var lit: float = 0.75 + 0.25 * sin(_time * 3.0 + float(car * 3 + win))
-			draw_rect(Rect2(cx + 12.0 + float(win) * 32.0, body_y + 14.0, 22.0, 26.0), Color(1.0, 0.85, 0.45, lit))
-	# Chaminé e cabine.
-	draw_rect(Rect2(x + 42.0, body_y - 24.0, 20.0, 26.0), dark)
-	draw_rect(Rect2(x + 330.0, body_y - 30.0, 74.0, 104.0), Color(0.08, 0.30, 0.66))
-	draw_rect(Rect2(x + 344.0, body_y - 18.0, 44.0, 36.0), Color(0.55, 0.85, 1.0, 0.95))
-	# Rodas girando.
-	for i in 7:
-		var wx: float = x + 26.0 + float(i) * 56.0
-		var wy: float = rail_y - 8.0 + bob
-		draw_circle(Vector2(wx, wy), 15.0, dark)
-		var a: float = _time * 9.0
-		draw_line(Vector2(wx, wy), Vector2(wx, wy) + Vector2(cos(a), sin(a)) * 12.0, Color(0.8, 0.83, 0.88), 3.0)
-		draw_line(Vector2(wx, wy), Vector2(wx, wy) + Vector2(cos(a + PI), sin(a + PI)) * 12.0, Color(0.8, 0.83, 0.88), 3.0)
+	var top_y: float = rail_y + 8.0 - module_size.y + bob
+	var carriage_pos := Vector2(x, top_y)
+	var locomotive_pos := Vector2(x + module_size.x, top_y)
+	draw_texture_rect(CARRIAGE_TEXTURE, Rect2(carriage_pos, module_size), false)
+	draw_texture_rect(LOCOMOTIVE_TEXTURE, Rect2(locomotive_pos, module_size), false)
+	# Portas animadas sobrepostas aos módulos (quadros de 32×42).
+	var frame: int = get_door_frame()
+	var src := Rect2(float(frame) * DOOR_FRAME_SIZE.x, 0.0, DOOR_FRAME_SIZE.x, DOOR_FRAME_SIZE.y)
+	var door_size: Vector2 = DOOR_FRAME_SIZE * TRAIN_SCALE
+	draw_texture_rect_region(
+		DOOR_DOUBLE_TEXTURE,
+		Rect2(carriage_pos + CARRIAGE_DOOR_ORIGIN * TRAIN_SCALE, door_size),
+		src)
+	draw_texture_rect_region(
+		DOOR_SINGLE_TEXTURE,
+		Rect2(locomotive_pos + LOCOMOTIVE_DOOR_ORIGIN * TRAIN_SCALE, door_size),
+		src)

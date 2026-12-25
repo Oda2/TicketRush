@@ -30,7 +30,7 @@ var bilhetes_recompensa: int = 1
 ## Porta do trem (coordenadas globais) para onde ele caminha ao embarcar.
 ## A Station atribui no spawn, com um deslocamento por passageiro para não
 ## empilhar todo mundo no mesmo ponto da porta.
-var boarding_target: Vector2 = Vector2(640.0, 238.0)
+var boarding_target: Vector2 = Vector2(440.0, 215.0)
 
 var _boarded: bool = false
 var _boarding: bool = false

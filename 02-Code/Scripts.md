@@ -107,13 +107,15 @@
 
 ### `scripts/Train.gd` (`Train`, attached to `scenes/Train.tscn`)
 
-- Scene root `z_index = 100`; `Art` uses `assets/sprites/train.png` at 5× nearest; `BoardingLabel` floats `+N bilhete(s)`.
+- Scene root `z_index = 100`; `Art` (offset `(0, -6)`) holds `Carriage` and `Locomotive` Sprite2Ds at 2× nearest, plus `DoorDouble`/`DoorSingle` Sprite2Ds (`hframes = 6`, 32×42 frames from `train_door_double.png`/`train_door_single.png`); `BoardingLabel` floats `+N bilhete(s)`.
+- `open_doors()` / `close_doors(instant)` tween `_door_progress` (linearly mapped to the 6 door frames; base dur `0.38 s`), updated by `_set_doors(open_amount)`; `Station.PORTA_TREM = (440, 215)` aligns passenger boarding with the carriage double door.
 - `enter_station(target_position, offscreen_position, duration = 0.5)`, `leave_station(offscreen_position, duration = 0.6)`, `notify_boarding(bilhetes)`.
 
 ## UI Scripts
 
 ### `scripts/MainMenu.gd` (`MainMenu`, attached to `scenes/MainMenu.tscn`)
 
+- `scripts/MenuBackground.gd` (`MenuBackground`, on `Root/AnimatedBackground`) draws sky/hills/rails and the CraftPix `train_carriage.png` + `train_locomotive.png` crossing in a 14 s loop at 2× nearest; `DoorDouble`/`DoorSingle` sheets draw frame 0–5 from `get_door_frame()` (5.2 s open/close cycle, stays closed with reduced animations).
 - Signals: `start_game_requested`, `skills_requested`.
 - Displays `Moedas`, `Condutor: Nv. X`, `Estações · Selos`, contracts list (`Contratos: desbloqueia no Nv. 4` or active with `[Diário]` and progress), reroll button, extra buttons (Álbum, Meta, Nova Linha, Força Infinita). Album button is disabled with `Álbum (Nv. 8)` until `GameManager.can_use_album()`; `show_album_for_tier(tier)` opens `AlbumPanel` highlighting a new tier.
 - `refresh()` updates labels/buttons, refreshes visible AlbumPanel/MetaPanel, calls `GameManager.refresh_contracts_if_needed()` when contracts unlocked.

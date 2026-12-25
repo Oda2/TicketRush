@@ -6,10 +6,12 @@ extends Node2D
 const ALTURA_PULO: float = 10.0
 const DISTANCIA_LABEL: float = 46.0
 
+const DOOR_FRAMES: int = 6
+
 @onready var _art: Node2D = $Art
 @onready var _smoke: CPUParticles2D = $Smoke
-@onready var _door_left: Polygon2D = $DoorLeft
-@onready var _door_right: Polygon2D = $DoorRight
+@onready var _door_double: Sprite2D = $Art/DoorDouble
+@onready var _door_single: Sprite2D = $Art/DoorSingle
 @onready var _boarding_label: Label = $BoardingLabel
 
 var _boarding_origin: Vector2 = Vector2.ZERO
@@ -17,6 +19,7 @@ var _bump_tween: Tween
 var _label_tween: Tween
 var _move_tween: Tween
 var _door_tween: Tween
+var _door_progress: float = 0.0
 var _doors_open: bool = false
 
 
@@ -56,7 +59,7 @@ func leave_station(offscreen_position: Vector2, duration: float = 1.0) -> Tween:
 
 
 ## Pulso curto quando um passageiro termina de entrar pela porta.
-## Abre as portas deslizantes (ao parar na estação / durante o embarque).
+## Abre as portas animadas (ao parar na estação / durante o embarque).
 func open_doors() -> void:
 	_animate_doors(1.0)
 
@@ -84,18 +87,19 @@ func _animate_doors(target: float) -> void:
 	_doors_open = target > 0.5
 	if _door_tween != null and _door_tween.is_valid():
 		_door_tween.kill()
-	var from_left: float = _door_left.position.x
 	_door_tween = create_tween().bind_node(self)
-	_door_tween.tween_method(_set_doors, -from_left / 27.0, target, 0.38) \
+	_door_tween.tween_method(_set_doors, _door_progress, target, 0.38) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
 
 func _set_doors(open_amount: float) -> void:
-	_doors_open = open_amount > 0.5
-	if _door_left != null:
-		_door_left.position.x = -27.0 * open_amount
-	if _door_right != null:
-		_door_right.position.x = 27.0 * open_amount
+	_door_progress = clampf(open_amount, 0.0, 1.0)
+	_doors_open = _door_progress > 0.5
+	var frame: int = roundi(_door_progress * float(DOOR_FRAMES - 1))
+	if _door_double != null:
+		_door_double.frame = frame
+	if _door_single != null:
+		_door_single.frame = frame
 
 
 func _set_smoke_amount(amount: int) -> void:

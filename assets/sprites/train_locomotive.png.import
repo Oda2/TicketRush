@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://4ejrlo50q2u7"
-path="res://.godot/imported/train.png-fbc4d4af916b65f7b8f8bfe670043228.ctex"
+uid="uid://c8bntwtcr7b63"
+path="res://.godot/imported/train_locomotive.png-37717110bfe477584058f87e074b5cdc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/train.png"
-dest_files=["res://.godot/imported/train.png-fbc4d4af916b65f7b8f8bfe670043228.ctex"]
+source_file="res://assets/sprites/train_locomotive.png"
+dest_files=["res://.godot/imported/train_locomotive.png-37717110bfe477584058f87e074b5cdc.ctex"]
 
 [params]
 

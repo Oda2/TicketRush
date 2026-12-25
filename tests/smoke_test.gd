@@ -977,14 +977,22 @@ func _test_main_scene_integration() -> void:
 	_check(passenger.get_node_or_null("Visual/HpLabel") == null and passenger.get_node_or_null("Visual/HpBar") == null, "personagem sem label/barra de HP")
 	_check((passenger.get_node("Visual/NameLabel") as Label).text != "", "personagem mantém o nome")
 	_check(train.get_node_or_null("Smoke") != null and (train.get_node("Smoke") as CPUParticles2D).emitting, "trem com fumacinha (partículas)")
-	_check(train.get_node_or_null("DoorLeft") != null and train.get_node_or_null("DoorRight") != null, "trem com portas deslizantes")
+	var door_double: Sprite2D = train.get_node_or_null("Art/DoorDouble") as Sprite2D
+	var door_single: Sprite2D = train.get_node_or_null("Art/DoorSingle") as Sprite2D
+	_check(door_double != null and door_single != null and door_double.hframes == 6 and door_single.hframes == 6, "trem com portas animadas em 6 quadros")
+	_check(train.get_node_or_null("Art/Carriage") != null and train.get_node_or_null("Art/Locomotive") != null, "trem com vagão e locomotiva")
 	train.open_doors()
 	await get_tree().create_timer(0.5).timeout
-	_check(train.are_doors_open() and (train.get_node("DoorLeft") as Polygon2D).position.x < -20.0, "portas abrem animadas")
+	_check(train.are_doors_open() and door_double.frame == 5 and door_single.frame == 5, "portas abrem animadas")
 	train.close_doors()
 	await get_tree().create_timer(0.5).timeout
-	_check(not train.are_doors_open() and is_equal_approx((train.get_node("DoorLeft") as Polygon2D).position.x, 0.0), "portas fecham animadas")
+	_check(not train.are_doors_open() and door_double.frame == 0 and door_single.frame == 0, "portas fecham animadas")
 	_check(main_menu.get_node_or_null("Root/AnimatedBackground") != null, "menu com fundo animado")
+	var menu_bg: MenuBackground = main_menu.get_node_or_null("Root/AnimatedBackground") as MenuBackground
+	_check(menu_bg != null and MenuBackground.CARRIAGE_TEXTURE != null \
+		and MenuBackground.LOCOMOTIVE_TEXTURE != null \
+		and MenuBackground.DOOR_DOUBLE_TEXTURE != null \
+		and MenuBackground.DOOR_SINGLE_TEXTURE != null, "menu usa trem CraftPix com portas animadas")
 	_check((main_menu.get_node("Root/Center/Panel") as PanelContainer).custom_minimum_size.x >= 700.0, "menu maior (painel responsivo)")
 	station.process_click_at(miss_click)
 	_check(station.get_combo_stacks() == 0 and combo_label.text.begins_with("Combo: +0%"), "clique vazio zera combo")

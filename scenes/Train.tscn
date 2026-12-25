@@ -1,19 +1,43 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/Train.gd" id="1_train"]
-[ext_resource type="Texture2D" path="res://assets/sprites/train.png" id="2_train"]
+[ext_resource type="Texture2D" path="res://assets/sprites/train_carriage.png" id="2_carriage"]
+[ext_resource type="Texture2D" path="res://assets/sprites/train_locomotive.png" id="3_locomotive"]
+[ext_resource type="Texture2D" path="res://assets/sprites/train_door_double.png" id="4_door_double"]
+[ext_resource type="Texture2D" path="res://assets/sprites/train_door_single.png" id="5_door_single"]
 
 [node name="Train" type="Node2D"]
 z_index = 100
+texture_filter = 1
 script = ExtResource("1_train")
 
-[node name="Art" type="Sprite2D" parent="."]
-texture_filter = 1
-scale = Vector2(5, 5)
-texture = ExtResource("2_train")
+[node name="Art" type="Node2D" parent="."]
+position = Vector2(0, -6)
+
+[node name="Carriage" type="Sprite2D" parent="Art"]
+position = Vector2(-150, 0)
+scale = Vector2(2, 2)
+texture = ExtResource("2_carriage")
+
+[node name="Locomotive" type="Sprite2D" parent="Art"]
+position = Vector2(150, 0)
+scale = Vector2(2, 2)
+texture = ExtResource("3_locomotive")
+
+[node name="DoorDouble" type="Sprite2D" parent="Art"]
+position = Vector2(-200, -1)
+scale = Vector2(2, 2)
+texture = ExtResource("4_door_double")
+hframes = 6
+
+[node name="DoorSingle" type="Sprite2D" parent="Art"]
+position = Vector2(144, -1)
+scale = Vector2(2, 2)
+texture = ExtResource("5_door_single")
+hframes = 6
 
 [node name="Smoke" type="CPUParticles2D" parent="."]
-position = Vector2(-80, -64)
+position = Vector2(150, -84)
 amount = 26
 lifetime = 1.7
 direction = Vector2(-0.35, -1)
@@ -24,29 +48,6 @@ initial_velocity_max = 48.0
 scale_amount_min = 5.0
 scale_amount_max = 11.0
 color = Color(0.92, 0.94, 0.97, 0.34)
-
-[node name="DoorOpening" type="Polygon2D" parent="."]
-z_index = 1
-color = Color(0.03, 0.05, 0.09, 0.96)
-polygon = PackedVector2Array(-30, -22, 30, -22, 30, 56, -30, 56)
-
-[node name="DoorLeft" type="Polygon2D" parent="."]
-z_index = 2
-color = Color(0.07, 0.30, 0.66, 1)
-polygon = PackedVector2Array(-30, -22, 0, -22, 0, 56, -30, 56)
-
-[node name="DoorRight" type="Polygon2D" parent="."]
-z_index = 2
-color = Color(0.07, 0.30, 0.66, 1)
-polygon = PackedVector2Array(0, -22, 30, -22, 30, 56, 0, 56)
-
-[node name="DoorWindowLeft" type="Polygon2D" parent="DoorLeft"]
-color = Color(0.55, 0.85, 1, 0.95)
-polygon = PackedVector2Array(-24, -14, -6, -14, -6, 12, -24, 12)
-
-[node name="DoorWindowRight" type="Polygon2D" parent="DoorRight"]
-color = Color(0.55, 0.85, 1, 0.95)
-polygon = PackedVector2Array(6, -14, 24, -14, 24, 12, 6, 12)
 
 [node name="BoardingLabel" type="Label" parent="."]
 offset_left = -150.0

@@ -157,7 +157,7 @@ Passenger visuals already support any `Texture2D` through `PassengerData.sprite`
 - Put a transparent PNG or SVG in `assets/sprites/passengers/` (or another `res://` folder).
 - Point the passenger `.tres` `sprite = ExtResource(...)` to the imported texture, or update `tools/gen_resources.py` (`PASSENGER_SPRITES`) and rerun `python3 tools/gen_resources.py`.
 - The current character sprites are 100x100 pixel-art frames displayed at `1.9x` with nearest filtering; the colored circular body remains behind the character as a visual badge. The passenger collision circle is `36 px` radius.
-- The train uses `assets/sprites/train.png` (a cropped locomotive from `trains.png`) on a `Sprite2D` scaled `5x` with nearest filtering.
+- The train uses `train_carriage.png` + `train_locomotive.png` (CraftPix metro pack) at `2x` with nearest filtering, plus the 6-frame door sheets `train_door_double.png` (Door1) and `train_door_single.png` (Door2) animated by `scripts/Train.gd`. The main-menu animated background (`scripts/MenuBackground.gd`) draws the same two-car train crossing the rails with its doors cycling open/closed.
 
 License-safe places to download 2D character assets:
 
