@@ -51,6 +51,7 @@ func _run_all() -> void:
 	await _test_boss_unlock_flow()
 	await _test_menu_reset()
 	await _test_settings()
+	await _test_behaviors_events_tutorial()
 
 	SaveSystem.delete_save()
 	get_tree().paused = false
@@ -1189,3 +1190,107 @@ func _test_settings() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 	get_tree().paused = false
+
+
+func _test_behaviors_events_tutorial() -> void:
+	print("== Comportamentos, eventos e tutorial ==")
+	SaveSystem.delete_save()
+	GameManager.reset_progress()
+	_check(GameManager.tutorial_done == false, "tutorial ativo para jogador novo")
+	var main_scene: PackedScene = load("res://scenes/Main.tscn") as PackedScene
+	var main: Node = main_scene.instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	var station: Station = main.get_node("Station") as Station
+	var main_menu: MainMenu = main.get_node("MainMenu") as MainMenu
+	_check(main._tutorial.is_showing() and main._tutorial_step == 0, "tutorial passo 0 no menu inicial")
+	# Evento forçado + comportamento forçado na primeira estação.
+	station.force_event_id = &"hora_rush"
+	station.force_behavior = &"escudo"
+	var start_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/StartButton") as Button
+	start_button.pressed.emit()
+	await get_tree().process_frame
+	_check(main._tutorial_step == 1, "tutorial avança ao iniciar a run")
+	_check(station.current_event_id == &"hora_rush", "evento hora_rush rolado no prepare")
+	var passengers_root: Node2D = station.get_node("Passengers") as Node2D
+	var shielded: Passenger = null
+	for child in passengers_root.get_children():
+		if child is Passenger and (child as Passenger).behavior == &"escudo":
+			shielded = child as Passenger
+			break
+	_check(shielded != null and shielded.shield_hp > 0.0, "passageiro com escudo spawna com shield_hp")
+	var hp_before: float = shielded.hp_atual
+	shielded.receber_dano(shielded.shield_hp)
+	_check(shielded.shield_hp == 0.0 and shielded.hp_atual == hp_before, "escudo absorve dano antes do HP")
+	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.15).timeout
+	_check(station.is_active(), "estação ativa p/ comportamentos")
+	_check(main._event_banner.text.contains("Hora do Rush"), "banner anuncia o evento")
+	(station.get_node("SpawnTimer") as Timer).stop()
+	# Embarca o escudado: tutorial avança e recompensa tem x1.5 x1.10.
+	var guard: int = 0
+	while shielded.hp_atual > 0.0 and guard < 100:
+		station.process_click_at(shielded.global_position)
+		guard += 1
+	_check(shielded.is_boarding(), "escudado embarca após quebrar o escudo")
+	_check(main._tutorial_step == 2, "tutorial avança no primeiro embarque")
+	# Ladrão rouba e foge; apressado vai embora.
+	station.force_behavior = &"ladrao"
+	station._spawn_passenger(false)
+	var thief: Passenger = null
+	for child in passengers_root.get_children():
+		if child is Passenger and (child as Passenger).behavior == &"ladrao":
+			thief = child as Passenger
+	_check(thief != null, "ladrão spawna forçado")
+	GameManager.tickets = 10
+	thief._behavior_timer = 99.0
+	thief._process_behavior(0.1)
+	_check(GameManager.tickets == 5, "ladrão rouba 5 bilhetes e foge")
+	station.force_behavior = &"apressado"
+	station._spawn_passenger(false)
+	var hurried: Passenger = null
+	for child in passengers_root.get_children():
+		if child is Passenger and (child as Passenger).behavior == &"apressado":
+			hurried = child as Passenger
+	_check(hurried != null and hurried.bilhetes_recompensa >= 2, "apressado vale recompensa dobrada")
+	hurried._behavior_timer = 99.0
+	hurried._process_behavior(0.1)
+	_check(hurried._left, "apressado vai embora sem embarcar")
+	# Família: 3 juntos, bônus no último embarque.
+	station.force_behavior = &"familia"
+	var tickets_before_family: int = GameManager.tickets
+	station._spawn_passenger(false)
+	var family: Array[Passenger] = []
+	for child in passengers_root.get_children():
+		if child is Passenger and (child as Passenger).behavior == &"familia" and not (child as Passenger).is_boarding():
+			family.append(child as Passenger)
+	_check(family.size() == 3, "família spawna em grupo de 3")
+	for member in family:
+		member.receber_dano(member.hp_max + member.shield_hp + 1.0)
+	var expected_family: int = 0
+	for member in family:
+		expected_family += member.bilhetes_recompensa
+	expected_family += family[0].bilhetes_recompensa
+	_check(GameManager.tickets == tickets_before_family + expected_family, "família completa concede bônus de 1 membro")
+	station.force_behavior = &""
+	station.force_event_id = &""
+	# Pular tutorial conclui e persiste; não repete.
+	main._tutorial.skip_requested.emit()
+	await get_tree().process_frame
+	_check(GameManager.tutorial_done and not main._tutorial.is_showing(), "pular conclui o tutorial")
+	var saved: Dictionary = SaveSystem.load_game()
+	_check(bool(saved.get("tutorial_done", false)), "tutorial_done persiste no save")
+	GameManager.restart_tutorial()
+	_check(GameManager.tutorial_done == false, "rever tutorial reativa")
+	GameManager.mark_tutorial_done()
+	# Save antigo com progresso e sem o campo: tutorial não aparece.
+	var legacy: Dictionary = GameManager.get_save_data()
+	legacy.erase("tutorial_done")
+	legacy["stations_completed"] = 7
+	SaveSystem.save_game(legacy)
+	GameManager.tutorial_done = false
+	GameManager.load_game()
+	_check(GameManager.tutorial_done, "save antigo com progresso dispensa tutorial")
+	main.queue_free()
+	await get_tree().process_frame
+	get_tree().paused = false
+	GameManager.reset_progress()

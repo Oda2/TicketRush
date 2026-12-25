@@ -209,3 +209,7 @@ Coverage (**317 checks, 0 failures**, isolated save path `user://smoke_test_save
 - `.github/workflows/ci.yml` imports the project, fails on `SCRIPT ERROR`/parse/resource errors, runs a 5-frame startup check, and runs the smoke test.
 - `.github/workflows/release.yml` runs CI, exports the `Web` preset from `export_presets.cfg` to `build/`, and deploys to `gh-pages`.
 - `temp/` is ignored by Git and must not be committed.
+
+### `scripts/Tutorial.gd` (`Tutorial`, CanvasLayer em código)
+
+Cartão inferior não-modal do tutorial de primeira vez (título, texto, passo e Pular); a máquina de estados vive no `Main.gd` e `tutorial_done` persiste no save via `GameManager`.

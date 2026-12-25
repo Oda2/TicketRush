@@ -14,6 +14,22 @@ signal passenger_boarded(bilhetes: int, posicao_global: Vector2)
 ## Um passageiro terminou de entrar pela porta do trem.
 signal passenger_entered_train
 signal combo_changed(stacks: int, bonus: float)
+## Evento aleatório da estação (anunciado ao começar; banner no Main).
+signal station_event_announced(event_id: StringName, titulo: String, descricao: String)
+## Família inteira embarcou: bônus de bilhetes concedido.
+signal family_completed(bonus: int, posicao_global: Vector2)
+## Ladrão fugiu roubando bilhetes / apressado foi embora.
+signal thief_stole(amount: int, posicao_global: Vector2)
+signal passenger_left(passenger: Passenger)
+
+## Eventos de estação: modificadores aplicados nos getters/spawn.
+const EVENTOS: Dictionary = {
+	&"hora_rush": {"titulo": "🚀 Hora do Rush!", "descricao": "Passageiros chegando rápido e bilhetes +10%."},
+	&"chuva": {"titulo": "🌧 Chuva na plataforma", "descricao": "Chegadas mais lentas, mas seu clique alcança +15%."},
+	&"trem_atrasado": {"titulo": "🕐 Trem atrasado", "descricao": "+5s de estação, bilhetes -10%."},
+	&"festival": {"titulo": "🎉 Festival na cidade", "descricao": "Mais passageiros no início e shiny 5x mais comum!"},
+	&"plataforma_cheia": {"titulo": "👥 Plataforma cheia", "descricao": "+4 passageiros no início, estação 3s mais curta."},
+}
 
 const SEGMENTOS_ANEL: int = 64
 ## Porta do trem parado na estação (o trem fica em 640,190, sprite 230×130).
@@ -52,6 +68,15 @@ var _golden_timer: float = 0.0
 var _total_clicks: int = 0
 var _segunda_chance_used: bool = false
 var _domino_running: bool = false
+## Evento atual da estação (&"" = nenhum) e textos para o banner.
+var current_event_id: StringName = &""
+var current_event_titulo: String = ""
+var current_event_descricao: String = ""
+## Força comportamento/evento nos próximos spawns/prepare (testes).
+var force_behavior: StringName = &""
+var force_event_id: StringName = &""
+var _family_remaining: Dictionary = {}
+var _next_family_id: int = 1
 
 @onready var _passengers_root: Node2D = $Passengers
 @onready var _hit_ring: Line2D = $HitRing
@@ -191,6 +216,10 @@ func get_effective_duration() -> float:
 	var duration: float = base_duration * passive_mult
 	if GameManager.has_rule_card("regra_trem_expresso"):
 		duration *= 0.70
+	if current_event_id == &"trem_atrasado":
+		duration += 5.0
+	elif current_event_id == &"plataforma_cheia":
+		duration -= 3.0
 	return maxf(GameManager.get_min_station_duration(), duration)
 
 
@@ -209,13 +238,21 @@ func is_position_in_play_area(global_candidate: Vector2) -> bool:
 
 
 func get_effective_initial_passengers() -> int:
-	return GameManager.get_passageiros_iniciais(passageiros_iniciais)
+	var total: int = GameManager.get_passageiros_iniciais(passageiros_iniciais)
+	if current_event_id == &"festival":
+		total += 2
+	elif current_event_id == &"plataforma_cheia":
+		total += 4
+	return total
 
 
 func get_effective_hit_radius() -> float:
 	var base_radius: float = raio_acerto + float(GameManager.bonus_raio)
 	var passive_mult: float = 1.0 + GameManager.get_passive_bonus("raio")
-	return maxf(10.0, base_radius * passive_mult)
+	var radius: float = base_radius * passive_mult
+	if current_event_id == &"chuva":
+		radius *= 1.15
+	return maxf(10.0, radius)
 
 
 func get_effective_spawn_interval() -> float:
@@ -226,6 +263,10 @@ func get_effective_spawn_interval() -> float:
 		interval /= 2.0
 	if GameManager.has_rule_node("maestro_hora_rush") and _ativa and _station_timer.time_left <= 5.0:
 		interval /= 3.0
+	if current_event_id == &"hora_rush":
+		interval /= 1.5
+	elif current_event_id == &"chuva":
+		interval *= 1.25
 	return maxf(GameManager.get_min_spawn_interval(), interval)
 
 
@@ -249,12 +290,14 @@ func apply_passive_timers() -> void:
 ## chega, mas timer, spawn e cliques só ligam em begin_station().
 func prepare_station() -> void:
 	clear_passengers()
-	tempo_total = get_effective_duration()
 	_ativa = false
 	_preparada = true
 	_encerrando = false
 	_embarcando = 0
 	_is_boss_station = GameManager.is_boss_station()
+	_family_remaining.clear()
+	_roll_station_event()
+	tempo_total = get_effective_duration()
 	_boss_defeated = false
 	_combo_stacks = 0
 	_conductor_timer = 0.0
@@ -292,7 +335,10 @@ func begin_station() -> void:
 		_spawn_timer.stop()
 	else:
 		_spawn_timer.start(get_effective_spawn_interval())
+	_set_behavior_active(true)
 	station_started.emit(tempo_total)
+	if current_event_id != &"":
+		station_event_announced.emit(current_event_id, current_event_titulo, current_event_descricao)
 	station_time_changed.emit(tempo_total, tempo_total)
 
 
@@ -309,6 +355,7 @@ func is_active() -> bool:
 ## Abandona a estação em andamento (pausa -> voltar ao menu): para timers,
 ## limpa passageiros e não emite station_ended (sem recompensa de fim).
 func abandon_station() -> void:
+	_set_behavior_active(false)
 	_ativa = false
 	_preparada = false
 	_encerrando = false
@@ -360,6 +407,7 @@ func _on_station_timer_timeout(force_end: bool = false) -> void:
 	# Fechamento: apito, sem cliques nem spawn novos. Quem já ganhou o
 	# bilhete termina de caminhar e entrar; quem ficou na plataforma fica
 	# visível até o trem sair. station_ended só sai depois do último embarque.
+	_set_behavior_active(false)
 	_ativa = false
 	_encerrando = true
 	_geracao_fechamento += 1
@@ -497,7 +545,11 @@ func _spawn_passenger(allow_group_rule: bool = true) -> void:
 	var data: PassengerData = _pick_passenger_data()
 	if data == null:
 		return
-	_spawn_passenger_with_data(data, false, false)
+	var behavior: StringName = _roll_behavior()
+	if behavior == &"familia":
+		_spawn_family(data)
+		return
+	_spawn_passenger_with_data(data, false, false, null, behavior)
 
 
 func _spawn_golden_passenger() -> void:
@@ -508,7 +560,7 @@ func _spawn_golden_passenger() -> void:
 		_spawn_passenger_with_data(data, true, false)
 
 
-func _spawn_passenger_with_data(data: PassengerData, is_golden: bool, is_boss: bool, fixed_position: Variant = null) -> Passenger:
+func _spawn_passenger_with_data(data: PassengerData, is_golden: bool, is_boss: bool, fixed_position: Variant = null, behavior: StringName = &"", family_id: int = 0) -> Passenger:
 	if not _preparada or passenger_scene == null:
 		return null
 	var spawn_position: Variant = fixed_position
@@ -523,12 +575,98 @@ func _spawn_passenger_with_data(data: PassengerData, is_golden: bool, is_boss: b
 	passenger.data = data
 	passenger.is_golden = is_golden
 	passenger.is_boss = is_boss
+	passenger.behavior = behavior
+	passenger.family_id = family_id
+	passenger.behavior_active = _ativa
+	passenger.reward_multiplier = _event_reward_multiplier()
+	passenger.shiny_chance_multiplier = 5.0 if current_event_id == &"festival" else 1.0
+	passenger.thief_stole.connect(func(amount: int, pos: Vector2) -> void: thief_stole.emit(amount, pos))
+	passenger.behavior_left.connect(func(left: Passenger) -> void: passenger_left.emit(left))
 	passenger.position = spawn_position as Vector2
 	passenger.passenger_boarded.connect(GameManager.add_tickets)
 	passenger.passenger_boarded.connect(_on_passenger_boarded.bind(passenger))
 	passenger.boarding_finished.connect(_on_passenger_entered_train)
 	_passengers_root.add_child(passenger)
 	return passenger
+
+
+## Rola o comportamento especial de um spawn comum (progressão libera).
+func _roll_behavior() -> StringName:
+	if force_behavior != &"":
+		return force_behavior
+	var b: BalanceData = GameManager.balance
+	var done: int = GameManager.stations_completed
+	var roll: float = _rng.randf()
+	var cumulative: float = 0.0
+	var table: Array = [
+		[&"apressado", b.behavior_apressado_chance, b.behavior_apressado_min_stations],
+		[&"escudo", b.behavior_escudo_chance, b.behavior_escudo_min_stations],
+		[&"familia", b.behavior_familia_chance, b.behavior_familia_min_stations],
+		[&"ladrao", b.behavior_ladrao_chance, b.behavior_ladrao_min_stations],
+	]
+	for entry in table:
+		if done < int(entry[2]):
+			continue
+		cumulative += float(entry[1])
+		if roll < cumulative:
+			return entry[0] as StringName
+	return &""
+
+
+## Família: grupo agrupado do mesmo tipo; bônus quando todos embarcam.
+func _spawn_family(data: PassengerData) -> void:
+	var size: int = maxi(2, GameManager.balance.behavior_familia_size)
+	var family_id: int = _next_family_id
+	_next_family_id += 1
+	var spawned: int = 0
+	var center: Variant = _find_spawn_position()
+	for i in size:
+		var pos: Variant = null
+		if center != null:
+			var offset: Vector2 = Vector2(float(i - 1) * 84.0, float(i % 2) * 36.0 - 18.0)
+			var candidate: Vector2 = (center as Vector2) + offset
+			var global_candidate: Vector2 = candidate + global_position
+			if is_position_in_play_area(global_candidate) and _is_position_free(candidate):
+				pos = candidate
+		if _spawn_passenger_with_data(data, false, false, pos, &"familia", family_id) != null:
+			spawned += 1
+	if spawned > 0:
+		_family_remaining[family_id] = spawned
+
+
+func _roll_station_event() -> void:
+	current_event_id = &""
+	current_event_titulo = ""
+	current_event_descricao = ""
+	if _is_boss_station:
+		return
+	var chosen: StringName = force_event_id
+	if chosen == &"":
+		if GameManager.stations_completed < GameManager.balance.event_min_stations:
+			return
+		if _rng.randf() >= GameManager.balance.event_chance:
+			return
+		var ids: Array = EVENTOS.keys()
+		chosen = ids[_rng.randi_range(0, ids.size() - 1)] as StringName
+	if not EVENTOS.has(chosen):
+		return
+	current_event_id = chosen
+	current_event_titulo = str(EVENTOS[chosen]["titulo"])
+	current_event_descricao = str(EVENTOS[chosen]["descricao"])
+
+
+func _event_reward_multiplier() -> float:
+	if current_event_id == &"hora_rush":
+		return 1.10
+	if current_event_id == &"trem_atrasado":
+		return 0.90
+	return 1.0
+
+
+func _set_behavior_active(active: bool) -> void:
+	for child in _passengers_root.get_children():
+		if child is Passenger:
+			(child as Passenger).behavior_active = active
 
 
 func _find_spawn_position() -> Variant:
@@ -623,6 +761,15 @@ func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
 	if is_instance_valid(passenger):
 		boarding_position = passenger.global_position
 		if boarded_passenger != null:
+			if boarded_passenger.family_id > 0 and _family_remaining.has(boarded_passenger.family_id):
+				var remaining: int = int(_family_remaining[boarded_passenger.family_id]) - 1
+				if remaining <= 0:
+					_family_remaining.erase(boarded_passenger.family_id)
+					var bonus: int = boarded_passenger.bilhetes_recompensa
+					GameManager.add_tickets(bonus)
+					family_completed.emit(bonus, boarding_position)
+				else:
+					_family_remaining[boarded_passenger.family_id] = remaining
 			GameManager.record_boarding(boarded_passenger.data)
 			GameManager.notify_contract_event("board", {"tier": boarded_passenger.data.tier, "bilhetes": bilhetes})
 			if boarded_passenger.is_boss:

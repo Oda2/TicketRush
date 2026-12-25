@@ -202,3 +202,30 @@
 | `shiny_chance` / `shiny_ticket_multiplier` | 0.005 / 5 | Shiny |
 | `album_milestones` / `album_milestone_bonus` / `album_unlock_level` | [100,1000] / 0.01 / 8 | Album bonuses and Nv. 8 unlock |
 | `offline_cap_hours` / `offline_base_tickets_per_hour` / `offline_active_fraction` / `offline_tier_bonus` | 8 / 120 / 0.25 / 0.25 | Offline formula |
+
+## Comportamentos especiais e eventos de estação
+
+Comportamentos são rolados no spawn comum (nunca boss/dourado/shiny), liberados
+por estações concluídas, com parâmetros em `balance.tres`:
+
+| Comportamento | Desde | Chance | Efeito |
+|---------------|-------|--------|--------|
+| ⏰ Apressado | 2 estações | 6% | Recompensa ×2, anda 2,2× mais rápido, vai embora após 6s sem embarcar |
+| 🛡 Escudo | 5 estações | 5% | Escudo de 50% do HP absorve dano primeiro, recompensa ×1,5 |
+| 👨‍👩‍👧 Família | 8 estações | 4% | Grupo de 3 do mesmo tipo; todos embarcando = bônus de 1 membro |
+| 💰 Ladrão | 12 estações | 3% | Recompensa ×3; após 8s foge roubando até 5 bilhetes da run |
+
+Eventos aleatórios (35%, a partir de 2 estações concluídas, nunca no boss),
+anunciados em banner ao começar a estação: **Hora do Rush** (spawn /1,5,
+bilhetes +10%), **Chuva** (raio de clique +15%, spawn ×1,25), **Trem
+atrasado** (+5s, bilhetes −10%), **Festival** (+2 iniciais, shiny ×5) e
+**Plataforma cheia** (+4 iniciais, −3s). Multiplicador de recompensa do
+evento não se aplica a boss/dourado/shiny (anti-composição).
+
+## Tutorial de primeira vez
+
+Cartão inferior não-modal com 5 passos guiados pela ação real (iniciar →
+clicar → combo → resumo → árvore de habilidades), botão **Pular tutorial**
+sempre visível. `tutorial_done` persiste no save; save antigo com progresso
+dispensa o tutorial, reset de progresso reativa, e Configurações → Ajuda →
+**Rever tutorial** mostra de novo ao voltar ao menu.

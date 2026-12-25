@@ -202,3 +202,10 @@ The complete Sprint 1 structure was implemented with 7 main files:
 - **Settings panel** from the main menu and from the new pause overlay (Esc/P/HUD pause button during a station: Continuar / Configurações / Voltar ao Menu abandoning the station without end reward). Station SFX players moved to the `SFX` bus.
 - **Reset moved into Settings** with double confirmation; `SaveSystem.backup_before_reset()` keeps `save.json.pre-reset.bak` (never auto-loaded, so progress does not resurrect) before `reset_progress()` + `delete_save()`. Settings survive the reset.
 - **Validation**: smoke test 396 checks, 0 failures (isolated HOME; new settings/pause/reset checks).
+
+## Comportamentos, Eventos e Tutorial
+
+- **Comportamentos especiais** rolados no spawn comum, liberados por progressão: Apressado (×2, sai em 6s), Escudo (50% HP extra, ×1,5), Família (grupo de 3, bônus no último) e Ladrão (×3, foge roubando 5 bilhetes em 8s). Timers só contam com a estação ativa.
+- **Eventos de estação** (35%, nunca no boss): Hora do Rush, Chuva, Trem atrasado, Festival e Plataforma cheia, anunciados em banner; recompensa do evento fora de boss/dourado/shiny.
+- **Tutorial** de primeira vez em 5 passos guiados pela ação, com Pular, persistência no save, dispensa para save antigo com progresso e botão Rever tutorial nas configurações.
+- **Validation**: smoke test 416 checks, 0 falhas (HOME isolado).
