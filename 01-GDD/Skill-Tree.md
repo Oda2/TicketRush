@@ -1,12 +1,13 @@
-# Skill Tree v3 - TicketRush
+# Skill Tree - TicketRush (capacidade + árvore livre)
 
-## Structure (109 Nodes)
+## Structure (119 Nodes)
 
 The permanent tree is built around **Conductor level (1–20)** and has three node types:
 
-- **Indicators**: 5 categories × 15 ranks (I–X + mastery XI–XV post-prestige) (Força, Raio, Tempo, Valor, Fluxo) — bought with coins.
-- **Passageiros (line nodes)**: 4 nodes that unlock passenger Tiers 2–5 — bought with coins after defeating the corresponding boss. They appear in a dedicated **Passageiros** section at the top of the tree with silhouettes of the 5 new passengers and `+% bilhetes/passageiro`.
-- **Rule nodes**: 3 branches × (6 nodes + 2 exclusive capstones + 2 post-prestige sinks) = 30 nodes — bought with specialization points (sinks also cost coins).
+- **Indicators**: 5 categories × 15 ranks (I–X + mastery XI–XV post-prestige) — coins only, linear prerequisite, no foundation/level gate in cycle 1.
+- **Passageiros (line nodes)**: 4 nodes that unlock passenger Tiers 2–5 — coins after defeating the corresponding boss.
+- **Vagões**: 10 nodes, +10 seats each (30→130), Conductor gates Nv. 2/5/8/11/14/17 (cycle 1, 400/900/1,800/3,200/5,500/9,000) and 21/23/25/27 post-prestige (14,000/21,000/31,000/45,000). The train departs when full; boss is outside the cap.
+- **Rule nodes**: 3 branches × (6 nodes + 2 exclusive capstones + 2 post-prestige sinks) = 30 nodes — coins with growing cost `300 × 1.35^rules_owned` (+ fixed sink cost), Conductor discount applies. Specialization points retired.
 
 XP was removed from the tree; the XP category no longer exists. **Fluxo** merges the old Spawn + Início categories. Rule nodes are not available at game start; the UI shows every node with its lock reason.
 
@@ -14,8 +15,9 @@ XP was removed from the tree; the XP category no longer exists. **Fluxo** merges
 
 - Persistent across runs and prestige; XP comes from completed stations, boss victories/attempts (50% on failure) and completed contracts.
 - Curve: per-level requirement from accumulated `25 × lv^1.7`; catch-up bonus `+50%` when below expected level.
-- Staggered gates (ranks I–X): Fluxo/Força `2r−1`, Tempo `2r`, Raio/Valor `2r+1`; mastery XI–XV at Nv. 21/23/25/27/29.
-- Even levels grant `+1` specialization point (10 total up to level 20).
+- No level gate on ranks I–X or cycle-1 rules; mastery XI–XV at Nv. 21/23/25/27/29, rule sinks at 22/26, wagons gated as above.
+- Each level above 1 = 1% discount on indicators/rules (cap 20%; meta `pontos` +2%/level, total cap 30%).
+- Station XP also pays performance: +1 per 10 boardings, +25% of base when the train fills.
 - Prestige keeps the Conductor level and raises the cap by `+5` per prestige.
 
 ## Indicators
@@ -24,24 +26,18 @@ XP was removed from the tree; the XP category no longer exists. **Fluxo** merges
 |-----------|-----------------|------------------------|--------------------|
 | Força (`forca`) | +25% click damage (multiplicative; +15% XI–XV) | `round5(20 × 1.75^(r−1))`: 20 … 3,080 (X) … 50,530 (XV) | 2.0 → 7.0 |
 | Raio (`raio`) | +15 px cursor hit radius (+10 px XI–XV) | `round5(25 × 1.75^(r−1))`: 25 … 3,850 … 63,165 | 2.0 → 7.0 |
-| Tempo (`tempo`) | +2 s station duration (+1 s XI–XV) | `round5(20 × 1.75^(r−1))`: 20 … 3,080 … 50,530 | 2.0 → 7.0 |
+| Tempo (`tempo`) | +1 s station duration (+0.5 s XI–XV), total ×0.67 (boss exempt) | `round5(20 × 1.75^(r−1))`: 20 … 3,080 … 50,530 | 2.0 → 7.0 |
 | Valor (`valor`) | +4% ticket value (multiplicative; +2.5% XI–XV) | `round5(30 × 1.75^(r−1))`: 30 … 4,620 … 75,795 | 2.0 → 7.0 |
 | Fluxo (`fluxo`) | -0.10 s spawn +1 initial (−0.05 s XI–XV) | `round5(15 × 1.75^(r−1))`: 15 … 2,310 … 37,900 | 2.0 → 7.0 |
 
 Effects are flat per rank; Força is multiplicative (`1.25^rank`). Force nodes show breakpoint tooltips such as `Comum: 3 → 2 cliques · Elite: 12 → 8 cliques`, computed against the actual station-scaled HP.
 
-### Foundation Gate (Cross-Tree)
+### Gates that remain
 
-To buy indicator rank `r`, the player needs foundation points from the **other four** indicators:
+Only: linear prerequisite (rank/branch previous node), tier line behind its
+boss, exclusive capstones (1-of-2), and Conductor level for wagons/mastery/
+rule sinks. Everything else is price.
 
-| Target rank | I | II | III | IV | V | VI | VII | VIII | IX | X | XI | XII | XIII | XIV | XV |
-|-------------|---|---|-----|----|---|----|-----|------|----|---|----|-----|------|-----|----|
-| Foundation required | 0 | 3 | 6 | 10 | 14 | 19 | 24 | 29 | 33 | 36 | 40 | 44 | 48 | 52 | 56 |
-
-- Each other indicator contributes at most `r` points (teto por indicador).
-- Extra width checks: rank IV needs ≥3 other indicators at rank ≥II; rank VII needs ≥4 other indicators at rank ≥III.
-- No specific indicator is ever required; any combination works.
-- Rank `r > 1` also requires rank `r−1` of the same indicator.
 
 ## Line Nodes (Tier Unlocks)
 
@@ -91,7 +87,7 @@ Each branch has 6 sequential nodes (levels 2, 4, 6, 10, 12, 16) plus 2 mutually 
 ## Respec and Infinite Upgrade
 
 - **Respec ranks** (`respec_ranks()`): removes all indicator ranks and refunds 90% of the price actually paid; rule nodes and line nodes are preserved. The **first respec in each prestige cycle is free (100% refund)** (`respec_free_used`); prestige resets it. The button shows `Respec (grátis)` when the free respec is available.
-- **Infinite upgrades** (all indicators, tree section; Força also in MainMenu): cost `round(100 × 1.35^level)`, effect +2%/+3 px/+0.25 s/−0.02 s spawn. Reset on prestige.
+- **Infinite upgrades** (all indicators, tree section; Força also in MainMenu): cost `round(100 × 1.25^level)`, effect +3%/+3 px/+0.25 s/−0.02 s spawn. Reset on prestige.
 - **Post-prestige sinks**: 6 rule nodes (2 per branch, Nv. 22/26) cost 1 point + 2,000–8,000 coins.
 
 ## UI (4 Locks)
@@ -99,7 +95,7 @@ Each branch has 6 sequential nodes (levels 2, 4, 6, 10, 12, 16) plus 2 mutually 
 Each node shows one of four states via `GameManager.get_skill_lock_reason()`:
 
 - **Level lock**: `Nv. X` (gray)
-- **Foundation/prerequisite lock**: `Fundação X/Y`, `Requer nó anterior`, `Boss da estação N`, `Capstone exclusivo` (purple/dark)
+- **Prerequisite lock**: `Requer nó anterior`, `Boss da estação N`, `Capstone exclusivo`, `Nv. X` (wagons/post-prestige)
 - **No coins/points**: cost in red (`Custo: N` / `Pontos: 0/1`)
 - **Buyable**: bright with gold cost and pulse/available color
 

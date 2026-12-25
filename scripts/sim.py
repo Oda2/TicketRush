@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simulação de balanceamento do TicketRush (rebalanceamento anti-composição).
+"""Simulação de balanceamento do TicketRush (capacidade/assentos + árvore livre).
 
 Lê os Resources reais (.tres) e simula o jogo com:
 - HP/dano contínuos, crítico, combo, knockback, overkill splash, Terremoto/Executor
@@ -9,7 +9,11 @@ Lê os Resources reais (.tres) e simula o jogo com:
 - contratos + diário (recompensas em moedas, Selos e XP de Condutor)
 - 5 tiers com mix-alvo, rampa, bosses a cada 10 e linha/recorde
 - Condutor lv1–20+ (curva 25×lv^1.7, pontos, catch-up, teto +5/prestígio)
-- árvore: indicadores 15 ranks (11-15 pós-prestígio), linhas, regras+sinks, upgrade infinito
+- árvore livre: indicadores 15 ranks (11-15 pós-prestígio), linhas atrás do boss,
+  tronco Vagões (+10 assentos, gate de nível), regras pagas em moeda com custo
+  crescente, desconto do Condutor, upgrade infinito +3% 100x1,25^n
+- capacidade: base 30 assentos, trem parte ao lotar, boss fora do teto e
+  isento do corte de duração x0,67, cartas de capacidade nas 5 raridades
 - tetos: contrato <=25% renda média recente; offline <=30% renda ativa/h;
   dourado/shiny sem escala de estação; Valor percentual multiplicativo
 - prestígio "Nova Linha", Selos, meta-árvore, re-ramp 2× mais rápido
@@ -69,8 +73,11 @@ RULE_CARD_PRIORITY = {
     "regra_eco_apito": 86, "regra_trem_tempo": 98,
     "regra_coracao_linha": 99, "regra_estacao_lendaria": 97,
     "regra_pacto_maquinista": 96,
+    "capacidade_corredor_pe": 82, "capacidade_classe_executiva": 81,
+    "capacidade_trem_infinito": 95,
 }
-PERCENT_CATEGORY_PRIORITY = {"forca": 5, "tempo": 4, "spawn": 3, "valor": 2, "raio": 1, "xp": 0}
+CAPACITY_STACK_CAPS = {"capacidade_banco_extra": 3, "capacidade_vagao_reserva": 2}
+PERCENT_CATEGORY_PRIORITY = {"capacidade": 6, "forca": 5, "tempo": 4, "spawn": 3, "valor": 2, "raio": 1, "xp": 0}
 CARD_RARITIES = ["normal", "rara", "epica", "lendaria", "mitica"]
 CARD_POWER = {"normal": 30.0, "rara": 55.0, "epica": 85.0, "lendaria": 120.0, "mitica": 170.0}
 EPIC_STACK_FACTORS = [1.0, 0.7, 0.5, 0.3]
@@ -202,11 +209,19 @@ class Balance:
     conductor_xp_exponent: float
     conductor_catchup_bonus: float
     prestige_level_cap_increment: int
-    foundation_requirements: tuple[int, ...]
     line_costs: tuple[int, ...]
-    line_required_levels: tuple[int, ...]
-    line_foundation_requirements: tuple[int, ...]
     meta_upgrade_costs: tuple[int, ...]
+    conductor_discount_per_level: float
+    conductor_discount_cap: float
+    meta_discount_per_level: float
+    conductor_discount_total_cap: float
+    rule_node_base_cost: int
+    rule_node_cost_growth: float
+    base_seats: int
+    seats_per_wagon: int
+    wagon_costs: tuple[int, ...]
+    wagon_required_levels: tuple[int, ...]
+    station_duration_scale: float
     auto_conductor_interval: float
     golden_interval: float
     golden_ticket_multiplier: float
@@ -222,8 +237,8 @@ class Balance:
     contract_reward_cap_ratio: float = 0.25
     offline_active_income_fraction: float = 0.3
     infinite_base_cost: int = 100
-    infinite_cost_growth: float = 1.35
-    infinite_effect: float = 0.02
+    infinite_cost_growth: float = 1.25
+    infinite_effect: float = 0.03
     card_rarity_weights: tuple[float, ...] = (62.0, 24.0, 9.0, 3.5, 0.25)
     card_pity_epic_slots: int = 30
     card_pity_legendary_slots: int = 120
@@ -271,11 +286,19 @@ def load_game_data() -> GameData:
         conductor_xp_exponent=as_float(raw_balance.get("conductor_xp_exponent", "1.7"), 1.7),
         conductor_catchup_bonus=as_float(raw_balance.get("conductor_catchup_bonus", "0.5"), 0.5),
         prestige_level_cap_increment=as_int(raw_balance.get("prestige_level_cap_increment", "5"), 5),
-        foundation_requirements=tuple(as_int_array(raw_balance.get("foundation_requirements", ""))),
         line_costs=tuple(as_int_array(raw_balance.get("line_costs", ""))),
-        line_required_levels=tuple(as_int_array(raw_balance.get("line_required_levels", ""))),
-        line_foundation_requirements=tuple(as_int_array(raw_balance.get("line_foundation_requirements", ""))),
         meta_upgrade_costs=tuple(as_int_array(raw_balance.get("meta_upgrade_costs", ""))),
+        conductor_discount_per_level=as_float(raw_balance.get("conductor_discount_per_level", "0.01"), 0.01),
+        conductor_discount_cap=as_float(raw_balance.get("conductor_discount_cap", "0.2"), 0.2),
+        meta_discount_per_level=as_float(raw_balance.get("meta_discount_per_level", "0.02"), 0.02),
+        conductor_discount_total_cap=as_float(raw_balance.get("conductor_discount_total_cap", "0.3"), 0.3),
+        rule_node_base_cost=as_int(raw_balance.get("rule_node_base_cost", "300"), 300),
+        rule_node_cost_growth=as_float(raw_balance.get("rule_node_cost_growth", "1.35"), 1.35),
+        base_seats=as_int(raw_balance.get("base_seats", "30"), 30),
+        seats_per_wagon=as_int(raw_balance.get("seats_per_wagon", "10"), 10),
+        wagon_costs=tuple(as_int_array(raw_balance.get("wagon_costs", ""))) or (400, 900, 1800, 3200, 5500, 9000, 14000, 21000, 31000, 45000),
+        wagon_required_levels=tuple(as_int_array(raw_balance.get("wagon_required_levels", ""))) or (2, 5, 8, 11, 14, 17, 21, 23, 25, 27),
+        station_duration_scale=as_float(raw_balance.get("station_duration_scale", "0.67"), 0.67),
         auto_conductor_interval=as_float(raw_balance.get("auto_conductor_interval", "1"), 1.0),
         golden_interval=as_float(raw_balance.get("golden_interval", "5"), 5.0),
         golden_ticket_multiplier=as_float(raw_balance.get("golden_ticket_multiplier", "10"), 10.0),
@@ -381,6 +404,11 @@ class StationResult:
     boss_won: bool = True
     tier_unlocked_now: int = 0
     purchases: list[str] = field(default_factory=list)
+    seats_used: int = 0
+    seat_capacity: int = 30
+    train_full: bool = False
+    level_ups: int = 0
+    available_before_buy: int = 0
     elapsed_cycle: float = 0.0
     elapsed_total: float = 0.0
 
@@ -446,20 +474,60 @@ class Bot:
     def indicator_rank(self, category: str) -> int:
         return sum(1 for r in range(1, 16) if f"{category}_{r}" in self.unlocked)
 
-    def foundation_points(self, exclude: str, cap_rank: int) -> int:
-        return sum(min(self.indicator_rank(c), cap_rank) for c in CATEGORY_PRIORITY if c != exclude)
+    def conductor_discount(self) -> float:
+        b = self.data.balance
+        discount = min(b.conductor_discount_cap,
+                       max(0, self.conductor_level - 1) * b.conductor_discount_per_level)
+        discount += self.meta_level("pontos") * b.meta_discount_per_level
+        return min(b.conductor_discount_total_cap, discount)
 
-    def foundation_total(self) -> int:
-        return sum(self.indicator_rank(c) for c in CATEGORY_PRIORITY)
+    def rule_nodes_owned(self) -> int:
+        return sum(1 for sid in self.unlocked
+                   if self.skills_by_id.get(sid) and self.skills_by_id[sid].tipo == "regra")
 
-    def _foundation_extra_met(self, skill: Skill) -> bool:
-        if skill.tipo != "indicador":
-            return True
-        if skill.rank == 4:
-            return sum(1 for c in CATEGORY_PRIORITY if c != skill.categoria and self.indicator_rank(c) >= 2) >= 3
-        if skill.rank == 7:
-            return sum(1 for c in CATEGORY_PRIORITY if c != skill.categoria and self.indicator_rank(c) >= 3) >= 4
-        return True
+    def skill_cost(self, skill: Skill) -> int:
+        b = self.data.balance
+        if skill.tipo == "regra":
+            raw = b.rule_node_base_cost * (b.rule_node_cost_growth ** self.rule_nodes_owned()) + skill.custo
+            return max(1, round(raw * (1.0 - self.conductor_discount())))
+        if skill.tipo == "indicador":
+            return max(1, round(skill.custo * (1.0 - self.conductor_discount())))
+        return skill.custo
+
+    def wagon_count(self) -> int:
+        return sum(1 for sid in self.unlocked
+                   if self.skills_by_id.get(sid) and self.skills_by_id[sid].tipo == "vagao")
+
+    def base_seat_capacity(self) -> int:
+        b = self.data.balance
+        return b.base_seats + b.seats_per_wagon * self.wagon_count()
+
+    def has_unlimited_seats(self) -> bool:
+        return self.has_card("capacidade_trem_infinito")
+
+    def seat_capacity(self) -> int:
+        if self.has_unlimited_seats():
+            return -1
+        capacity = self.base_seat_capacity()
+        capacity += 5 * min(3, int(self.active_passives.get("capacidade_banco_extra", 0)))
+        capacity += 10 * min(2, int(self.active_passives.get("capacidade_vagao_reserva", 0)))
+        longo_stacks = int(self.active_passives.get("capacidade_trem_longo", 0))
+        if longo_stacks:
+            factor = sum(EPIC_STACK_FACTORS[min(i, 3)] for i in range(longo_stacks))
+            capacity += int(20.0 * factor)
+        if self.has_card("capacidade_corredor_pe"):
+            capacity = int(capacity * 1.5)
+        if self.has_card("capacidade_classe_executiva"):
+            capacity -= 10
+        return max(5, capacity)
+
+    def capacity_ticket_multiplier(self) -> float:
+        mult = 1.0
+        if self.has_card("capacidade_corredor_pe"):
+            mult *= 0.85
+        if self.has_card("capacidade_classe_executiva"):
+            mult *= 2.0
+        return mult
 
     def recompute_bonuses(self) -> None:
         self.force_mult = 1.0
@@ -514,6 +582,8 @@ class Bot:
         self.bonus_xp = max(0.0, self.bonus_xp)
 
     def passive_bonus(self, category: str) -> float:
+        if category == "capacidade":
+            return 0.0
         total = 0.0
         for pid, stacks in self.active_passives.items():
             passive = self.passives_by_id.get(pid)
@@ -536,6 +606,7 @@ class Bot:
         reward = float(base_tickets) * self.income_multiplier() * multiplier
         if self.has_card("regra_pacto_maquinista"):
             reward *= 2.0
+        reward *= self.capacity_ticket_multiplier()
         return max(1, round(reward))
 
     def meta_level(self, key: str) -> int:
@@ -561,8 +632,6 @@ class Bot:
         while self.conductor_level < cap and self.conductor_xp >= self.conductor_xp_required():
             self.conductor_xp -= self.conductor_xp_required()
             self.conductor_level += 1
-            if self.conductor_level % 2 == 0:
-                self.special_points += 1
         if self.conductor_level >= cap:
             self.conductor_xp = 0
         self.refresh_contracts_if_needed()
@@ -617,6 +686,7 @@ class Bot:
             reward *= 2.0
         if self.has_card("regra_relogio_quebrado"):
             reward *= 0.70
+        reward *= self.capacity_ticket_multiplier()
         return max(1, round(reward))
 
     def get_click_power(self) -> float:
@@ -807,10 +877,11 @@ class Bot:
 
     def _new_contract(self, daily: bool = False) -> dict[str, Any]:
         templates = [
-            ("board_tier", 8, 4), ("board_total", 20, 0), ("board_total", 45, 0),
-            ("tickets", 40, 0), ("tickets", 100, 0), ("stations", 1, 0), ("stations", 2, 0),
+            ("board_tier", 4, 2), ("board_total", 15, 0), ("board_total", 30, 0),
+            ("tickets", 30, 0), ("tickets", 70, 0), ("stations", 1, 0), ("stations", 2, 0),
             ("combo", 8, 0), ("combo", 15, 0), ("boss", 1, 0), ("spend", 50, 0),
-            ("spend", 150, 0), ("clicks", 60, 0),
+            ("spend", 150, 0), ("clicks", 40, 0),
+            ("board_tier", 6, 3), ("board_tier", 9, 4),
         ]
         tipo, base, inc = templates[self.rng.randrange(len(templates))]
         tier = 0
@@ -899,49 +970,32 @@ class Bot:
 
     # --- Compra de habilidades, regras, meta e prestígio ---
     def available_abilities(self) -> list[Skill]:
+        """Nós com gate/pré-requisito ok (moeda conferida na compra/métrica)."""
         result: list[Skill] = []
         for skill in self.data.skills:
             if skill.id in self.unlocked:
                 continue
             if not all(req in self.unlocked for req in skill.pre_requisito):
                 continue
-            if skill.tipo == "indicador":
-                if self.conductor_level < skill.nivel_requisito:
-                    continue
-                if skill.rank > 1 and f"{skill.categoria}_{skill.rank - 1}" not in self.unlocked:
-                    continue
-                if self.foundation_points(skill.categoria, skill.rank) < skill.fundacao_requisito:
-                    continue
-                if not self._foundation_extra_met(skill):
-                    continue
-            elif skill.tipo == "linha":
+            if skill.tipo == "linha":
                 threshold = 0
                 if 2 <= skill.tier_desbloqueado <= 5 and skill.tier_desbloqueado - 2 < len(self.data.balance.tier_unlock_stations):
                     threshold = self.data.balance.tier_unlock_stations[skill.tier_desbloqueado - 2]
                 if threshold and threshold not in self.bosses_defeated:
                     continue
-                if self.conductor_level < skill.nivel_requisito:
-                    continue
-                if self.foundation_total() < skill.fundacao_requisito:
-                    continue
-            elif skill.tipo == "regra":
-                if self.conductor_level < skill.nivel_requisito:
-                    continue
-                if skill.exclusivo_grupo:
-                    for sid in self.unlocked:
-                        other = self.skills_by_id.get(sid)
-                        if other and other.exclusivo_grupo == skill.exclusivo_grupo:
-                            break
-                    else:
-                        pass
-                    if any(self.skills_by_id.get(sid) and self.skills_by_id[sid].exclusivo_grupo == skill.exclusivo_grupo for sid in self.unlocked):
-                        continue
-                if self.special_points < skill.custo_pontos:
-                    continue
-                if self.coins < skill.custo:
-                    continue
+            if (skill.tipo == "vagao" or skill.nivel_requisito > 1) and self.conductor_level < skill.nivel_requisito:
+                continue
+            if skill.tipo == "indicador" and skill.rank > 1 and f"{skill.categoria}_{skill.rank - 1}" not in self.unlocked:
+                continue
+            if skill.exclusivo_grupo and any(
+                    self.skills_by_id.get(sid) and self.skills_by_id[sid].exclusivo_grupo == skill.exclusivo_grupo
+                    for sid in self.unlocked):
+                continue
             result.append(skill)
         return result
+
+    def affordable_abilities(self) -> list[Skill]:
+        return [sk for sk in self.available_abilities() if self.skill_cost(sk) <= self.coins]
 
     def _rule_rank(self, skill: Skill) -> tuple[int, str]:
         if skill.id in RULE_NODE_PRIORITY:
@@ -949,36 +1003,28 @@ class Bot:
         return (1, skill.id)
 
     def buy_greedy(self) -> list[str]:
+        """Bot guloso: compra o mais barato disponível (vagão com peso 0,5 no
+        custo efetivo, pois +10 assentos vale ~+15-33% de renda quando o teto
+        está binding); sink infinito absorve saldo parado acima de 3000."""
         bought: list[str] = []
         while True:
-            changed = False
-            abilities = self.available_abilities()
-            rules = [s for s in abilities if s.tipo == "regra" and s.custo_pontos <= self.special_points and s.custo <= self.coins]
-            if rules:
-                candidate = min(rules, key=lambda s: self._rule_rank(s))
-                self.special_points -= candidate.custo_pontos
-                self.coins -= candidate.custo
-                if candidate.custo:
-                    self.notify_contract_event("spend", candidate.custo)
-                self.unlocked.add(candidate.id)
-                self.recompute_bonuses()
-                bought.append(candidate.id)
-                changed = True
-                if candidate.id == "magnata_6":
-                    for contract in self.contracts:
-                        contract["recompensa_selos"] = int(contract.get("recompensa_selos", 0)) + 1
-                self.refresh_contracts_if_needed()
-            if changed:
-                continue
-            coin_candidates = [s for s in abilities if s.tipo in ("indicador", "linha") and s.custo <= self.coins]
-            if not coin_candidates:
+            candidates = self.affordable_abilities()
+            if not candidates:
                 break
-            candidate = min(coin_candidates, key=lambda s: (
-                s.custo,
-                CATEGORY_PRIORITY.index(s.categoria) if s.categoria in CATEGORY_PRIORITY else 99,
-                s.id,
-            ))
-            self.coins -= candidate.custo
+            def effective(sk: Skill) -> float:
+                cost = float(self.skill_cost(sk))
+                if sk.tipo == "vagao":
+                    cost *= 0.5
+                elif sk.tipo == "regra":
+                    cost *= 0.9
+                elif sk.categoria == "forca":
+                    cost *= 0.6
+                elif sk.tipo == "linha":
+                    cost *= 0.7
+                return cost
+            candidate = min(candidates, key=lambda sk: (effective(sk), sk.id))
+            cost = self.skill_cost(candidate)
+            self.coins -= cost
             self.unlocked.add(candidate.id)
             if candidate.tipo == "linha" and candidate.tier_desbloqueado >= 2:
                 tier = candidate.tier_desbloqueado
@@ -987,18 +1033,21 @@ class Bot:
                     self.unlocked_tiers.sort()
                     self.tier_unlock_stations[tier] = self.stations_completed
                     self.refresh_contracts_if_needed()
+            if candidate.id == "magnata_6":
+                for contract in self.contracts:
+                    contract["recompensa_selos"] = int(contract.get("recompensa_selos", 0)) + 1
             self.recompute_bonuses()
-            self.notify_contract_event("spend", candidate.custo)
+            if cost:
+                self.notify_contract_event("spend", cost)
             bought.append(candidate.id)
-        while True:
-            if any(s.tipo in ("indicador", "linha") for s in self.available_abilities()):
-                break
+            self.refresh_contracts_if_needed()
+        while self.coins > 3000:
             costs = {c: max(1, round(self.data.balance.infinite_base_cost
                      * (self.data.balance.infinite_cost_growth ** self.infinite_levels.get(c, 0))))
                      for c in CATEGORY_PRIORITY}
             category = min(costs, key=lambda c: costs[c])
             cost = costs[category]
-            if self.coins < cost:
+            if cost > self.coins * 0.25:
                 break
             self.coins -= cost
             self.infinite_levels[category] = self.infinite_levels.get(category, 0) + 1
@@ -1018,12 +1067,8 @@ class Bot:
             if self.seals >= cost:
                 self.seals -= cost
                 self.meta_upgrades[key] = level + 1
-                if key == "pontos":
-                    self.special_points += 1
-                elif key == "condutor":
+                if key == "condutor":
                     self.conductor_level = min(self.conductor_cap(), self.conductor_level + 1)
-                    if self.conductor_level % 2 == 0:
-                        self.special_points += 1
 
     def can_prestige(self) -> bool:
         return self.best_station >= 50 or self.conductor_level >= self.conductor_cap()
@@ -1043,7 +1088,7 @@ class Bot:
         self.recent_station_income = []
         self.conductor_xp = 0
         self.respec_free_used = False
-        self.special_points = self.conductor_level // 2 + self.meta_level("pontos")
+        self.special_points = 0
         self.bosses_defeated.clear()
         self.contracts.clear()
         self.recompute_bonuses()
@@ -1069,7 +1114,7 @@ class Bot:
                 * conductors * tier_mult * meta_mult)
         avg_income = self.recent_avg_income()
         if avg_income > 0 and self.ticket_value() > 0:
-            station_seconds = 12.0 + self.bonus_tempo + STATION_OVERHEAD
+            station_seconds = (12.0 + self.bonus_tempo) * self.data.balance.station_duration_scale + STATION_OVERHEAD
             active_per_hour = (avg_income / self.ticket_value()) * 3600.0 / station_seconds
             rate = min(rate, active_per_hour * self.data.balance.offline_active_income_fraction)
         return max(0, math.floor(rate * seconds / 3600.0))
@@ -1133,7 +1178,9 @@ class Bot:
                              used_categories: set[str]) -> Passive | None:
         pool = [p for p in self.data.passives if p.raridade == rarity and p not in options
                 and not (p.tipo == "regra" and p.id in self.active_passives)
-                and not (p.tipo == "percentual" and p.categoria in used_categories)]
+                and not (p.tipo == "percentual" and p.categoria in used_categories)
+                and not (p.id in CAPACITY_STACK_CAPS
+                         and int(self.active_passives.get(p.id, 0)) >= CAPACITY_STACK_CAPS[p.id])]
         return self._pick_weighted(pool)
 
     def roll_passive_options(self, count: int = 3) -> list[Passive]:
@@ -1189,6 +1236,9 @@ class Bot:
             if passive.raridade == "mitica":
                 self.mythic_cooldown_stations = self.data.balance.card_mythic_cooldown_stations
         else:
+            cap = CAPACITY_STACK_CAPS.get(passive.id, -1)
+            if cap >= 0 and int(self.active_passives.get(passive.id, 0)) >= cap:
+                return
             self.active_passives[passive.id] = int(self.active_passives.get(passive.id, 0)) + 1
         self.recompute_bonuses()
 
@@ -1233,6 +1283,8 @@ class StationSim:
         self.bot.mythic_offered_this_station = False
         self.ghost_timer = 0.0
         self.eco_running = False
+        self.seats_used = 0
+        self.train_full = False
         self.bot._next_premiado_threshold = 20
         bot._premiado_step = 20
         self.bot._premiado_step = 20
@@ -1245,8 +1297,10 @@ class StationSim:
             duration *= 0.70
         if self.bot.has_card("regra_pacto_maquinista"):
             duration *= 0.50
-        if self.bot.has_card("regra_relogio_quebrado"):
+        if self.bot.has_card("regra_relogio_quebrado") and not self.is_boss:
             return 60.0
+        if not self.is_boss:
+            duration *= self.balance.station_duration_scale
         return max(self.balance.station_duration_min, duration)
 
     def effective_spawn_interval(self, time_left: float | None = None) -> float:
@@ -1256,7 +1310,7 @@ class StationSim:
         if self.bot.has_card("regra_plataforma_lotada"):
             interval /= 2.0
         left = self.time_left if time_left is None else time_left
-        if self.bot.has_node("maestro_hora_rush") and left <= 5.0:
+        if self.bot.has_node("maestro_hora_rush") and left <= self.total_duration * 0.30:
             interval /= 3.0
         return max(self.balance.spawn_interval_min, interval)
 
@@ -1342,17 +1396,26 @@ class StationSim:
     def board_passenger(self, p: dict[str, Any]) -> None:
         if p not in self.alive:
             return
+        # Sem assento (família=3 quando existir): não embarca.
+        seats_needed = int(p.get("assentos", 1))
+        capacity = self.bot.seat_capacity()
+        if not p.get("boss") and capacity > 0 and self.seats_used + seats_needed > capacity:
+            p["hp"] = max(1.0, p["hp_max"] * 0.05)
+            return
         self.alive.remove(p)
         if p.get("boss"):
             self.boss_defeated = True
+        else:
+            self.seats_used += seats_needed
         self.cleared += 1
-        if self.bot.has_card("regra_relogio_quebrado") and self.cleared >= 25:
+        if capacity > 0 and self.seats_used >= capacity and not self.is_boss:
+            self.train_full = True
             self.time_left = min(self.time_left, 0.0)
         amount = int(p["tickets"])
         self.add_tickets(amount)
         self.bot.album_counts[p["data"].nome] = self.bot.album_counts.get(p["data"].nome, 0) + 1
         self.bot.notify_contract_event("board", {"tier": int(p["tier"]), "bilhetes": amount})
-        if self.bot.has_node("maestro_hora_rush") and self.time_left <= 5.0:
+        if self.bot.has_node("maestro_hora_rush") and self.time_left <= self.total_duration * 0.30:
             self.add_tickets(amount)
         if self.bot.has_card("regra_domino") and not self.domino_running:
             self.domino_running = True
@@ -1390,7 +1453,7 @@ class StationSim:
             radius = max(10.0, (55.0 + self.bot.bonus_raio) * (1.0 + self.bot.passive_bonus("raio")))
         combo_mult = 1.0 + self.combo_stacks * self.bot.get_combo_bonus_per_stack()
         damage = self.bot.get_click_damage() * combo_mult
-        if self.bot.has_card("regra_apito_final") and self.time_left <= 3.0:
+        if self.bot.has_card("regra_apito_final") and self.time_left <= self.total_duration * 0.25:
             damage *= 2.0
         is_crit = self.rng.random() < self.bot.get_crit_chance()
         if is_crit:
@@ -1452,8 +1515,9 @@ class StationSim:
     def process_conductors(self, dt: float) -> None:
         if self.bot.has_card("regra_condutor_fantasma"):
             self.ghost_timer += dt
-            while self.ghost_timer >= 2.0:
-                self.ghost_timer -= 2.0
+            ghost_interval = clamp(self.total_duration * 0.20, 1.2, 3.0)
+            while self.ghost_timer >= ghost_interval:
+                self.ghost_timer -= ghost_interval
                 if self.alive:
                     target = max(self.alive, key=lambda p: p["tickets"])
                     self.plain_damage(target, self.bot.get_click_damage())
@@ -1473,7 +1537,7 @@ class StationSim:
         if not self.bot.has_node("magnata_5") or self.is_boss:
             return
         self.golden_timer += dt
-        if self.golden_timer >= self.balance.golden_interval:
+        if self.golden_timer >= max(3.0, self.total_duration * self.balance.golden_interval / 12.0):
             self.golden_timer = 0.0
             self.spawn_passenger(is_golden=True)
 
@@ -1503,6 +1567,9 @@ class StationSim:
         expected = clamp(1 + bot.stations_completed // 4, 1, bot.conductor_cap())
         if bot.conductor_level < expected:
             base_xp = int(round(base_xp * (1.0 + self.balance.conductor_catchup_bonus)))
+        base_xp += self.cleared // 10
+        if self.train_full:
+            base_xp += round((20 + 2 * station_number) * 0.25)
         bot.add_conductor_xp(base_xp)
         bot.notify_contract_event("stations", 1)
         bot.level = 1
@@ -1525,8 +1592,12 @@ class StationSim:
             level=level_before,
             coins_bank=bot.coins,
             unlocked_count=len(bot.unlocked),
-            coin_skills=sum(1 for sid in bot.unlocked if bot.skills_by_id[sid].tipo in ("indicador", "linha")),
+            coin_skills=sum(1 for sid in bot.unlocked if bot.skills_by_id[sid].tipo in ("indicador", "linha", "vagao")),
             rule_skills=sum(1 for sid in bot.unlocked if bot.skills_by_id[sid].tipo == "regra"),
+            seats_used=self.seats_used,
+            seat_capacity=bot.seat_capacity(),
+            train_full=self.train_full,
+            level_ups=self.level_ups,
             line_station=station_number,
             conductor_level=bot.conductor_level,
             tiers_unlocked=len(bot.unlocked_tiers),
@@ -1576,10 +1647,11 @@ class StationSim:
             self.elapsed += dt
             step += 1
             if self.time_left <= 0.0:
-                if bot.has_card("regra_segunda_chance") and not self.segunda_chance_used:
+                if bot.has_card("regra_segunda_chance") and not self.segunda_chance_used and not self.train_full:
                     self.segunda_chance_used = True
-                    self.time_left = 5.0
-                    self.total_duration += 5.0
+                    extra = max(2.0, self.total_duration * 0.30)
+                    self.time_left = extra
+                    self.total_duration += extra
                     continue
                 break
         bot.cycle_elapsed += self.elapsed + STATION_OVERHEAD
@@ -1613,10 +1685,11 @@ def run_simulation(data: GameData, click_rate: float, stations: int, seed: int, 
     for index in range(1, stations + 1):
         sim = StationSim(bot, click_rate, index, cycle)
         result = sim.run()
+        result.available_before_buy = len(bot.affordable_abilities())
         result.purchases = bot.buy_greedy()
         result.coins_bank = bot.coins
         result.unlocked_count = len(bot.unlocked)
-        result.coin_skills = sum(1 for sid in bot.unlocked if bot.skills_by_id[sid].tipo in ("indicador", "linha"))
+        result.coin_skills = sum(1 for sid in bot.unlocked if bot.skills_by_id[sid].tipo in ("indicador", "linha", "vagao"))
         result.rule_skills = sum(1 for sid in bot.unlocked if bot.skills_by_id[sid].tipo == "regra")
         result.elapsed_cycle = bot.cycle_elapsed
         result.elapsed_total = bot.total_elapsed
@@ -1715,9 +1788,35 @@ def print_report(results: list[StationResult], click_rate: float, total_coin_ski
     powers = getattr(last, "card_chosen_power", [])
     if powers:
         print(f"Poder médio da carta escolhida: {sum(powers) / len(powers):.1f} ({len(powers)} escolhas; alvo ~67,4)")
+    # Critérios de aceite §7.4 (60 estações do ciclo 1).
+    first60 = [r for r in results if r.cycle == 1][:60]
+    if len(first60) >= 60:
+        last60 = first60[-1]
+        purchases_per = sum(len(r.purchases) for r in first60) / 60.0
+        no_buy = sum(1 for r in first60 if not r.purchases)
+        boss_results = [r for r in first60 if r.boss_station]
+        boss_wins = sum(1 for r in boss_results if r.boss_won)
+        level_ups_per = sum(r.level_ups for r in first60) / 60.0
+        session_min = last60.elapsed_cycle / 60.0
+        non_boss = [r for r in first60 if not r.boss_station]
+        avg_cleared = sum(r.cleared for r in non_boss) / max(1, len(non_boss))
+        mid = [r for r in non_boss if 20 <= r.station <= 60]
+        avg_mid = sum(r.cleared for r in mid) / max(1, len(mid))
+        full_pct = 100.0 * sum(1 for r in non_boss if r.train_full) / max(1, len(non_boss))
+        avg_available = sum(r.available_before_buy for r in first60) / 60.0
+        avg_income = sum(r.earned_coins for r in non_boss[-10:]) / max(1, len(non_boss[-10:]))
+        saldo_ratio = last60.coins_bank / avg_income if avg_income > 0 else 0.0
+        print(f"Pacing §7.4 (60 est.):   skills {last60.unlocked_count} (alvo 65-80) | "
+              f"saldo {last60.coins_bank} = {saldo_ratio:.2f}x renda est. (alvo <3x) | "
+              f"compras/est. {purchases_per:.2f} (alvo >=1,0) | sem compra {no_buy} (alvo <=10)")
+        print(f"                         boss {boss_wins}/{len(boss_results)} (alvo >=5/6) | "
+              f"level-ups/est. {level_ups_per:.1f} (alvo 4-9) | sessão {session_min:.1f} min (alvo 10-15)")
+        print(f"                         embarques/est. média {avg_cleared:.1f}, estágio médio(20-60) {avg_mid:.1f} | "
+              f"lotou {full_pct:.0f}% das estações | nós compráveis média {avg_available:.1f} | "
+              f"assentos base {30 + 10 * sum(1 for r in first60 for p in r.purchases if p.startswith('vagao_'))}")
     bad_payback = []
     for s in data.skills:
-        if s.tipo in ("indicador", "linha") and s.payback_estacoes <= 0:
+        if s.tipo in ("indicador", "linha", "vagao") and s.payback_estacoes <= 0:
             bad_payback.append(s.id)
     print(f"Payback declarado:       {'OK (todos os nós com payback > 0)' if not bad_payback else 'faltando em ' + ', '.join(bad_payback[:5])}")
 
@@ -1735,7 +1834,7 @@ def main() -> None:
     print(f"Cenário: {args.scenario} | estações: {args.stations} | semente: {args.seed}")
     print(f"Passageiros: {len(data.passengers)} | Tiers: {len(set(p.tier for p in data.passengers))} | "
           f"Skills: {len(data.skills)} | Passivas: {len(data.passives)}")
-    total_coin_skills = sum(1 for s in data.skills if s.tipo in ("indicador", "linha"))
+    total_coin_skills = sum(1 for s in data.skills if s.tipo in ("indicador", "linha", "vagao"))
     for rate_text in args.rates.split(","):
         rate = float(rate_text)
         results = run_simulation(data, rate, args.stations, args.seed, args.prestiges)

@@ -11,6 +11,7 @@ nome = "Elite"
 cliques_base = 12
 bilhetes = 4
 spawn_weight = 10.0
+assentos = 1
 tier = 4
 cor = Color(0.608, 0.349, 0.714, 1)
 sprite = ExtResource("2_sprite")

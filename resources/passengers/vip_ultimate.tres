@@ -11,6 +11,7 @@ nome = "VIP Ultimate"
 cliques_base = 20
 bilhetes = 6
 spawn_weight = 5.0
+assentos = 1
 tier = 5
 cor = Color(1.000, 0.722, 0.502, 1)
 sprite = ExtResource("2_sprite")

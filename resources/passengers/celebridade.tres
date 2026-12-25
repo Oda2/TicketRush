@@ -11,6 +11,7 @@ nome = "Celebridade"
 cliques_base = 10
 bilhetes = 4
 spawn_weight = 15.0
+assentos = 1
 tier = 4
 cor = Color(1.000, 0.835, 0.502, 1)
 sprite = ExtResource("2_sprite")

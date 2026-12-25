@@ -41,7 +41,7 @@ extends Resource
 ## Estações (múltiplos de 10) em que o boss aparece; o nó de linha correspondente libera o tier.
 @export var tier_unlock_stations: Array[int] = [10, 20, 30, 40]
 ## Multiplicadores de boss.
-@export var boss_hp_multiplier: float = 20.0
+@export var boss_hp_multiplier: float = 14.0
 @export var boss_ticket_multiplier: float = 5.0
 
 @export_group("Combate")
@@ -64,12 +64,30 @@ extends Resource
 @export var conductor_xp_exponent: float = 1.7
 @export var conductor_catchup_bonus: float = 0.5
 @export var prestige_level_cap_increment: int = 5
-@export var foundation_requirements: Array[int] = [0, 3, 6, 10, 14, 19, 24, 29, 33, 36, 40, 44, 48, 52, 56]
 @export var respec_refund_ratio: float = 0.9
 @export var line_costs: Array[int] = [300, 900, 2500, 7000]
-@export var line_required_levels: Array[int] = [5, 9, 13, 17]
-@export var line_foundation_requirements: Array[int] = [6, 12, 19, 23]
 @export var meta_upgrade_costs: Array[int] = [1, 2, 3, 5]
+## Árvore livre: sem fundação/nível nos indicadores e regras do ciclo 1.
+## Condutor vira desconto: -1% por nível acima do 1 (teto 20%; meta "pontos"
+## soma +2%/nível, teto total 30%). Ponto de especialização aposentado.
+@export var conductor_discount_per_level: float = 0.01
+@export var conductor_discount_cap: float = 0.20
+@export var meta_discount_per_level: float = 0.02
+@export var conductor_discount_total_cap: float = 0.30
+## Regra paga em moeda: custo = base x crescimento^(regras já compradas)
+## (+ custo fixo do nó nos sinks pós-prestígio), com desconto do Condutor.
+@export var rule_node_base_cost: int = 300
+@export var rule_node_cost_growth: float = 1.35
+
+@export_group("Capacidade / Vagões")
+## Assentos base do trem; ao lotar, o trem parte (boss fora do teto).
+@export var base_seats: int = 30
+@export var seats_per_wagon: int = 10
+## Tronco Vagões: 6 no ciclo 1 + 4 pós-prestígio, gate de Condutor mantido.
+@export var wagon_costs: Array[int] = [400, 900, 1800, 3200, 5500, 9000, 14000, 21000, 31000, 45000]
+@export var wagon_required_levels: Array[int] = [2, 5, 8, 11, 14, 17, 21, 23, 25, 27]
+## Duração total x0,67 (boss isento do corte).
+@export var station_duration_scale: float = 0.67
 
 @export_group("Cartas, Álbum e Offline")
 @export var auto_conductor_interval: float = 1.0
@@ -93,8 +111,8 @@ extends Resource
 @export var offline_active_income_fraction: float = 0.3
 ## Upgrade infinito (todos os indicadores): custo base, crescimento e efeito por nível.
 @export var infinite_base_cost: int = 100
-@export var infinite_cost_growth: float = 1.35
-@export var infinite_effect: float = 0.02
+@export var infinite_cost_growth: float = 1.25
+@export var infinite_effect: float = 0.03
 ## Reroll de carta no level up da run: custo base, dobra a cada reroll na estação.
 @export var passive_reroll_base_cost: int = 50
 

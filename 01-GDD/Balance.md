@@ -88,7 +88,7 @@ This document describes the shipped balance for the v3 plan (issue #3), includin
 ### Rule Branches (1 specialization point per node)
 
 - **Punho de Ferro** (levels 2,4,6,10,12,16 + capstone 18): Punho I (+25% damage, mult.), Crítico I (+10% crit), Impacto (knockback ×2), Punho II (+25% damage, mult.), Splash (100% overkill), Crítico II (crit ×4, +1 ticket per crit kill); capstone **Terremoto** (every 10 hits wave) or **Executor** (≤30% HP instant board).
-- **Maestro da Plataforma** (levels 2,4,6,10,12,16 + capstone 18): Raio I (+20 px), Cadência (−0.15 s spawn), Combo (+2%/stack, +25 cap), Raio II (+20 px), Condutor Automático (1 NPC click/s), Combo Eterno (no miss reset); capstone **Hora do Rush** (last 5 s: spawn ×3, tickets ×2) or **Orquestra** (3 auto conductors).
+- **Maestro da Plataforma** (levels 2,4,6,10,12,16 + capstone 18): Raio I (+20 px), Cadência (−0.15 s spawn), Combo (+2%/stack, +25 cap), Raio II (+20 px), Condutor Automático (1 NPC click/s), Combo Eterno (no miss reset); capstone **Hora do Rush** (last 30% of station: spawn ×3, tickets ×2) or **Orquestra** (3 auto conductors).
 - **Magnata** (levels 2,4,6,10,12,16 + capstone 18): Valor I (+10% ticket value), XP +25%, Contratos (+1 slot / early unlock), Valor II (+20% ticket value), Passageiro Dourado (every 5 s, ×10 tickets), Contratos Pagam Selo (+1 Seal); capstone **Império** (offline ×2 + auto collect) or **Colecionador** (shiny ×5 chance, complete album +50% income).
 - Capstones within a branch are mutually exclusive; all 30 rule nodes (24 + 6 post-prestige coin sinks) require 30 points total, while a level-20 cycle provides 10 points (players choose a path/capstone; meta `pontos`/prestiges add more).
 
@@ -97,7 +97,7 @@ This document describes the shipped balance for the v3 plan (issue #3), includin
 - Punho: **Fúria Final** (Nv. 22, 2,000) crit +10% and crit multiplier +1; **Abalo Sísmico** (Nv. 26, 6,000) overkill splash 125%.
 - Maestro: **Metrônomo** (Nv. 22, 2,000) +1 auto conductor; **Encore** (Nv. 26, 6,000) spawn −0.10 s.
 - Magnata: **Juros Compostos** (Nv. 22, 2,500) ticket income +10%; **Cofre da Linha** (Nv. 26, 8,000) offline +50% (before the cap).
-- **Infinite upgrades** (all 5 indicators, tree section + MainMenu Força): cost `round(100 × 1.35^level)`; effect +2% (Força/Valor), +3 px (Raio), +0.25 s (Tempo), −0.02 s spawn (Fluxo); reset on prestige.
+- **Infinite upgrades** (all 5 indicators, tree section + MainMenu Força): cost `round(100 × 1.25^level)`; effect +3% (Força/Valor), +3 px (Raio), +0.25 s (Tempo), −0.02 s spawn (Fluxo); reset on prestige.
 - **Passive reroll**: 50 coins, doubling per reroll within the same station.
 
 ## Tiers, Mix, Ramp, and Re-ramp
@@ -180,3 +180,12 @@ Pacing (cycle 1, optimal bot): **1.00 coin nodes/station** average (max 4 in one
 - [Scripts.md](../02-Code/Scripts.md): implementation details and tests.
 - [Devlog.md](../05-Devlog/Devlog.md): development log.
 - `scripts/sim.py`: balance simulation tool.
+
+## Capacidade, tempo e árvore livre (save v4)
+
+- **Assentos**: base 30, trem parte ao lotar (HUD `🚂 n/30`); boss fora do teto e isento do corte de duração; família = 3 assentos (não embarca sem lugar). Vagões +10 (gates/preços em `Skill-Tree.md`), resetam no prestígio, respec devolve pelo preço pago.
+- **Cartas de capacidade**: Banco Extra +5 normal (teto +15), Vagão Reserva +10 rara (2x), Trem Longo +20 épica (retorno decrescente), Corredor em Pé +50% assentos/bilhetes −15% lendária, Classe Executiva −10 assentos/bilhetes ×2 lendária, Trem Infinito mítica sem teto.
+- **Tempo**: duração total ×0,67 (boss isento); relógios viraram % (Apito Final últimos 25%, Hora do Rush últimos 30%, Segunda Chance +30%, dourado/fantasma proporcionais); Relógio Quebrado dura até lotar. Tempo +1 s/rank; boss HP ×14.
+- **Árvore livre**: sem fundação/nível no ciclo 1; regra paga `300 × 1,35^n`; ponto de especialização aposentado vira desconto do Condutor (−1%/nível, teto 20% + meta). Sink infinito +3%, `100 × 1,25^n`.
+- **XP/contratos/migração**: XP do Condutor +1/10 embarques e +25% ao lotar; contratos de embarque ≤30; save v3 migra com vagões retroativos pelo recorde (20→I … 70→VI) e pontos não gastos a 150 moedas/ponto.
+- **Simulação** (`scripts/sim.py`, 60 estações, 4 sementes): a 3 cliques/s skills 76–81, saldo 0,3–1,4× renda, compras/est. 2,1–3,9, sem compra 4, boss 5–6/6, level-ups/est. 4,8–7,5, sessão 13,8–14,9 min, embarques estágio médio 55–59. A 2 cliques/s o bot fica abaixo (skills 43–64, boss 0–2/8) — limite já previsto na análise §7.4 para humano lento sem seleção.

@@ -1,7 +1,7 @@
 class_name SkillNode
 extends Button
-## Botão comprável da árvore v3 (indicador, linha ou regra).
-## Mostra nome, ícone, estado (4 travas: nível, fundação, moedas/pontos) e tooltip.
+## Botão comprável da árvore (indicador, linha, vagão ou regra).
+## Mostra nome, ícone, estado (boss/nível/pré-requisito/moedas) e tooltip.
 
 signal purchase_requested(skill: SkillData)
 
@@ -55,10 +55,10 @@ func refresh_skill(unlocked: bool) -> void:
 	if reason.begins_with("Nv."):
 		modulate = COR_NIVEL
 		_cost_label.modulate = COR_NIVEL
-	elif reason.begins_with("Fundação") or reason.begins_with("Requer"):
+	elif reason.begins_with("Requer") or reason.begins_with("Boss") or reason.begins_with("Capstone"):
 		modulate = COR_FUNDACAO
 		_cost_label.modulate = COR_FUNDACAO
-	elif reason.begins_with("Custo") or reason.begins_with("Pontos") or reason.begins_with("1 ponto") or reason.begins_with("2 ponto"):
+	elif reason.begins_with("Custo"):
 		if can_buy:
 			modulate = COR_DISPONIVEL
 			_cost_label.modulate = COR_CUSTO_OK
@@ -111,7 +111,12 @@ func _update_tooltip(unlocked: bool) -> void:
 		else:
 			lines.append("Comum: %d → %d cliques · Elite: %d → %d cliques" % [comum_before, comum_after, elite_before, elite_after])
 	if _skill.tipo == "indicador":
-		lines.append("Rank %d/15 · Nv. %d · Fundação %d" % [_skill.rank, _skill.nivel_requisito, _skill.fundacao_requisito])
+		if _skill.nivel_requisito > 1:
+			lines.append("Rank %d/15 · Maestria pós-prestígio · Nv. %d" % [_skill.rank, _skill.nivel_requisito])
+		else:
+			lines.append("Rank %d/15 · livre (só moedas)" % _skill.rank)
+	elif _skill.tipo == "vagao":
+		lines.append("Assentos: %d -> %d · Nv. %d" % [GameManager.get_base_seat_capacity(), GameManager.get_base_seat_capacity() + 10, _skill.nivel_requisito])
 	elif _skill.tipo == "linha":
 		var tier: int = _skill.tier_desbloqueado
 		var gain: int = GameManager.get_tier_ticket_gain_percent(tier)
@@ -125,10 +130,7 @@ func _update_tooltip(unlocked: bool) -> void:
 				silhouettes.append("???")
 			lines.append("Novos passageiros: %s" % " · ".join(silhouettes))
 	elif _skill.tipo == "regra":
-		if _skill.custo > 0:
-			lines.append("Ramo: %s · Custo: %d ponto(s) + %d moedas · Nv. %d" % [_skill.ramo.capitalize(), _skill.custo_pontos, _skill.custo, _skill.nivel_requisito])
-		else:
-			lines.append("Ramo: %s · Custo: %d ponto(s) · Nv. %d" % [_skill.ramo.capitalize(), _skill.custo_pontos, _skill.nivel_requisito])
+		lines.append("Ramo: %s · Custo crescente em moedas (próxima regra: %d)" % [_skill.ramo.capitalize(), GameManager.get_skill_cost(_skill)])
 	if _skill.payback_estacoes > 0.0:
 		lines.append("Payback estimado: ~%.1f estações" % _skill.payback_estacoes)
 	if not unlocked:

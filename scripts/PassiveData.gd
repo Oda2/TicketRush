@@ -9,7 +9,7 @@ extends Resource
 @export var nome: String = ""
 ## Descrição do efeito exibida no card.
 @export_multiline var descricao: String = ""
-## Categoria do efeito: tempo, raio, forca, valor, spawn ou xp.
+## Categoria do efeito: tempo, raio, forca, valor, spawn, xp ou capacidade.
 @export var categoria: String = ""
 ## Tipo: percentual (bônus numérico) ou regra (carta que muda mecânica).
 @export var tipo: String = "percentual"

@@ -11,6 +11,7 @@ nome = "Comum Veloz"
 cliques_base = 2
 bilhetes = 1
 spawn_weight = 80.0
+assentos = 1
 tier = 1
 cor = Color(0.659, 0.816, 0.902, 1)
 sprite = ExtResource("2_sprite")

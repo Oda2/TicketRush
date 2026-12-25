@@ -11,6 +11,7 @@ nome = "Viajante"
 cliques_base = 4
 bilhetes = 2
 spawn_weight = 45.0
+assentos = 1
 tier = 2
 cor = Color(0.722, 0.847, 0.941, 1)
 sprite = ExtResource("2_sprite")

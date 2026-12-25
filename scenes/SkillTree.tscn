@@ -83,7 +83,7 @@ text = "Moedas: 0"
 [node name="PointsLabel" type="Label" parent="Window/Margin/VBox/Header"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "Pontos: 0"
+text = "Desconto: 0% · Assentos: 30"
 
 [node name="Spacer" type="Control" parent="Window/Margin/VBox/Header"]
 layout_mode = 2
@@ -99,7 +99,7 @@ text = "Fechar"
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.7)
 theme_override_font_sizes/font_size = 12
-text = "Indicadores usam moedas e nível/fundação; linhas desbloqueiam tiers; ramos usam pontos de especialização."
+text = "Árvore livre: indicadores e regras só com moedas; linhas atrás do boss; vagões com gate de nível."
 autowrap_mode = 3
 
 [node name="Scroll" type="ScrollContainer" parent="Window/Margin/VBox"]
@@ -120,7 +120,7 @@ theme_override_constants/separation = 12
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 13
-text = "Fundação: 0 pontos"
+text = "Assentos base: 30"
 
 [node name="RespecButton" type="Button" parent="Window/Margin/VBox/Footer"]
 custom_minimum_size = Vector2(160, 34)

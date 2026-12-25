@@ -7,17 +7,17 @@ extends Resource
 @export var id: String = ""
 ## Nome exibido na árvore.
 @export var nome: String = ""
-## Categoria do efeito: forca, raio, tempo, valor, fluxo, linha ou regra.
+## Categoria do efeito: forca, raio, tempo, valor, fluxo, linha, vagao ou regra.
 @export var categoria: String = ""
-## Tipo de nó na árvore v3: indicador, linha ou regra.
+## Tipo de nó: indicador, linha, vagao ou regra.
 @export var tipo: String = "indicador"
 ## Rank do indicador (1-10) ou ordem do nó de ramo.
 @export var rank: int = 1
-## Nível de Condutor necessário para comprar.
+## Nível de Condutor necessário (só vagões e nós pós-prestígio; resto = 1).
 @export var nivel_requisito: int = 1
-## Pontos de fundação necessários (rank/dica).
+## Legado (fundação removida): mantido 0 para compatibilidade de save/tres.
 @export var fundacao_requisito: int = 0
-## Custo em pontos de especialização (nós de regra).
+## Legado (ponto de especialização aposentado): mantido 0.
 @export var custo_pontos: int = 0
 ## Ramo do nó de regra: punho, maestro ou magnata.
 @export var ramo: String = ""

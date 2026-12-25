@@ -1,7 +1,8 @@
 class_name SkillTree
 extends Control
-## Árvore: 5 indicadores x 15 ranks (11-15 maestria pós-prestígio), 4 nós de linha e
-## 3 ramos de regra (com capstones exclusivos). Pausa a cena enquanto aberta.
+## Árvore livre: 5 indicadores x 15 ranks (11-15 maestria pós-prestígio),
+## 4 nós de linha (boss), tronco Vagões (+10 assentos, gate de nível) e
+## 3 ramos de regra pagos em moeda (capstones exclusivos). Pausa a cena.
 
 signal closed
 
@@ -62,7 +63,7 @@ func _build_tree() -> void:
 	# --- Passageiros / linhas (primeiro no topo: desbloqueio de tiers) ---
 	_content.add_child(_make_section_title("Passageiros — desbloqueie novos tiers na plataforma"))
 	var line_hint: Label = Label.new()
-	line_hint.text = "Linhas liberam 5 passageiros novos por tier; exigem boss vencido, nível, fundação e moedas."
+	line_hint.text = "Linhas liberam 5 passageiros novos por tier; exigem o boss vencido e moedas."
 	line_hint.add_theme_font_size_override("font_size", 12)
 	line_hint.add_theme_color_override("font_color", Color(0.85, 0.88, 0.98, 0.78))
 	_content.add_child(line_hint)
@@ -89,8 +90,24 @@ func _build_tree() -> void:
 		entry.add_child(silhouettes)
 		_line_silhouette_labels[line_skill.id] = silhouettes
 
+	# --- Tronco Vagões (+10 assentos por nó, gate de Condutor) ---
+	_content.add_child(_make_section_title("Vagões — capacidade do trem (base 30 assentos, parte ao lotar)"))
+	var wagon_grid: GridContainer = GridContainer.new()
+	wagon_grid.columns = 5
+	wagon_grid.add_theme_constant_override("h_separation", 10)
+	wagon_grid.add_theme_constant_override("v_separation", 6)
+	wagon_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.add_child(wagon_grid)
+	for wagon_skill in GameManager.get_wagon_nodes():
+		var wagon_node: SkillNode = SKILL_NODE_SCENE.instantiate() as SkillNode
+		wagon_node.custom_minimum_size = Vector2(220.0, 78.0)
+		wagon_grid.add_child(wagon_node)
+		wagon_node.setup(wagon_skill)
+		wagon_node.purchase_requested.connect(_on_purchase_requested)
+		_nodes_by_id[wagon_skill.id] = wagon_node
+
 	# --- Indicadores (5 colunas x 15 ranks) ---
-	_content.add_child(_make_section_title("Indicadores (Força · Raio · Tempo · Valor · Fluxo)"))
+	_content.add_child(_make_section_title("Indicadores (Força · Raio · Tempo · Valor · Fluxo) — livre, só moedas"))
 	var indicator_grid: GridContainer = GridContainer.new()
 	indicator_grid.columns = 5
 	indicator_grid.add_theme_constant_override("h_separation", 10)
@@ -115,7 +132,7 @@ func _build_tree() -> void:
 				indicator_grid.add_child(_make_placeholder(Vector2(220.0, 78.0)))
 
 	# --- Upgrade infinito (sink de moedas, todos os indicadores) ---
-	_content.add_child(_make_section_title("Upgrade Infinito (+2% por nível, custo 100 × 1,35^n)"))
+	_content.add_child(_make_section_title("Upgrade Infinito (+3% por nível, custo 100 × 1,25^n) — sempre comprável"))
 	var infinite_row: HBoxContainer = HBoxContainer.new()
 	infinite_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	infinite_row.add_theme_constant_override("separation", 10)
@@ -129,7 +146,7 @@ func _build_tree() -> void:
 		_infinite_buttons[category] = infinite_button
 
 	# --- Ramos de regra (3 colunas) ---
-	_content.add_child(_make_section_title("Ramos de Regra (pontos de especialização)"))
+	_content.add_child(_make_section_title("Ramos de Regra (moedas, custo crescente por regra comprada)"))
 	var branches_row: HBoxContainer = HBoxContainer.new()
 	branches_row.add_theme_constant_override("separation", 12)
 	_content.add_child(branches_row)
@@ -173,12 +190,12 @@ func _refresh_all() -> void:
 		GameManager.conductor_xp,
 		GameManager.get_conductor_xp_required(),
 	]
-	_points_label.text = "Pontos: %d" % GameManager.special_points
+	_points_label.text = "Desconto: %d%% · Assentos: %d" % [roundi(GameManager.get_conductor_discount() * 100.0), GameManager.get_base_seat_capacity()]
 	var rank_summary: Array[String] = []
 	for category in GameManager.get_category_order():
 		rank_summary.append("%s %d" % [str(CATEGORY_TITLES.get(category, category)), GameManager.get_indicator_rank(category)])
-	_foundation_label.text = "Fundação: %d pontos (%s)" % [GameManager.get_foundation_points_total(), " · ".join(rank_summary)]
-	_respec_button.disabled = GameManager.get_foundation_points_total() <= 0
+	_foundation_label.text = "Assentos base: %d (%s)" % [GameManager.get_base_seat_capacity(), " · ".join(rank_summary)]
+	_respec_button.disabled = GameManager.get_foundation_points_total() <= 0 and GameManager.get_wagon_count() <= 0
 	_respec_button.text = "Respec (grátis)" if not GameManager.respec_free_used else "Respec (90%)"
 	for category in _infinite_buttons.keys():
 		var infinite_button: Button = _infinite_buttons[category] as Button

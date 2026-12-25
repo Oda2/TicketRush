@@ -7,7 +7,7 @@
 script = ExtResource("1_script")
 id = "regra_relogio_quebrado"
 nome = "Relógio Quebrado"
-descricao = "Sem timer: a estação dura até embarcar 25 passageiros (teto de segurança 60s), bilhetes -30%."
+descricao = "Sem timer: a estação dura até o trem lotar (teto de segurança 60s), bilhetes -30%."
 categoria = "regra"
 tipo = "regra"
 raridade = "lendaria"

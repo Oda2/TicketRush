@@ -263,6 +263,12 @@ func receber_dano(dano: float, is_crit: bool = false) -> void:
 		_play_hurt_animation()
 
 	if hp_atual <= 0.0:
+		# Sem assento para ele (ex.: família de 3 com 2 lugares): não embarca,
+		# fica na plataforma com HP mínimo até abrir lugar ou o trem partir.
+		if not GameManager.can_board_seats(data.assentos, is_boss):
+			hp_atual = maxf(1.0, hp_max * 0.05)
+			_refresh_hp_display()
+			return
 		_entrar_no_trem()
 
 

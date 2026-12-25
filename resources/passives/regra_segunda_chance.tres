@@ -7,7 +7,7 @@
 script = ExtResource("1_script")
 id = "regra_segunda_chance"
 nome = "Segunda Chance"
-descricao = "1x por estação: +5s quando o tempo acabaria."
+descricao = "1x por estação: +30% de duração quando o tempo acabaria."
 categoria = "regra"
 tipo = "regra"
 raridade = "normal"

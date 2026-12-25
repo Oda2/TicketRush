@@ -11,6 +11,7 @@ nome = "Comum Pacífico"
 cliques_base = 5
 bilhetes = 1
 spawn_weight = 55.0
+assentos = 1
 tier = 2
 cor = Color(0.816, 0.910, 0.941, 1)
 sprite = ExtResource("2_sprite")

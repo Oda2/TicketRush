@@ -63,21 +63,22 @@ PASSENGER_TIERS = {
 # chibi packs in temp/ (each of the 25 types has its own animated character).
 PASSENGER_ANIMATIONS = ("idle", "walk", "hurt")
 
-# --- Árvore: 5 indicadores x 15 ranks (11-15 pós-prestígio) + linhas + ramos ---
-# Rebalanceamento: preço por fórmula base x 1,75^(rank-1), gates descompassados
-# por categoria e fundação que força largura (viável: rank r pede média dos
-# outros indicadores perto de r-1; ver docs/Balance).
+# --- Árvore livre: 5 indicadores x 15 ranks + linhas + vagões + ramos ---
+# Capacidade/assentos: sem fundação e sem nível-requisito nos indicadores e
+# regras do ciclo 1 (só pré-requisito linear, tier atrás do boss e capstone
+# exclusivo). Maestria XI-XV e sinks de regra mantêm gate pós-prestígio
+# (Nv. 21+), como os Vagões VII-X. Regra paga em moeda (custo crescente por
+# ordem de compra, no GameManager); ponto de especialização aposentado vira
+# desconto do Condutor. Preço do indicador: base x 1,75^(rank-1).
 ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"]
-FOUNDATION_REQUIREMENTS = [0, 3, 6, 10, 14, 19, 24, 29, 33, 36, 40, 44, 48, 52, 56]
 PAYBACK_BY_RANK = [2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0]
-LEVEL_OFFSET = {"fluxo": 0, "forca": 0, "tempo": 1, "raio": 2, "valor": 2}
 MAX_RANK = 15
 
 
 def indicator_level(categoria: str, rank: int) -> int:
     if rank > 10:
         return 21 + 2 * (rank - 11)
-    return 2 * rank - 1 + LEVEL_OFFSET[categoria]
+    return 1
 
 
 def indicator_cost(base: int, rank: int) -> int:
@@ -92,9 +93,11 @@ INDICATORS = {
     "raio": ("Raio", 25, [15.0] * 10 + [10.0] * 5,
              "Aumenta o raio de acerto ao redor do cursor em +15 px.",
              "Maestria: raio de acerto +10 px."),
-    "tempo": ("Tempo", 20, [2.0] * 10 + [1.0] * 5,
-              "Aumenta a duração da estação em +2 s.",
-              "Maestria: duração da estação +1 s."),
+    # Tempo recalibrado p/ duração x0,67 + assentos: +2s/rank deixava a
+    # estação tardia com 25-35s (spawn/cartas compõem de novo).
+    "tempo": ("Tempo", 20, [1.0] * 10 + [0.5] * 5,
+              "Aumenta a duração da estação em +0,75 s (folga para selecionar).",
+              "Maestria: duração da estação +0,5 s."),
     "valor": ("Valor", 30, [0.04] * 10 + [0.025] * 5,
               "Aumenta o valor de cada bilhete em +4% (multiplicativo).",
               "Maestria: valor de cada bilhete +2,5% (multiplicativo)."),
@@ -104,39 +107,56 @@ INDICATORS = {
 }
 
 # id, nome, tier, nível, fundação, custo, payback, descrição
+# Linha só exige o boss da estação do tier + moedas (árvore livre).
 LINE_NODES = [
-    ("linha_regular", "Linha Regular", 2, 5, 6, 300, 6.5, "Desbloqueia o Tier 2 (Regular) na plataforma."),
-    ("linha_premium", "Linha Premium", 3, 9, 12, 900, 6.5, "Desbloqueia o Tier 3 (Premium) na plataforma."),
-    ("linha_elite", "Linha Elite", 4, 13, 19, 2500, 7.0, "Desbloqueia o Tier 4 (Elite) na plataforma."),
-    ("linha_lendaria", "Linha Lendária", 5, 17, 23, 7000, 7.0, "Desbloqueia o Tier 5 (Lendário) na plataforma."),
+    ("linha_regular", "Linha Regular", 2, 1, 0, 300, 6.5, "Desbloqueia o Tier 2 (Regular) na plataforma."),
+    ("linha_premium", "Linha Premium", 3, 1, 0, 900, 6.5, "Desbloqueia o Tier 3 (Premium) na plataforma."),
+    ("linha_elite", "Linha Elite", 4, 1, 0, 2500, 7.0, "Desbloqueia o Tier 4 (Elite) na plataforma."),
+    ("linha_lendaria", "Linha Lendária", 5, 1, 0, 7000, 7.0, "Desbloqueia o Tier 5 (Lendário) na plataforma."),
+]
+
+# Tronco Vagões: +10 assentos por nó, gate de Condutor espaçado (único gate
+# de nível do ciclo 1). Preço por payback ~2,5 estações do estágio.
+# id, nome, rank, nível, custo, payback, descrição
+WAGON_NODES = [
+    ("vagao_1", "Vagão I", 1, 2, 400, 2.5, "+10 assentos no trem (30 -> 40)."),
+    ("vagao_2", "Vagão II", 2, 5, 900, 2.5, "+10 assentos no trem (40 -> 50)."),
+    ("vagao_3", "Vagão III", 3, 8, 1800, 2.5, "+10 assentos no trem (50 -> 60)."),
+    ("vagao_4", "Vagão IV", 4, 11, 3200, 2.5, "+10 assentos no trem (60 -> 70)."),
+    ("vagao_5", "Vagão V", 5, 14, 5500, 2.5, "+10 assentos no trem (70 -> 80)."),
+    ("vagao_6", "Vagão VI", 6, 17, 9000, 2.5, "+10 assentos no trem (80 -> 90)."),
+    ("vagao_7", "Vagão VII", 7, 21, 14000, 3.0, "+10 assentos no trem (90 -> 100). Pós-prestígio."),
+    ("vagao_8", "Vagão VIII", 8, 23, 21000, 3.0, "+10 assentos no trem (100 -> 110). Pós-prestígio."),
+    ("vagao_9", "Vagão IX", 9, 25, 31000, 3.0, "+10 assentos no trem (110 -> 120). Pós-prestígio."),
+    ("vagao_10", "Vagão X", 10, 27, 45000, 3.0, "+10 assentos no trem (120 -> 130). Pós-prestígio."),
 ]
 
 # id, nome, ramo, rank, nível, efeito, exclusivo_grupo, descrição, ícone, custo_moedas (sink)
 RULE_NODES = [
-    ("punho_1", "Punho de Ferro I", "punho", 1, 2, 0.25, "", "Aumenta o dano por clique em +25% (multiplicativo).", "skill_forca.svg", 0),
-    ("punho_2", "Crítico I", "punho", 2, 4, 0.10, "", "Aumenta a chance de crítico em +10%.", "skill_forca.svg", 0),
-    ("punho_3", "Impacto", "punho", 3, 6, 2.0, "", "Knockback agrupador x2.", "skill_forca.svg", 0),
-    ("punho_4", "Punho de Ferro II", "punho", 4, 10, 0.25, "", "Aumenta o dano por clique em +25% (multiplicativo).", "skill_forca.svg", 0),
-    ("punho_5", "Splash", "punho", 5, 12, 1.0, "", "Overkill splash aumenta para 100% nos vizinhos.", "skill_forca.svg", 0),
-    ("punho_6", "Crítico II", "punho", 6, 16, 4.0, "", "Crítico passa a x4 e gera +1 bilhete por abate crítico.", "skill_forca.svg", 0),
-    ("punho_terremoto", "Terremoto", "punho", 7, 18, 1.0, "punho_capstone", "A cada 10 cliques, uma onda acerta todos os passageiros.", "skill_forca.svg", 0),
-    ("punho_executor", "Executor", "punho", 7, 18, 1.0, "punho_capstone", "Passageiro abaixo de 30% de HP embarca instantaneamente.", "skill_forca.svg", 0),
-    ("maestro_1", "Raio I", "maestro", 1, 2, 20.0, "", "Aumenta o raio de acerto em +20 px.", "skill_raio.svg", 0),
-    ("maestro_2", "Cadência", "maestro", 2, 4, 0.15, "", "Reduz o intervalo de spawn em 0,15 s.", "skill_spawn.svg", 0),
-    ("maestro_3", "Combo", "maestro", 3, 6, 0.02, "", "Combo ganha +2% extra por stack e +25 de teto.", "skill_raio.svg", 0),
-    ("maestro_4", "Raio II", "maestro", 4, 10, 20.0, "", "Aumenta o raio de acerto em +20 px.", "skill_raio.svg", 0),
-    ("maestro_5", "Condutor Automático", "maestro", 5, 12, 1.0, "", "1 condutor automático clica 1x/s no passageiro mais valioso.", "skill_spawn.svg", 0),
-    ("maestro_6", "Combo Eterno", "maestro", 6, 16, 1.0, "", "Combo não zera em cliques vazios.", "skill_raio.svg", 0),
-    ("maestro_hora_rush", "Hora do Rush", "maestro", 7, 18, 1.0, "maestro_capstone", "Últimos 5s da estação: spawn x3 e bilhetes x2.", "skill_tempo.svg", 0),
-    ("maestro_orquestra", "Orquestra", "maestro", 7, 18, 1.0, "maestro_capstone", "3 condutores automáticos.", "skill_spawn.svg", 0),
-    ("magnata_1", "Valor I", "magnata", 1, 2, 0.10, "", "Aumenta o valor de cada bilhete em +10% (multiplicativo).", "skill_valor.svg", 0),
-    ("magnata_2", "XP +25%", "magnata", 2, 4, 0.25, "", "Aumenta o XP da run em +25%.", "skill_valor.svg", 0),
-    ("magnata_3", "Contratos", "magnata", 3, 6, 1.0, "", "Adiciona +1 contrato ativo (4 no total).", "skill_valor.svg", 0),
-    ("magnata_4", "Valor II", "magnata", 4, 10, 0.20, "", "Aumenta o valor de cada bilhete em +20% (multiplicativo).", "skill_valor.svg", 0),
-    ("magnata_5", "Passageiro Dourado", "magnata", 5, 12, 5.0, "", "Um passageiro dourado aparece a cada 5 s (x10 bilhetes).", "skill_valor.svg", 0),
-    ("magnata_6", "Contratos Pagam Selo", "magnata", 6, 16, 1.0, "", "Contratos concluídos também concedem +1 Selo.", "skill_valor.svg", 0),
-    ("magnata_imperio", "Império", "magnata", 7, 18, 2.0, "magnata_capstone", "Coleta offline x2 e coleta automática.", "skill_valor.svg", 0),
-    ("magnata_colecionador", "Colecionador", "magnata", 7, 18, 5.0, "magnata_capstone", "Shiny 5x mais provável e álbum completo dá +50% renda permanente.", "skill_valor.svg", 0),
+    ("punho_1", "Punho de Ferro I", "punho", 1, 1, 0.25, "", "Aumenta o dano por clique em +25% (multiplicativo).", "skill_forca.svg", 0),
+    ("punho_2", "Crítico I", "punho", 2, 1, 0.10, "", "Aumenta a chance de crítico em +10%.", "skill_forca.svg", 0),
+    ("punho_3", "Impacto", "punho", 3, 1, 2.0, "", "Knockback agrupador x2.", "skill_forca.svg", 0),
+    ("punho_4", "Punho de Ferro II", "punho", 4, 1, 0.25, "", "Aumenta o dano por clique em +25% (multiplicativo).", "skill_forca.svg", 0),
+    ("punho_5", "Splash", "punho", 5, 1, 1.0, "", "Overkill splash aumenta para 100% nos vizinhos.", "skill_forca.svg", 0),
+    ("punho_6", "Crítico II", "punho", 6, 1, 4.0, "", "Crítico passa a x4 e gera +1 bilhete por abate crítico.", "skill_forca.svg", 0),
+    ("punho_terremoto", "Terremoto", "punho", 7, 1, 1.0, "punho_capstone", "A cada 10 cliques, uma onda acerta todos os passageiros.", "skill_forca.svg", 0),
+    ("punho_executor", "Executor", "punho", 7, 1, 1.0, "punho_capstone", "Passageiro abaixo de 30% de HP embarca instantaneamente.", "skill_forca.svg", 0),
+    ("maestro_1", "Raio I", "maestro", 1, 1, 20.0, "", "Aumenta o raio de acerto em +20 px.", "skill_raio.svg", 0),
+    ("maestro_2", "Cadência", "maestro", 2, 1, 0.15, "", "Reduz o intervalo de spawn em 0,15 s.", "skill_spawn.svg", 0),
+    ("maestro_3", "Combo", "maestro", 3, 1, 0.02, "", "Combo ganha +2% extra por stack e +25 de teto.", "skill_raio.svg", 0),
+    ("maestro_4", "Raio II", "maestro", 4, 1, 20.0, "", "Aumenta o raio de acerto em +20 px.", "skill_raio.svg", 0),
+    ("maestro_5", "Condutor Automático", "maestro", 5, 1, 1.0, "", "1 condutor automático clica 1x/s no passageiro mais valioso.", "skill_spawn.svg", 0),
+    ("maestro_6", "Combo Eterno", "maestro", 6, 1, 1.0, "", "Combo não zera em cliques vazios.", "skill_raio.svg", 0),
+    ("maestro_hora_rush", "Hora do Rush", "maestro", 7, 1, 1.0, "maestro_capstone", "Últimos 30% da estação: spawn x3 e bilhetes x2.", "skill_tempo.svg", 0),
+    ("maestro_orquestra", "Orquestra", "maestro", 7, 1, 1.0, "maestro_capstone", "3 condutores automáticos.", "skill_spawn.svg", 0),
+    ("magnata_1", "Valor I", "magnata", 1, 1, 0.10, "", "Aumenta o valor de cada bilhete em +10% (multiplicativo).", "skill_valor.svg", 0),
+    ("magnata_2", "XP +25%", "magnata", 2, 1, 0.25, "", "Aumenta o XP da run em +25%.", "skill_valor.svg", 0),
+    ("magnata_3", "Contratos", "magnata", 3, 1, 1.0, "", "Adiciona +1 contrato ativo (4 no total).", "skill_valor.svg", 0),
+    ("magnata_4", "Valor II", "magnata", 4, 1, 0.20, "", "Aumenta o valor de cada bilhete em +20% (multiplicativo).", "skill_valor.svg", 0),
+    ("magnata_5", "Passageiro Dourado", "magnata", 5, 1, 5.0, "", "Um passageiro dourado aparece a cada 5 s (x10 bilhetes).", "skill_valor.svg", 0),
+    ("magnata_6", "Contratos Pagam Selo", "magnata", 6, 1, 1.0, "", "Contratos concluídos também concedem +1 Selo.", "skill_valor.svg", 0),
+    ("magnata_imperio", "Império", "magnata", 7, 1, 2.0, "magnata_capstone", "Coleta offline x2 e coleta automática.", "skill_valor.svg", 0),
+    ("magnata_colecionador", "Colecionador", "magnata", 7, 1, 5.0, "magnata_capstone", "Shiny 5x mais provável e álbum completo dá +50% renda permanente.", "skill_valor.svg", 0),
     ("punho_furia_final", "Fúria Final", "punho", 8, 22, 0.10, "", "Chance de crítico +10% e multiplicador de crítico +1.", "skill_forca.svg", 2000),
     ("punho_abalo", "Abalo", "punho", 9, 26, 1.25, "", "Overkill splash sobe para 125% nos vizinhos.", "skill_forca.svg", 6000),
     ("maestro_metronomo", "Metrônomo", "maestro", 8, 22, 1.0, "", "+1 condutor automático.", "skill_spawn.svg", 2000),
@@ -152,10 +172,10 @@ PASSIVE_RULES = [
     ("regra_ima_passageiros", "Ímã de Passageiros", "normal", 40.0, "Passageiros derivam para o centro da tela.", "skill_raio.svg"),
     ("regra_gorjeta_generosa", "Gorjeta Generosa", "normal", 45.0, "Abates críticos pagam +2 bilhetes.", "skill_valor.svg"),
     ("regra_combo_eterno", "Combo Eterno", "normal", 35.0, "Combo não zera em cliques vazios.", "skill_forca.svg"),
-    ("regra_segunda_chance", "Segunda Chance", "normal", 30.0, "1x por estação: +5s quando o tempo acabaria.", "skill_tempo.svg"),
+    ("regra_segunda_chance", "Segunda Chance", "normal", 30.0, "1x por estação: +30% de duração quando o tempo acabaria.", "skill_tempo.svg"),
     # Rara (regra média)
     ("regra_domino", "Efeito Dominó", "rara", 50.0, "Ao embarcar, causa 30% do HP máximo nos passageiros vizinhos.", "skill_forca.svg"),
-    ("regra_apito_final", "Apito Final", "rara", 50.0, "Nos últimos 3s da estação, dano x2.", "skill_tempo.svg"),
+    ("regra_apito_final", "Apito Final", "rara", 50.0, "Nos últimos 25% da estação, dano x2.", "skill_tempo.svg"),
     ("regra_turma_escola", "Turma da Escola", "rara", 45.0, "Spawns em grupos de 4 com HP -40%.", "skill_spawn.svg"),
     ("regra_vip_plataforma", "VIP na Plataforma", "rara", 25.0, "Garante 1 VIP Ultimate nesta estação.", "skill_valor.svg"),
     ("regra_mao_pesada", "Mão Pesada", "rara", 30.0, "Knockback x3 e overkill splash 100%.", "skill_forca.svg"),
@@ -167,13 +187,16 @@ PASSIVE_RULES = [
     ("regra_condutor_fantasma", "Condutor Fantasma", "lendaria", 30.0, "Um condutor automático embarca 1 passageiro a cada 2s.", "skill_spawn.svg"),
     ("regra_bilhete_dourado_eterno", "Bilhete Dourado Eterno", "lendaria", 30.0, "Todo passageiro tem +2% de chance de ser dourado (x10 bilhetes).", "skill_valor.svg"),
     ("regra_plataforma_infinita", "Plataforma Infinita", "lendaria", 30.0, "Spawn sem teto de passageiros simultâneos na plataforma.", "skill_spawn.svg"),
-    ("regra_relogio_quebrado", "Relógio Quebrado", "lendaria", 30.0, "Sem timer: a estação dura até embarcar 25 passageiros (teto de segurança 60s), bilhetes -30%.", "skill_tempo.svg"),
+    ("regra_relogio_quebrado", "Relógio Quebrado", "lendaria", 30.0, "Sem timer: a estação dura até o trem lotar (teto de segurança 60s), bilhetes -30%.", "skill_tempo.svg"),
     ("regra_eco_apito", "Eco do Apito", "lendaria", 30.0, "Todo embarque tem 25% de embarcar também o vizinho mais próximo.", "skill_raio.svg"),
+    ("capacidade_corredor_pe", "Corredor em Pé", "lendaria", 30.0, "+50% de assentos nesta estação, bilhetes -15%.", "skill_spawn.svg"),
+    ("capacidade_classe_executiva", "Classe Executiva", "lendaria", 30.0, "-10 assentos nesta estação, bilhetes x2.", "skill_valor.svg"),
     # Mítica (extremamente rara, quebra de regra única)
     ("regra_trem_tempo", "Trem do Tempo", "mitica", 25.0, "Ao fim da estação, repete a estação com as mesmas cartas por bilhetes x0,5. Uma vez por sequência.", "skill_tempo.svg"),
     ("regra_coracao_linha", "Coração da Linha", "mitica", 25.0, "Clique atinge a plataforma inteira, mas cada clique custa 1 bilhete (se tiver).", "skill_raio.svg"),
     ("regra_estacao_lendaria", "Estação Lendária", "mitica", 25.0, "Todos os passageiros são do tier máximo desbloqueado; HP x2.", "skill_valor.svg"),
     ("regra_pacto_maquinista", "Pacto do Maquinista", "mitica", 25.0, "Dobra todos os bilhetes; a estação dura metade.", "skill_valor.svg"),
+    ("capacidade_trem_infinito", "Trem Infinito", "mitica", 25.0, "Sem teto de assentos nesta estação: o trem nunca lota.", "skill_spawn.svg"),
 ]
 
 # Habilidades passivas (run-only): id, nome, categoria, raridade, peso, efeito, descrição.
@@ -215,6 +238,10 @@ PASSIVES = [
     ("raio_horizonte", "Horizonte", "raio", "epica", 10.0, 0.24, "Aumenta o raio de acerto em +24%."),
     ("spawn_multidao", "Multidão", "spawn", "epica", 10.0, 0.24, "Acelera o spawn em +24%."),
     ("xp_iluminacao", "Iluminação", "xp", "epica", 10.0, 0.30, "Aumenta o XP ganho em +30%."),
+    # Capacidade (assentos da estação; tetos de stack no GameManager)
+    ("capacidade_banco_extra", "Banco Extra", "capacidade", "normal", 60.0, 5.0, "+5 assentos nesta estação (empilha até +15)."),
+    ("capacidade_vagao_reserva", "Vagão Reserva", "capacidade", "rara", 30.0, 10.0, "+10 assentos nesta estação (empilha até 2x)."),
+    ("capacidade_trem_longo", "Trem Longo", "capacidade", "epica", 12.0, 20.0, "+20 assentos nesta estação (retorno decrescente ao empilhar)."),
 ]
 
 
@@ -245,7 +272,7 @@ tier_mix = Array[float]([1, 0, 0, 0, 0, 0.55, 0.45, 0, 0, 0, 0.3, 0.4, 0.3, 0, 0
 tier_starting_share = 0.08
 tier_ramp_stations = 8
 tier_unlock_stations = Array[int]([10, 20, 30, 40])
-boss_hp_multiplier = 20.0
+boss_hp_multiplier = 14.0
 boss_ticket_multiplier = 5.0
 dano_base_clique = 10.0
 chance_critico = 0.05
@@ -258,12 +285,20 @@ conductor_xp_base = 25.0
 conductor_xp_exponent = 1.7
 conductor_catchup_bonus = 0.5
 prestige_level_cap_increment = 5
-foundation_requirements = Array[int]([0, 3, 6, 10, 14, 19, 24, 29, 33, 36, 40, 44, 48, 52, 56])
 respec_refund_ratio = 0.9
 line_costs = Array[int]([300, 900, 2500, 7000])
-line_required_levels = Array[int]([5, 9, 13, 17])
-line_foundation_requirements = Array[int]([6, 12, 19, 23])
 meta_upgrade_costs = Array[int]([1, 2, 3, 5])
+conductor_discount_per_level = 0.01
+conductor_discount_cap = 0.2
+meta_discount_per_level = 0.02
+conductor_discount_total_cap = 0.3
+rule_node_base_cost = 300
+rule_node_cost_growth = 1.35
+base_seats = 30
+seats_per_wagon = 10
+wagon_costs = Array[int]([400, 900, 1800, 3200, 5500, 9000, 14000, 21000, 31000, 45000])
+wagon_required_levels = Array[int]([2, 5, 8, 11, 14, 17, 21, 23, 25, 27])
+station_duration_scale = 0.67
 auto_conductor_interval = 1.0
 golden_interval = 5.0
 golden_ticket_multiplier = 10.0
@@ -279,8 +314,8 @@ offline_tier_bonus = 0.25
 contract_reward_cap_ratio = 0.25
 offline_active_income_fraction = 0.3
 infinite_base_cost = 100
-infinite_cost_growth = 1.35
-infinite_effect = 0.02
+infinite_cost_growth = 1.25
+infinite_effect = 0.03
 passive_reroll_base_cost = 50
 card_rarity_weights = Array[float]([62, 24, 9, 3.5, 0.25])
 card_pity_epic_slots = 30
@@ -319,6 +354,7 @@ nome = "{nome}"
 cliques_base = {cliques}
 bilhetes = {bilhetes}
 spawn_weight = {weight}
+assentos = 1
 tier = {tier}
 cor = {hex_to_godot_color(cor)}
 sprite = ExtResource("2_sprite")
@@ -357,7 +393,7 @@ categoria = "{categoria}"
 tipo = "indicador"
 rank = {rank}
 nivel_requisito = {indicator_level(categoria, rank)}
-fundacao_requisito = {FOUNDATION_REQUIREMENTS[rank - 1]}
+fundacao_requisito = 0
 custo = {indicator_cost(base_custo, rank)}
 custo_pontos = 0
 ramo = ""
@@ -400,6 +436,36 @@ descricao = "{descricao}"
 """
         _skill_resource(content, skill_id)
 
+    # 10 nós do tronco Vagões (+10 assentos, gate de Condutor, linear).
+    for skill_id, nome, rank, nivel, custo, payback, descricao in WAGON_NODES:
+        prereq = f'Array[String](["vagao_{rank - 1}"])' if rank > 1 else "Array[String]([])"
+        content = f"""[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/SkillData.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/icons/skill_spawn.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "{skill_id}"
+nome = "{nome}"
+categoria = "vagao"
+tipo = "vagao"
+rank = {rank}
+nivel_requisito = {nivel}
+fundacao_requisito = 0
+custo = {custo}
+custo_pontos = 0
+ramo = ""
+tier_desbloqueado = 0
+payback_estacoes = {payback}
+exclusivo_grupo = ""
+efeito_valor = 10.0
+pre_requisito = {prereq}
+icone = ExtResource("2_icon")
+descricao = "{descricao}"
+"""
+        _skill_resource(content, skill_id)
+
     # 30 nós de regra (3 ramos x 6 + 2 capstones + 2 nós sink pós-prestígio cada).
     previous_by_branch = {"punho": "", "maestro": "", "magnata": ""}
     rank6_by_branch = {}
@@ -432,7 +498,7 @@ rank = {rank}
 nivel_requisito = {nivel}
 fundacao_requisito = 0
 custo = {custo_moedas}
-custo_pontos = 1
+custo_pontos = 0
 ramo = "{ramo}"
 tier_desbloqueado = 0
 payback_estacoes = 0.0
@@ -451,7 +517,7 @@ def generate_passives() -> None:
         content = f"""[gd_resource type="Resource" script_class="PassiveData" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/PassiveData.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/icons/skill_{categoria}.svg" id="2_icon"]
+[ext_resource type="Texture2D" path="res://assets/icons/skill_{'spawn' if categoria == 'capacidade' else categoria}.svg" id="2_icon"]
 
 [resource]
 script = ExtResource("1_script")
