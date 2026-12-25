@@ -72,31 +72,31 @@ On your first run, a 5-step **guided tutorial** follows your actions
 ## 👥 Passengers
 
 Each passenger has its own animation (idle, walking and hurt) in
-`assets/sprites/passengers/`. Below, each one's idle sheet:
+`assets/sprites/passengers/`. Below, each one's portrait:
 
 **⭐ Tier 1 — Common**
 
-| <img src="assets/sprites/passengers/comum_idle.png" width="170" alt="Comum"><br>**Comum** | <img src="assets/sprites/passengers/comum_solteiro_idle.png" width="170" alt="Comum Solteiro"><br>**Comum Solteiro** | <img src="assets/sprites/passengers/comum_veloz_idle.png" width="170" alt="Comum Veloz"><br>**Comum Veloz** | <img src="assets/sprites/passengers/estudante_idle.png" width="170" alt="Estudante"><br>**Estudante** | <img src="assets/sprites/passengers/peregrino_idle.png" width="170" alt="Peregrino"><br>**Peregrino** |
+| <img src="assets/readme/comum.png" width="110" alt="Comum"><br>**Comum** | <img src="assets/readme/comum_solteiro.png" width="110" alt="Comum Solteiro"><br>**Comum Solteiro** | <img src="assets/readme/comum_veloz.png" width="110" alt="Comum Veloz"><br>**Comum Veloz** | <img src="assets/readme/estudante.png" width="110" alt="Estudante"><br>**Estudante** | <img src="assets/readme/peregrino.png" width="110" alt="Peregrino"><br>**Peregrino** |
 | :---: | :---: | :---: | :---: | :---: |
 
 **⭐⭐ Tier 2 — Regular**
 
-| <img src="assets/sprites/passengers/comum_pacifico_idle.png" width="170" alt="Comum Pacífico"><br>**Comum Pacífico** | <img src="assets/sprites/passengers/digital_nomad_idle.png" width="170" alt="Digital Nomad"><br>**Digital Nomad** | <img src="assets/sprites/passengers/negociador_idle.png" width="170" alt="Negociador"><br>**Negociador** | <img src="assets/sprites/passengers/trabalhador_idle.png" width="170" alt="Trabalhador"><br>**Trabalhador** | <img src="assets/sprites/passengers/viajante_idle.png" width="170" alt="Viajante"><br>**Viajante** |
+| <img src="assets/readme/comum_pacifico.png" width="110" alt="Comum Pacífico"><br>**Comum Pacífico** | <img src="assets/readme/digital_nomad.png" width="110" alt="Digital Nomad"><br>**Digital Nomad** | <img src="assets/readme/negociador.png" width="110" alt="Negociador"><br>**Negociador** | <img src="assets/readme/trabalhador.png" width="110" alt="Trabalhador"><br>**Trabalhador** | <img src="assets/readme/viajante.png" width="110" alt="Viajante"><br>**Viajante** |
 | :---: | :---: | :---: | :---: | :---: |
 
 **⭐⭐⭐ Tier 3 — Premium**
 
-| <img src="assets/sprites/passengers/atleta_idle.png" width="170" alt="Atleta"><br>**Atleta** | <img src="assets/sprites/passengers/empreendedor_idle.png" width="170" alt="Empreendedor"><br>**Empreendedor** | <img src="assets/sprites/passengers/empresario_idle.png" width="170" alt="Empresário"><br>**Empresário** | <img src="assets/sprites/passengers/forte_idle.png" width="170" alt="Forte"><br>**Forte** | <img src="assets/sprites/passengers/turista_idle.png" width="170" alt="Turista"><br>**Turista** |
+| <img src="assets/readme/atleta.png" width="110" alt="Atleta"><br>**Atleta** | <img src="assets/readme/empreendedor.png" width="110" alt="Empreendedor"><br>**Empreendedor** | <img src="assets/readme/empresario.png" width="110" alt="Empresário"><br>**Empresário** | <img src="assets/readme/forte.png" width="110" alt="Forte"><br>**Forte** | <img src="assets/readme/turista.png" width="110" alt="Turista"><br>**Turista** |
 | :---: | :---: | :---: | :---: | :---: |
 
 **⭐⭐⭐⭐ Tier 4 — Elite**
 
-| <img src="assets/sprites/passengers/artista_idle.png" width="170" alt="Artista"><br>**Artista** | <img src="assets/sprites/passengers/artista_plastico_idle.png" width="170" alt="Artista Plástico"><br>**Artista Plástico** | <img src="assets/sprites/passengers/celebridade_idle.png" width="170" alt="Celebridade"><br>**Celebridade** | <img src="assets/sprites/passengers/elite_idle.png" width="170" alt="Elite"><br>**Elite** | <img src="assets/sprites/passengers/gancho_principal_idle.png" width="170" alt="Gancho Principal"><br>**Gancho Principal** |
+| <img src="assets/readme/artista.png" width="110" alt="Artista"><br>**Artista** | <img src="assets/readme/artista_plastico.png" width="110" alt="Artista Plástico"><br>**Artista Plástico** | <img src="assets/readme/celebridade.png" width="110" alt="Celebridade"><br>**Celebridade** | <img src="assets/readme/elite.png" width="110" alt="Elite"><br>**Elite** | <img src="assets/readme/gancho_principal.png" width="110" alt="Gancho Principal"><br>**Gancho Principal** |
 | :---: | :---: | :---: | :---: | :---: |
 
 **👑 Tier 5 — Legendary**
 
-| <img src="assets/sprites/passengers/high_roller_idle.png" width="170" alt="High Roller"><br>**High Roller** | <img src="assets/sprites/passengers/lenda_viva_idle.png" width="170" alt="Lenda Viva"><br>**Lenda Viva** | <img src="assets/sprites/passengers/lendario_idle.png" width="170" alt="Lendário"><br>**Lendário** | <img src="assets/sprites/passengers/mega_sorte_idle.png" width="170" alt="Mega Sorte"><br>**Mega Sorte** | <img src="assets/sprites/passengers/vip_ultimate_idle.png" width="170" alt="VIP Ultimate"><br>**VIP Ultimate** |
+| <img src="assets/readme/high_roller.png" width="110" alt="High Roller"><br>**High Roller** | <img src="assets/readme/lenda_viva.png" width="110" alt="Lenda Viva"><br>**Lenda Viva** | <img src="assets/readme/lendario.png" width="110" alt="Lendário"><br>**Lendário** | <img src="assets/readme/mega_sorte.png" width="110" alt="Mega Sorte"><br>**Mega Sorte** | <img src="assets/readme/vip_ultimate.png" width="110" alt="VIP Ultimate"><br>**VIP Ultimate** |
 | :---: | :---: | :---: | :---: | :---: |
 
 ## 🚀 Running locally
