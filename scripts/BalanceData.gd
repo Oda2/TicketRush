@@ -98,25 +98,18 @@ extends Resource
 ## Reroll de carta no level up da run: custo base, dobra a cada reroll na estação.
 @export var passive_reroll_base_cost: int = 50
 
-@export_group("Comportamentos e Eventos")
-## Comportamentos especiais rolados no spawn (chance e estação mínima de
-## estações concluídas para começar a aparecer; nunca no boss/dourado/shiny).
-@export var behavior_apressado_chance: float = 0.06
-@export var behavior_apressado_min_stations: int = 2
-@export var behavior_apressado_reward_multiplier: float = 2.0
-@export var behavior_apressado_patience: float = 6.0
-@export var behavior_escudo_chance: float = 0.05
-@export var behavior_escudo_min_stations: int = 5
-@export var behavior_escudo_reward_multiplier: float = 1.5
-@export var behavior_escudo_hp_ratio: float = 0.5
-@export var behavior_familia_chance: float = 0.04
-@export var behavior_familia_min_stations: int = 8
-@export var behavior_familia_size: int = 3
-@export var behavior_ladrao_chance: float = 0.03
-@export var behavior_ladrao_min_stations: int = 12
-@export var behavior_ladrao_reward_multiplier: float = 3.0
-@export var behavior_ladrao_patience: float = 8.0
-@export var behavior_ladrao_steal_tickets: int = 5
-## Eventos aleatórios de estação (nunca no boss nem nas primeiras estações).
-@export var event_chance: float = 0.35
-@export var event_min_stations: int = 2
+@export_group("Cartas com raridade")
+## Pesos por slot: Normal/Rara/Épica/Lendária/Mítica (soma ~98,75; normalizado no sorteio).
+@export var card_rarity_weights: Array[float] = [62.0, 24.0, 9.0, 3.5, 0.25]
+## Pity por slot: épica+ a cada N, lendária+ a cada N, mítica soft/hard.
+@export var card_pity_epic_slots: int = 30
+@export var card_pity_legendary_slots: int = 120
+@export var card_pity_mythic_soft_slots: int = 400
+@export var card_pity_mythic_hard_slots: int = 800
+## Mítica só rola a partir deste nível de Condutor; cooldown após pegar uma.
+@export var card_mythic_unlock_level: int = 10
+@export var card_mythic_cooldown_stations: int = 5
+## Fragmentos para trocar por reroll grátis ou carta Rara garantida.
+@export var card_fragment_cost: int = 100
+## Teto de passageiros simultâneos (Plataforma Infinita remove).
+@export var max_active_passengers: int = 16

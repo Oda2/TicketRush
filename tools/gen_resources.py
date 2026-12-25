@@ -169,55 +169,76 @@ RULE_NODES = [
     ("magnata_cofre", "Cofre", "magnata", 9, 26, 0.50, "", "Coleta offline +50%.", "skill_valor.svg", 8000),
 ]
 
-# Cartas de regra (run-only) — 12 novas passivas de regra.
+# Cartas de regra (run-only): id, nome, raridade, peso, descrição, ícone.
+# Raridades: normal/rara/epica/lendaria/mitica (sistema único de cartas).
 PASSIVE_RULES = [
-    ("regra_domino", "Efeito Dominó", "regra", 50.0, "Ao embarcar, causa 30% do HP máximo nos passageiros vizinhos."),
-    ("regra_apito_final", "Apito Final", "regra", 50.0, "Nos últimos 3s da estação, dano x2."),
-    ("regra_turma_escola", "Turma da Escola", "regra", 45.0, "Spawns em grupos de 4 com HP -40%."),
-    ("regra_gorjeta_generosa", "Gorjeta Generosa", "regra", 45.0, "Abates críticos pagam +2 bilhetes."),
-    ("regra_trem_expresso", "Trem Expresso", "regra", 35.0, "Estação -30% tempo, bilhetes x2."),
-    ("regra_plataforma_lotada", "Plataforma Lotada", "regra", 35.0, "Spawn x2, HP +30%."),
-    ("regra_ima_passageiros", "Ímã de Passageiros", "regra", 40.0, "Passageiros derivam para o centro da tela."),
-    ("regra_segunda_chance", "Segunda Chance", "regra", 30.0, "1x por estação: +5s quando o tempo acabaria."),
-    ("regra_vip_plataforma", "VIP na Plataforma", "regra", 25.0, "Garante 1 VIP Ultimate nesta estação."),
-    ("regra_combo_eterno", "Combo Eterno", "regra", 35.0, "Combo não zera em cliques vazios."),
-    ("regra_mao_pesada", "Mão Pesada", "regra", 30.0, "Knockback x3 e overkill splash 100%."),
-    ("regra_bilhete_premiado", "Bilhete Premiado", "regra", 30.0, "Bilhete Premiado: +1 nível instantâneo em limiares crescentes (20, 60, 120... bilhetes)."),
+    # Normal (regra fraca)
+    ("regra_ima_passageiros", "Ímã de Passageiros", "normal", 40.0, "Passageiros derivam para o centro da tela.", "skill_raio.svg"),
+    ("regra_gorjeta_generosa", "Gorjeta Generosa", "normal", 45.0, "Abates críticos pagam +2 bilhetes.", "skill_valor.svg"),
+    ("regra_combo_eterno", "Combo Eterno", "normal", 35.0, "Combo não zera em cliques vazios.", "skill_forca.svg"),
+    ("regra_segunda_chance", "Segunda Chance", "normal", 30.0, "1x por estação: +5s quando o tempo acabaria.", "skill_tempo.svg"),
+    # Rara (regra média)
+    ("regra_domino", "Efeito Dominó", "rara", 50.0, "Ao embarcar, causa 30% do HP máximo nos passageiros vizinhos.", "skill_forca.svg"),
+    ("regra_apito_final", "Apito Final", "rara", 50.0, "Nos últimos 3s da estação, dano x2.", "skill_tempo.svg"),
+    ("regra_turma_escola", "Turma da Escola", "rara", 45.0, "Spawns em grupos de 4 com HP -40%.", "skill_spawn.svg"),
+    ("regra_vip_plataforma", "VIP na Plataforma", "rara", 25.0, "Garante 1 VIP Ultimate nesta estação.", "skill_valor.svg"),
+    ("regra_mao_pesada", "Mão Pesada", "rara", 30.0, "Knockback x3 e overkill splash 100%.", "skill_forca.svg"),
+    # Épica (regra forte)
+    ("regra_plataforma_lotada", "Plataforma Lotada", "epica", 35.0, "Spawn x2, HP +30%.", "skill_spawn.svg"),
+    # Lendária
+    ("regra_trem_expresso", "Trem Expresso", "lendaria", 35.0, "Estação -30% tempo, bilhetes x2.", "skill_valor.svg"),
+    ("regra_bilhete_premiado", "Bilhete Premiado", "lendaria", 30.0, "Bilhete Premiado: +1 nível instantâneo em limiares crescentes (20, 60, 120... bilhetes).", "skill_xp.svg"),
+    ("regra_condutor_fantasma", "Condutor Fantasma", "lendaria", 30.0, "Um condutor automático embarca 1 passageiro a cada 2s.", "skill_spawn.svg"),
+    ("regra_bilhete_dourado_eterno", "Bilhete Dourado Eterno", "lendaria", 30.0, "Todo passageiro tem +2% de chance de ser dourado (x10 bilhetes).", "skill_valor.svg"),
+    ("regra_plataforma_infinita", "Plataforma Infinita", "lendaria", 30.0, "Spawn sem teto de passageiros simultâneos na plataforma.", "skill_spawn.svg"),
+    ("regra_relogio_quebrado", "Relógio Quebrado", "lendaria", 30.0, "Sem timer: a estação dura até embarcar 25 passageiros (teto de segurança 60s), bilhetes -30%.", "skill_tempo.svg"),
+    ("regra_eco_apito", "Eco do Apito", "lendaria", 30.0, "Todo embarque tem 25% de embarcar também o vizinho mais próximo.", "skill_raio.svg"),
+    # Mítica (extremamente rara, quebra de regra única)
+    ("regra_trem_tempo", "Trem do Tempo", "mitica", 25.0, "Ao fim da estação, repete a estação com as mesmas cartas por bilhetes x0,5. Uma vez por sequência.", "skill_tempo.svg"),
+    ("regra_coracao_linha", "Coração da Linha", "mitica", 25.0, "Clique atinge a plataforma inteira, mas cada clique custa 1 bilhete (se tiver).", "skill_raio.svg"),
+    ("regra_estacao_lendaria", "Estação Lendária", "mitica", 25.0, "Todos os passageiros são do tier máximo desbloqueado; HP x2.", "skill_valor.svg"),
+    ("regra_pacto_maquinista", "Pacto do Maquinista", "mitica", 25.0, "Dobra todos os bilhetes; a estação dura metade.", "skill_valor.svg"),
 ]
 
 # Habilidades passivas (run-only): id, nome, categoria, raridade, peso, efeito, descrição.
 # Categorias raras (ex.: tempo) usam pesos menores para aparecer menos.
 PASSIVES = [
-    # Tempo: raro/épico/lendário (aparece pouco)
-    ("tempo_ritmo_leve", "Ritmo Constante", "tempo", "raro", 18.0, 0.03, "Aumenta a duração da estação em +3%."),
-    ("tempo_fluxo_estavel", "Fluxo Estável", "tempo", "raro", 14.0, 0.05, "Aumenta a duração da estação em +5%."),
-    ("tempo_hora_extra", "Hora Extra", "tempo", "epico", 7.0, 0.08, "Aumenta a duração da estação em +8%."),
-    ("tempo_turno_eterno", "Turno Eterno", "tempo", "lendario", 3.0, 0.12, "Aumenta a duração da estação em +12%."),
+    # Tempo: rara/épica/lendária
+    ("tempo_ritmo_leve", "Ritmo Constante", "tempo", "rara", 18.0, 0.03, "Aumenta a duração da estação em +3%."),
+    ("tempo_fluxo_estavel", "Fluxo Estável", "tempo", "rara", 14.0, 0.05, "Aumenta a duração da estação em +5%."),
+    ("tempo_hora_extra", "Hora Extra", "tempo", "epica", 7.0, 0.08, "Aumenta a duração da estação em +8%."),
+    ("tempo_turno_eterno", "Turno Eterno", "tempo", "lendaria", 3.0, 0.12, "Aumenta a duração da estação em +12%."),
     # Raio
-    ("raio_foco_leve", "Foco Leve", "raio", "comum", 100.0, 0.04, "Aumenta o raio de acerto em +4%."),
-    ("raio_alcance_amplo", "Alcance Amplo", "raio", "comum", 85.0, 0.06, "Aumenta o raio de acerto em +6%."),
-    ("raio_onda_expansiva", "Onda Expansiva", "raio", "incomum", 50.0, 0.10, "Aumenta o raio de acerto em +10%."),
-    ("raio_dominio_total", "Domínio Total", "raio", "raro", 18.0, 0.16, "Aumenta o raio de acerto em +16%."),
+    ("raio_foco_leve", "Foco Leve", "raio", "normal", 100.0, 0.04, "Aumenta o raio de acerto em +4%."),
+    ("raio_alcance_amplo", "Alcance Amplo", "raio", "normal", 85.0, 0.06, "Aumenta o raio de acerto em +6%."),
+    ("raio_onda_expansiva", "Onda Expansiva", "raio", "normal", 50.0, 0.10, "Aumenta o raio de acerto em +10%."),
+    ("raio_dominio_total", "Domínio Total", "raio", "rara", 18.0, 0.16, "Aumenta o raio de acerto em +16%."),
     # Força (dano por clique)
-    ("forca_punho_firme", "Punho Firme", "forca", "comum", 100.0, 0.15, "Aumenta o dano por clique em +15%."),
-    ("forca_golpe_preciso", "Golpe Preciso", "forca", "comum", 85.0, 0.20, "Aumenta o dano por clique em +20%."),
-    ("forca_impacto_brutal", "Impacto Brutal", "forca", "incomum", 50.0, 0.25, "Aumenta o dano por clique em +25%."),
-    ("forca_furia", "Fúria", "forca", "raro", 16.0, 0.40, "Aumenta o dano por clique em +40%."),
+    ("forca_punho_firme", "Punho Firme", "forca", "normal", 100.0, 0.15, "Aumenta o dano por clique em +15%."),
+    ("forca_golpe_preciso", "Golpe Preciso", "forca", "normal", 85.0, 0.20, "Aumenta o dano por clique em +20%."),
+    ("forca_impacto_brutal", "Impacto Brutal", "forca", "normal", 50.0, 0.25, "Aumenta o dano por clique em +25%."),
+    ("forca_furia", "Fúria", "forca", "rara", 16.0, 0.40, "Aumenta o dano por clique em +40%."),
     # Valor
-    ("valor_moeda_extra", "Moeda Extra", "valor", "comum", 100.0, 0.10, "Aumenta o valor dos bilhetes em +10%."),
-    ("valor_gorjeta", "Gorjeta", "valor", "comum", 85.0, 0.15, "Aumenta o valor dos bilhetes em +15%."),
-    ("valor_mercado", "Mercado Aquecido", "valor", "incomum", 48.0, 0.25, "Aumenta o valor dos bilhetes em +25%."),
-    ("valor_fortuna", "Fortuna", "valor", "raro", 14.0, 0.40, "Aumenta o valor dos bilhetes em +40%."),
+    ("valor_moeda_extra", "Moeda Extra", "valor", "normal", 100.0, 0.10, "Aumenta o valor dos bilhetes em +10%."),
+    ("valor_gorjeta", "Gorjeta", "valor", "normal", 85.0, 0.15, "Aumenta o valor dos bilhetes em +15%."),
+    ("valor_mercado", "Mercado Aquecido", "valor", "normal", 48.0, 0.25, "Aumenta o valor dos bilhetes em +25%."),
+    ("valor_fortuna", "Fortuna", "valor", "rara", 14.0, 0.40, "Aumenta o valor dos bilhetes em +40%."),
     # Spawn
-    ("spawn_fluxo_rapido", "Fluxo Rápido", "spawn", "comum", 100.0, 0.04, "Acelera o spawn em +4%."),
-    ("spawn_onda_extra", "Onda Extra", "spawn", "comum", 85.0, 0.06, "Acelera o spawn em +6%."),
-    ("spawn_cadencia", "Cadência", "spawn", "incomum", 50.0, 0.10, "Acelera o spawn em +10%."),
-    ("spawn_torrente", "Torrente", "spawn", "raro", 18.0, 0.16, "Acelera o spawn em +16%."),
+    ("spawn_fluxo_rapido", "Fluxo Rápido", "spawn", "normal", 100.0, 0.04, "Acelera o spawn em +4%."),
+    ("spawn_onda_extra", "Onda Extra", "spawn", "normal", 85.0, 0.06, "Acelera o spawn em +6%."),
+    ("spawn_cadencia", "Cadência", "spawn", "normal", 50.0, 0.10, "Acelera o spawn em +10%."),
+    ("spawn_torrente", "Torrente", "spawn", "rara", 18.0, 0.16, "Acelera o spawn em +16%."),
     # XP
-    ("xp_aprendizado", "Aprendizado", "xp", "comum", 100.0, 0.05, "Aumenta o XP ganho em +5%."),
-    ("xp_foco", "Foco", "xp", "comum", 85.0, 0.08, "Aumenta o XP ganho em +8%."),
-    ("xp_experiencia", "Experiência", "xp", "incomum", 50.0, 0.12, "Aumenta o XP ganho em +12%."),
-    ("xp_maestria", "Maestria", "xp", "raro", 18.0, 0.20, "Aumenta o XP ganho em +20%."),
+    ("xp_aprendizado", "Aprendizado", "xp", "normal", 100.0, 0.05, "Aumenta o XP ganho em +5%."),
+    ("xp_foco", "Foco", "xp", "normal", 85.0, 0.08, "Aumenta o XP ganho em +8%."),
+    ("xp_experiencia", "Experiência", "xp", "normal", 50.0, 0.12, "Aumenta o XP ganho em +12%."),
+    ("xp_maestria", "Maestria", "xp", "rara", 18.0, 0.20, "Aumenta o XP ganho em +20%."),
+    # Épicas percentuais novas (uma por categoria)
+    ("forca_colosso", "Colosso", "forca", "epica", 10.0, 0.60, "Aumenta o dano por clique em +60%."),
+    ("valor_tesouro", "Tesouro da Linha", "valor", "epica", 10.0, 0.60, "Aumenta o valor dos bilhetes em +60%."),
+    ("raio_horizonte", "Horizonte", "raio", "epica", 10.0, 0.24, "Aumenta o raio de acerto em +24%."),
+    ("spawn_multidao", "Multidão", "spawn", "epica", 10.0, 0.24, "Acelera o spawn em +24%."),
+    ("xp_iluminacao", "Iluminação", "xp", "epica", 10.0, 0.30, "Aumenta o XP ganho em +30%."),
 ]
 
 
@@ -285,6 +306,15 @@ infinite_base_cost = 100
 infinite_cost_growth = 1.35
 infinite_effect = 0.02
 passive_reroll_base_cost = 50
+card_rarity_weights = Array[float]([62, 24, 9, 3.5, 0.25])
+card_pity_epic_slots = 30
+card_pity_legendary_slots = 120
+card_pity_mythic_soft_slots = 400
+card_pity_mythic_hard_slots = 800
+card_mythic_unlock_level = 10
+card_mythic_cooldown_stations = 5
+card_fragment_cost = 100
+max_active_passengers = 16
 """
     write_file(os.path.join(ROOT, "resources", "balance.tres"), content)
 
@@ -457,11 +487,11 @@ efeito_valor = {efeito}
 icone = ExtResource("2_icon")
 """
         write_file(os.path.join(passives_dir, f"{passive_id}.tres"), content)
-    for passive_id, nome, raridade, peso, descricao in PASSIVE_RULES:
+    for passive_id, nome, raridade, peso, descricao, icone in PASSIVE_RULES:
         content = f"""[gd_resource type="Resource" script_class="PassiveData" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/PassiveData.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/icons/skill_valor.svg" id="2_icon"]
+[ext_resource type="Texture2D" path="res://assets/icons/{icone}" id="2_icon"]
 
 [resource]
 script = ExtResource("1_script")

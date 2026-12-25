@@ -35,13 +35,6 @@ var _game_active: bool = false
 var _station_closing: bool = false
 ## Níveis alcançados durante a estação que ainda precisam abrir a escolha de passiva.
 var _pending_level_ups: Array[int] = []
-## Tutorial de primeira vez: -1 inativo, 0 menu, 1 clicar, 2 combo,
-## 3 resumo/habilidades, 4 árvore de habilidades.
-var _tutorial: Tutorial
-var _tutorial_step: int = -1
-## Banner do evento da estação (some sozinho após alguns segundos).
-var _event_banner: Label
-var _event_banner_tween: Tween
 
 
 func _ready() -> void:
@@ -64,18 +57,12 @@ func _ready() -> void:
 	_settings_panel.reset_requested.connect(_on_settings_reset_requested)
 	GameManager.level_up_gained.connect(_on_level_up_gained)
 	_build_pause_overlay()
-	_build_event_banner()
-	_tutorial = Tutorial.new()
-	add_child(_tutorial)
-	_tutorial.skip_requested.connect(_finish_tutorial)
-	_station.station_event_announced.connect(_on_station_event_announced)
-	_station.thief_stole.connect(_on_thief_stole)
-	_station.family_completed.connect(_on_family_completed)
 	_show_main_menu()
 
 
 ## Volta para o menu principal, escondendo os elementos da estação.
 func _show_main_menu() -> void:
+	GameManager.reset_time_train_run()
 	_game_active = false
 	_set_player_pause(false)
 	_station_closing = false
@@ -92,10 +79,6 @@ func _show_main_menu() -> void:
 	_main_menu.visible = true
 	_main_menu.refresh()
 	AudioManager.play_menu_music()
-	if not GameManager.tutorial_done and _tutorial_step < 0:
-		_tutorial_step = 0
-		_tutorial.show_step("Bem-vindo ao TicketRush! 🚂",
-			"Embarque passageiros clicando neles antes do apito. Toque em Iniciar Jogo para começar.", 1, 5)
 	if GameManager.pending_offline_tickets > 0:
 		_offline_collection.show_offline(GameManager.pending_offline_tickets, roundi(float(GameManager.pending_offline_tickets) * GameManager.ticket_value))
 
@@ -128,26 +111,16 @@ func start_run() -> void:
 
 
 func _on_main_menu_start_requested() -> void:
-	if _tutorial_step == 0:
-		_tutorial_step = 1
-		_tutorial.show_step("Hora de embarcar! 👆",
-			"Clique nos passageiros na plataforma para eles entrarem no trem.", 2, 5)
 	start_run()
 
 
 func _on_main_menu_skills_requested() -> void:
 	if _game_active:
 		return
-	if _tutorial_step == 3:
-		_tutorial_step = 4
-		_tutorial.show_step("Árvore de habilidades 🌳",
-			"Força embarca mais rápido, Raio acerta uma área maior. Compre o que der e feche a árvore.", 5, 5)
 	_skill_tree.open()
 
 
 func _on_skill_tree_closed() -> void:
-	if _tutorial_step == 4:
-		_finish_tutorial()
 	if not _game_active:
 		var unlocked: Array[int] = await _show_pending_tier_unlocks()
 		_main_menu.refresh()
@@ -197,20 +170,28 @@ func _on_station_ended() -> void:
 	var tickets_estacao: int = GameManager.tickets
 	var level_alcancado: int = GameManager.level
 	var boss_won: bool = _station.is_boss_station() and _station.was_boss_defeated()
+	var time_train_snapshot: Dictionary = GameManager.capture_time_train_snapshot()
 	var moedas_ganhas: int = GameManager.end_station(boss_won)
 	_hud.update_station_timer(0.0, 0.0)
 	# Pequena pausa para o jogador perceber o fim da estação antes do trem partir.
 	await get_tree().create_timer(RETURN_TO_MENU_DELAY).timeout
 	await _train.leave_station(TRAIN_LEAVE_TO_POSITION, TRAIN_LEAVE_DURATION).finished
 	_station_closing = false
+	if not time_train_snapshot.is_empty() and GameManager.begin_time_train_repeat(time_train_snapshot):
+		# Trem do Tempo: repete a estação com as mesmas cartas (bilhetes x0,5).
+		_game_active = true
+		_station.visible = true
+		_hud.visible = true
+		_hud._refresh_all()
+		_station.prepare_station()
+		await _train.enter_station(TRAIN_TOP_POSITION, TRAIN_ENTER_FROM_POSITION, TRAIN_ENTER_DURATION).finished
+		if _game_active and not _station_closing:
+			_station.begin_station()
+		return
 	_station.visible = false
 	_hud.visible = false
 	_train.visible = false
 	await _show_pending_tier_unlocks()
-	if _tutorial_step == 2:
-		_tutorial_step = 3
-		_tutorial.show_step("Bilhetes viraram moedas! 🪙",
-			"Volte ao menu e abra Habilidades para deixar seu clique mais forte.", 4, 5)
 	_station_summary.show_summary(
 		GameManager.stations_completed,
 		tickets_estacao,
@@ -222,8 +203,6 @@ func _on_station_ended() -> void:
 
 func _on_station_summary_next_requested() -> void:
 	_station_summary.hide_summary()
-	if _tutorial_step == 3:
-		_finish_tutorial()
 	start_run()
 
 
@@ -238,10 +217,6 @@ func _on_station_combo_changed(stacks: int, bonus: float) -> void:
 
 func _on_passenger_boarded(bilhetes: int, _position: Vector2) -> void:
 	_train.notify_boarding(bilhetes)
-	if _tutorial_step == 1:
-		_tutorial_step = 2
-		_tutorial.show_step("Isso aí! 🎟",
-			"Embarque o máximo antes do apito. Acertar sem errar aumenta o combo e o dano!", 3, 5)
 
 
 func _on_passenger_entered_train() -> void:
@@ -267,11 +242,11 @@ func _try_show_next_passive_choice() -> void:
 	_passive_choice.show_choice(options, new_level)
 
 
-func _on_passive_reroll_requested() -> void:
-	if not GameManager.try_reroll_passive():
+func _on_passive_reroll_requested(locked: PassiveData) -> void:
+	if not GameManager.try_reroll_passive(locked != null):
 		_passive_choice.refresh_reroll_button()
 		return
-	var options: Array[PassiveData] = GameManager.roll_passive_options(3)
+	var options: Array[PassiveData] = GameManager.roll_passive_options(3, locked)
 	if not options.is_empty():
 		_passive_choice.show_choice(options, _passive_choice.current_level)
 
@@ -403,59 +378,3 @@ func _on_settings_reset_requested() -> void:
 	_settings_panel.show_status(
 		"Progresso reiniciado. Backup do save anterior guardado." if backed_up
 		else "Progresso reiniciado.")
-
-
-# =============================================================================
-# Tutorial de primeira vez e banner de evento/comportamentos
-# =============================================================================
-
-func _finish_tutorial() -> void:
-	_tutorial_step = -1
-	if _tutorial != null:
-		_tutorial.hide_tutorial()
-	GameManager.mark_tutorial_done()
-
-
-func _build_event_banner() -> void:
-	var layer := CanvasLayer.new()
-	layer.layer = 45
-	add_child(layer)
-	_event_banner = Label.new()
-	_event_banner.name = "EventBanner"
-	_event_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_event_banner.offset_left = -420
-	_event_banner.offset_right = 420
-	_event_banner.offset_top = 86
-	_event_banner.offset_bottom = 150
-	_event_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_event_banner.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_event_banner.add_theme_font_size_override("font_size", 26)
-	_event_banner.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.1, 0.95))
-	_event_banner.add_theme_constant_override("outline_size", 8)
-	_event_banner.modulate.a = 0.0
-	layer.add_child(_event_banner)
-
-
-func _show_banner(texto: String) -> void:
-	if _event_banner == null:
-		return
-	_event_banner.text = texto
-	if _event_banner_tween != null and _event_banner_tween.is_valid():
-		_event_banner_tween.kill()
-	_event_banner.modulate.a = 1.0
-	_event_banner_tween = create_tween()
-	_event_banner_tween.tween_interval(3.2)
-	_event_banner_tween.tween_property(_event_banner, "modulate:a", 0.0, 0.6)
-
-
-func _on_station_event_announced(_event_id: StringName, titulo: String, descricao: String) -> void:
-	_show_banner("%s\n%s" % [titulo, descricao])
-
-
-func _on_thief_stole(amount: int, _position: Vector2) -> void:
-	if amount > 0:
-		_show_banner("💰 O ladrão fugiu com %d bilhetes!" % amount)
-
-
-func _on_family_completed(bonus: int, _position: Vector2) -> void:
-	_show_banner("👨‍👩‍👧 Família completa! +%d bilhetes de bônus" % bonus)

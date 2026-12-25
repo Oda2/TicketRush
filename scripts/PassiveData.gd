@@ -13,7 +13,7 @@ extends Resource
 @export var categoria: String = ""
 ## Tipo: percentual (bônus numérico) ou regra (carta que muda mecânica).
 @export var tipo: String = "percentual"
-## Raridade: comum, incomum, raro, epico, lendario ou regra.
+## Raridade: normal, rara, epica, lendaria ou mitica.
 @export var raridade: String = "comum"
 ## Peso no sorteio das 3 opções (quanto maior, mais frequente).
 @export var peso: float = 1.0

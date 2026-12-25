@@ -45,13 +45,13 @@ func _run_all() -> void:
 	_test_tiers_and_ramp()
 	_test_line_and_boss_rules()
 	await _test_rule_cards_and_splash()
+	_test_card_rarities()
 	await _test_contracts_prestige_album_offline()
 	await _test_main_scene_integration()
 	await _test_station_end_and_summary()
 	await _test_boss_unlock_flow()
 	await _test_menu_reset()
 	await _test_settings()
-	await _test_behaviors_events_tutorial()
 
 	SaveSystem.delete_save()
 	get_tree().paused = false
@@ -86,15 +86,17 @@ func _test_catalog_and_data() -> void:
 	for passenger in GameManager.passenger_catalog:
 		tier_counts[passenger.tier] = int(tier_counts.get(passenger.tier, 0)) + 1
 	_check(tier_counts.size() == 5 and tier_counts.get(1, 0) == 5 and tier_counts.get(5, 0) == 5, "25 passageiros em 5 tiers de 5")
-	_check(GameManager.passive_catalog.size() == 36, "catálogo tem 24 passivas percentuais + 12 cartas de regra")
+	_check(GameManager.passive_catalog.size() == 50, "catálogo tem 50 cartas (29 percentuais + 21 de regra)")
 	var rule_cards: int = 0
-	var rarities: Dictionary = {}
+	var rarity_counts: Dictionary = {}
 	for passive in GameManager.passive_catalog:
 		if passive.tipo == "regra":
 			rule_cards += 1
-		rarities[passive.raridade] = true
-	_check(rule_cards == 12, "12 cartas de regra no catálogo")
-	_check(rarities.has("comum") and rarities.has("lendario") and rarities.has("regra"), "raridades incluem comum/lendário/regra")
+		rarity_counts[passive.raridade] = int(rarity_counts.get(passive.raridade, 0)) + 1
+	_check(rule_cards == 21, "21 cartas de regra no catálogo")
+	_check(rarity_counts.get("normal", 0) == 19 and rarity_counts.get("rara", 0) == 12 \
+		and rarity_counts.get("epica", 0) == 7 and rarity_counts.get("lendaria", 0) == 8 \
+		and rarity_counts.get("mitica", 0) == 4, "pool por raridade: 19/12/7/8/4")
 	_check(GameManager.get_min_spawn_interval() == 0.4, "intervalo mínimo de spawn = 0.4")
 	_check(GameManager.get_min_station_duration() == 3.0, "duração mínima de estação = 3s")
 	_check(is_equal_approx(GameManager.ticket_value, 5.0), "ticket_value inicial = 5")
@@ -463,8 +465,14 @@ func _test_rule_cards_and_splash() -> void:
 		if option.tipo == "percentual":
 			percent_count += 1
 	_check(ids.size() == 3, "opções são distintas")
-	_check(percent_count <= 1, "no máximo 1 opção de % puro por escolha")
-	_check(options.size() - percent_count >= 2, "demais opções são cartas de regra")
+	var percent_categories: Dictionary = {}
+	var repeated_category: bool = false
+	for option in options:
+		if option.tipo == "percentual":
+			if percent_categories.has(option.categoria):
+				repeated_category = true
+			percent_categories[option.categoria] = true
+	_check(not repeated_category, "categoria percentual não repete na oferta")
 
 	var domino: PassiveData = GameManager.passives_by_id["regra_domino"] as PassiveData
 	GameManager.apply_passive(domino)
@@ -527,6 +535,146 @@ func _test_rule_cards_and_splash() -> void:
 	balance_ref.chance_critico = old_crit
 	main.queue_free()
 	await get_tree().process_frame
+
+
+func _test_card_rarities() -> void:
+	print("== Cartas com raridade, pity, álbum e fragmentos ==")
+	GameManager.reset_progress()
+	GameManager.conductor_level = 15
+	GameManager.seed_passive_rng(42)
+	var counts: Dictionary = {}
+	var total_slots: int = 0
+	for _i in range(400):
+		GameManager.card_choices_this_station = 0
+		GameManager.mythic_offered_this_station = false
+		GameManager.mythic_cooldown_stations = 0
+		for option in GameManager.roll_passive_options(3):
+			counts[option.raridade] = int(counts.get(option.raridade, 0)) + 1
+			total_slots += 1
+	_check(total_slots == 1200, "distribuição: 1200 slots sorteados com seed")
+	var normal_share: float = float(counts.get("normal", 0)) / float(total_slots)
+	var rare_share: float = float(counts.get("rara", 0)) / float(total_slots)
+	var epic_share: float = float(counts.get("epica", 0)) / float(total_slots)
+	var legendary_share: float = float(counts.get("lendaria", 0)) / float(total_slots)
+	var mythic_share: float = float(counts.get("mitica", 0)) / float(total_slots)
+	_check(normal_share > 0.55 and normal_share < 0.72, "Normal ~62%% dos slots (%.1f%%)" % (normal_share * 100.0))
+	_check(rare_share > 0.17 and rare_share < 0.32, "Rara ~24%% dos slots (%.1f%%)" % (rare_share * 100.0))
+	_check(epic_share > 0.05 and epic_share < 0.14, "Épica ~9%% dos slots (%.1f%%)" % (epic_share * 100.0))
+	_check(legendary_share > 0.015 and legendary_share < 0.07, "Lendária ~3,5%% dos slots (%.1f%%)" % (legendary_share * 100.0))
+	_check(mythic_share < 0.02, "Mítica extremamente rara (<2%%, %.2f%%)" % (mythic_share * 100.0))
+
+	# Pity: épica garantida, lendária garantida, hard pity da mítica.
+	GameManager.reset_progress()
+	GameManager.card_pity_epic = 29
+	var pity_epic: Array[PassiveData] = GameManager.roll_passive_options(3)
+	_check(pity_epic[0].raridade == "epica" or pity_epic[0].raridade == "lendaria" or pity_epic[0].raridade == "mitica", "pity garante épica+ no slot 30")
+	_check(GameManager.card_pity_epic <= 2, "pity épica zera ao ofertar épica+")
+	GameManager.card_pity_legendary = 119
+	var pity_legendary: Array[PassiveData] = GameManager.roll_passive_options(3)
+	_check(pity_legendary[0].raridade == "lendaria" or pity_legendary[0].raridade == "mitica", "pity garante lendária+ no slot 120")
+	GameManager.reset_progress()
+	GameManager.conductor_level = 15
+	GameManager.card_pity_mythic = 800
+	var pity_mythic: Array[PassiveData] = GameManager.roll_passive_options(3)
+	var mythic_count: int = 0
+	for option in pity_mythic:
+		if option.raridade == "mitica":
+			mythic_count += 1
+	_check(mythic_count == 1, "hard pity traz exatamente 1 Mítica")
+
+	# Travas da Mítica: gate de nível, cooldown e teto por estação.
+	GameManager.reset_progress()
+	GameManager.conductor_level = 5
+	GameManager.card_pity_mythic = 800
+	var gated: Array[PassiveData] = GameManager.roll_passive_options(3)
+	var gated_mythic: int = 0
+	for option in gated:
+		if option.raridade == "mitica":
+			gated_mythic += 1
+	_check(gated_mythic == 0, "Mítica não rola antes do Condutor Nv. 10")
+	GameManager.conductor_level = 15
+	GameManager.mythic_cooldown_stations = 3
+	var cooling: Array[PassiveData] = GameManager.roll_passive_options(3)
+	var cooling_mythic: int = 0
+	for option in cooling:
+		if option.raridade == "mitica":
+			cooling_mythic += 1
+	_check(cooling_mythic == 0, "Mítica não rola em cooldown")
+
+	# Stack épico com retorno decrescente.
+	GameManager.reset_progress()
+	var colosso: PassiveData = GameManager.passives_by_id["forca_colosso"] as PassiveData
+	for _i in range(4):
+		GameManager.apply_passive(colosso)
+	_check(is_equal_approx(GameManager.get_passive_bonus("forca"), 0.60 * (1.0 + 0.7 + 0.5 + 0.3)), "Épica empilha 100/70/50/30%")
+	_check(is_equal_approx(GameManager.get_next_stack_effect(colosso), 0.60 * 0.3), "próximo stack épico = 30% do efeito")
+
+	# Álbum, fragmentos e títulos.
+	GameManager.reset_progress()
+	_check(GameManager.get_card_album_progress("mitica")[1] == 4, "álbum agrupa por raridade (4 Míticas)")
+	GameManager.roll_passive_options(3)
+	_check(GameManager.card_album_seen.size() == 3, "cartas vistas entram no álbum como silhueta")
+	var chosen_card: PassiveData = GameManager.passives_by_id["regra_domino"] as PassiveData
+	GameManager.apply_passive(chosen_card)
+	_check(GameManager.card_album_chosen.has("regra_domino"), "carta escolhida desbloqueia no álbum")
+	var fragments_before: int = GameManager.card_fragments
+	GameManager.apply_passive(chosen_card)
+	_check(GameManager.card_fragments == fragments_before + 10, "duplicata forçada vira Fragmentos")
+	GameManager.card_fragments = 100
+	_check(GameManager.redeem_card_fragments("rara"), "100 fragmentos = carta Rara garantida")
+	var forced: Array[PassiveData] = GameManager.roll_passive_options(3)
+	_check(forced[0].raridade == "rara", "bônus de fragmentos força Rara no 1º slot")
+	GameManager.card_fragments = 100
+	_check(GameManager.redeem_card_fragments("reroll") and GameManager.get_passive_reroll_cost() == 0, "100 fragmentos = reroll grátis")
+	_check(GameManager.try_reroll_passive() and GameManager.card_fragment_bonus.is_empty(), "reroll grátis consome o bônus")
+	for passive in GameManager.passive_catalog:
+		if passive.raridade == "mitica":
+			GameManager.card_album_chosen[passive.id] = true
+	_check(GameManager.get_card_album_title() == "Maquinista Mítico", "4 Míticas escolhidas = título Maquinista Mítico")
+
+	# Reroll com carta travada custa +50% e mantém a carta.
+	GameManager.reset_progress()
+	GameManager.add_coins(1000)
+	_check(GameManager.get_passive_reroll_cost(true) == 75, "travar carta: reroll 50 -> 75")
+	var locked_card: PassiveData = GameManager.passives_by_id["forca_furia"] as PassiveData
+	var rerolled: Array[PassiveData] = GameManager.roll_passive_options(3, locked_card)
+	_check(rerolled.size() == 3 and rerolled[0] == locked_card, "carta travada volta na oferta do reroll")
+
+	# Efeitos das cartas novas (lendárias/míticas).
+	GameManager.reset_progress()
+	GameManager.apply_passive(GameManager.passives_by_id["regra_pacto_maquinista"] as PassiveData)
+	_check(GameManager.get_ticket_reward(10) == 20, "Pacto do Maquinista dobra bilhetes")
+	_check(GameManager.mythic_cooldown_stations == 5, "pegar Mítica inicia cooldown de 5 estações")
+	GameManager.reset_progress()
+	GameManager.apply_passive(GameManager.passives_by_id["regra_relogio_quebrado"] as PassiveData)
+	_check(GameManager.get_ticket_reward(10) == 7, "Relógio Quebrado: bilhetes -30%")
+	GameManager.reset_progress()
+	GameManager.apply_passive(GameManager.passives_by_id["regra_estacao_lendaria"] as PassiveData)
+	_check(is_equal_approx(GameManager.get_hp_multiplier(), 2.0), "Estação Lendária: HP x2")
+	GameManager.reset_progress()
+	GameManager.apply_passive(GameManager.passives_by_id["regra_trem_tempo"] as PassiveData)
+	var snapshot: Dictionary = GameManager.capture_time_train_snapshot()
+	_check(not snapshot.is_empty(), "Trem do Tempo captura snapshot das cartas")
+	GameManager.end_station()
+	_check(GameManager.begin_time_train_repeat(snapshot), "Trem do Tempo repete a estação")
+	_check(GameManager.has_rule_card("regra_trem_tempo") and GameManager.get_ticket_reward(10) == 5, "repetição mantém cartas com bilhetes x0,5")
+	_check(GameManager.capture_time_train_snapshot().is_empty(), "Trem do Tempo só 1x por sequência")
+	GameManager.reset_progress()
+	GameManager.add_tickets(3)
+	_check(GameManager.spend_tickets(1) and GameManager.tickets == 2, "Coração da Linha: clique custa 1 bilhete")
+
+	# Save: pity/álbum/fragmentos persistem; save antigo migra zerado.
+	GameManager.reset_progress()
+	GameManager.card_pity_epic = 7
+	GameManager.card_fragments = 42
+	GameManager.card_album_chosen["regra_domino"] = true
+	GameManager.save_game()
+	GameManager.reset_progress()
+	_check(GameManager.load_game(), "load do save com cartas")
+	_check(GameManager.card_pity_epic == 7 and GameManager.card_fragments == 42, "pity e fragmentos persistem no save")
+	_check(GameManager.card_album_chosen.has("regra_domino"), "álbum de cartas persiste no save")
+	GameManager.reset_progress()
+	SaveSystem.delete_save()
 
 
 func _test_contracts_prestige_album_offline() -> void:
@@ -926,8 +1074,7 @@ func _test_station_end_and_summary() -> void:
 	var whistle: AudioStreamPlayer = station.get_node("WhistlePlayer") as AudioStreamPlayer
 	_check(whistle != null and whistle.stream is AudioStreamWAV and (whistle.stream as AudioStreamWAV).get_length() > 0.8, "apito sintetizado pronto")
 	_check(AudioManager.current_music_path() == AudioManager.MUSIC_STATION, "música da estação tocando na run")
-	# Headless carrega mas não toca (evita vazamento de playback na saída).
-	_check(AudioManager.music_stream_loaded(), "trilha da estação carregada no player")
+	_check(AudioManager.is_music_playing(), "player de música ativo")
 	AudioManager.play_sfx("levelup")
 	AudioManager.play_sfx("inexistente")
 	_check(true, "SFX conhecido e desconhecido sem erro (fallback)")
@@ -1198,107 +1345,3 @@ func _test_settings() -> void:
 	main.queue_free()
 	await get_tree().process_frame
 	get_tree().paused = false
-
-
-func _test_behaviors_events_tutorial() -> void:
-	print("== Comportamentos, eventos e tutorial ==")
-	SaveSystem.delete_save()
-	GameManager.reset_progress()
-	_check(GameManager.tutorial_done == false, "tutorial ativo para jogador novo")
-	var main_scene: PackedScene = load("res://scenes/Main.tscn") as PackedScene
-	var main: Node = main_scene.instantiate()
-	add_child(main)
-	await get_tree().process_frame
-	var station: Station = main.get_node("Station") as Station
-	var main_menu: MainMenu = main.get_node("MainMenu") as MainMenu
-	_check(main._tutorial.is_showing() and main._tutorial_step == 0, "tutorial passo 0 no menu inicial")
-	# Evento forçado + comportamento forçado na primeira estação.
-	station.force_event_id = &"hora_rush"
-	station.force_behavior = &"escudo"
-	var start_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/StartButton") as Button
-	start_button.pressed.emit()
-	await get_tree().process_frame
-	_check(main._tutorial_step == 1, "tutorial avança ao iniciar a run")
-	_check(station.current_event_id == &"hora_rush", "evento hora_rush rolado no prepare")
-	var passengers_root: Node2D = station.get_node("Passengers") as Node2D
-	var shielded: Passenger = null
-	for child in passengers_root.get_children():
-		if child is Passenger and (child as Passenger).behavior == &"escudo":
-			shielded = child as Passenger
-			break
-	_check(shielded != null and shielded.shield_hp > 0.0, "passageiro com escudo spawna com shield_hp")
-	var hp_before: float = shielded.hp_atual
-	shielded.receber_dano(shielded.shield_hp)
-	_check(shielded.shield_hp == 0.0 and shielded.hp_atual == hp_before, "escudo absorve dano antes do HP")
-	await get_tree().create_timer(main.TRAIN_ENTER_DURATION + 0.15).timeout
-	_check(station.is_active(), "estação ativa p/ comportamentos")
-	_check(main._event_banner.text.contains("Hora do Rush"), "banner anuncia o evento")
-	(station.get_node("SpawnTimer") as Timer).stop()
-	# Embarca o escudado: tutorial avança e recompensa tem x1.5 x1.10.
-	var guard: int = 0
-	while shielded.hp_atual > 0.0 and guard < 100:
-		station.process_click_at(shielded.global_position)
-		guard += 1
-	_check(shielded.is_boarding(), "escudado embarca após quebrar o escudo")
-	_check(main._tutorial_step == 2, "tutorial avança no primeiro embarque")
-	# Ladrão rouba e foge; apressado vai embora.
-	station.force_behavior = &"ladrao"
-	station._spawn_passenger(false)
-	var thief: Passenger = null
-	for child in passengers_root.get_children():
-		if child is Passenger and (child as Passenger).behavior == &"ladrao":
-			thief = child as Passenger
-	_check(thief != null, "ladrão spawna forçado")
-	GameManager.tickets = 10
-	thief._behavior_timer = 99.0
-	thief._process_behavior(0.1)
-	_check(GameManager.tickets == 5, "ladrão rouba 5 bilhetes e foge")
-	station.force_behavior = &"apressado"
-	station._spawn_passenger(false)
-	var hurried: Passenger = null
-	for child in passengers_root.get_children():
-		if child is Passenger and (child as Passenger).behavior == &"apressado":
-			hurried = child as Passenger
-	_check(hurried != null and hurried.bilhetes_recompensa >= 2, "apressado vale recompensa dobrada")
-	hurried._behavior_timer = 99.0
-	hurried._process_behavior(0.1)
-	_check(hurried._left, "apressado vai embora sem embarcar")
-	# Família: 3 juntos, bônus no último embarque.
-	station.force_behavior = &"familia"
-	var tickets_before_family: int = GameManager.tickets
-	station._spawn_passenger(false)
-	var family: Array[Passenger] = []
-	for child in passengers_root.get_children():
-		if child is Passenger and (child as Passenger).behavior == &"familia" and not (child as Passenger).is_boarding():
-			family.append(child as Passenger)
-	_check(family.size() == 3, "família spawna em grupo de 3")
-	for member in family:
-		member.receber_dano(member.hp_max + member.shield_hp + 1.0)
-	var expected_family: int = 0
-	for member in family:
-		expected_family += member.bilhetes_recompensa
-	expected_family += family[0].bilhetes_recompensa
-	_check(GameManager.tickets == tickets_before_family + expected_family, "família completa concede bônus de 1 membro")
-	station.force_behavior = &""
-	station.force_event_id = &""
-	# Pular tutorial conclui e persiste; não repete.
-	main._tutorial.skip_requested.emit()
-	await get_tree().process_frame
-	_check(GameManager.tutorial_done and not main._tutorial.is_showing(), "pular conclui o tutorial")
-	var saved: Dictionary = SaveSystem.load_game()
-	_check(bool(saved.get("tutorial_done", false)), "tutorial_done persiste no save")
-	GameManager.restart_tutorial()
-	_check(GameManager.tutorial_done == false, "rever tutorial reativa")
-	GameManager.mark_tutorial_done()
-	# Save antigo com progresso e sem o campo: tutorial não aparece.
-	var legacy: Dictionary = GameManager.get_save_data()
-	legacy.erase("tutorial_done")
-	legacy["stations_completed"] = 7
-	SaveSystem.save_game(legacy)
-	GameManager.tutorial_done = false
-	GameManager.load_game()
-	_check(GameManager.tutorial_done, "save antigo com progresso dispensa tutorial")
-	main.queue_free()
-	await get_tree().process_frame
-	get_tree().paused = false
-	GameManager.reset_progress()

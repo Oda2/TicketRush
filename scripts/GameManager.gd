@@ -15,6 +15,7 @@ signal conductor_changed(level: int, xp: int)
 signal contracts_changed()
 signal album_changed()
 signal seals_changed(value: int)
+signal card_album_changed()
 
 const BALANCE_PATH: String = "res://resources/balance.tres"
 const SKILLS_DIR: String = "res://resources/skills"
@@ -23,6 +24,14 @@ const PASSENGERS_DIR: String = "res://resources/passengers"
 const CATEGORY_ORDER: Array[String] = ["forca", "raio", "tempo", "valor", "fluxo"]
 const BRANCH_ORDER: Array[String] = ["punho", "maestro", "magnata"]
 const META_UPGRADE_KEYS: Array[String] = ["renda", "pontos", "condutor", "offline"]
+## Sistema único de cartas: cada slot sorteia raridade -> carta.
+const CARD_RARITIES: Array[String] = ["normal", "rara", "epica", "lendaria", "mitica"]
+const CARD_RARITY_LABELS: Dictionary = {
+	"normal": "NORMAL", "rara": "RARA", "epica": "ÉPICA",
+	"lendaria": "LENDÁRIA", "mitica": "MÍTICA",
+}
+## Retorno decrescente do stack de percentual Épica (1º, 2º, 3º, 4º+).
+const EPIC_STACK_FACTORS: Array[float] = [1.0, 0.7, 0.5, 0.3]
 
 # --- Estado persistido ---
 var coins: int = 0
@@ -58,6 +67,25 @@ var skill_paid_costs: Dictionary = {}
 var recent_station_income: Array[int] = []
 ## Rerolls de carta usados na estação atual.
 var passive_rerolls_this_station: int = 0
+## Pity de cartas (persistente, contado por slot ofertado).
+var card_pity_epic: int = 0
+var card_pity_legendary: int = 0
+var card_pity_mythic: int = 0
+## Álbum de cartas: vistas (silhueta) e escolhidas (desbloqueadas).
+var card_album_seen: Dictionary = {}
+var card_album_chosen: Dictionary = {}
+## Fragmentos de coleção (duplicata forçada / Normal além de 5 stacks).
+var card_fragments: int = 0
+## Bônus de fragmentos aguardando uso: "", "reroll" ou "rara".
+var card_fragment_bonus: String = ""
+## Estações restantes sem rolar Mítica após pegar uma.
+var mythic_cooldown_stations: int = 0
+## Estado da estação para as travas da Mítica.
+var card_choices_this_station: int = 0
+var mythic_offered_this_station: bool = false
+## Trem do Tempo: repetição em andamento / já usada nesta sequência.
+var time_train_repeat_active: bool = false
+var time_train_used: bool = false
 
 # --- Contratos, álbum e offline ---
 var contracts: Array[Dictionary] = []
@@ -67,8 +95,6 @@ var contract_seq: int = 0
 var album_counts: Dictionary = {}
 var last_seen_at: float = 0.0
 var pending_offline_tickets: int = 0
-## Tutorial de primeira vez concluído/pulado (não repete; reset reativa).
-var tutorial_done: bool = false
 
 # --- Bônus derivados ---
 var multiplicador_forca: float = 1.0
@@ -155,27 +181,6 @@ func add_coins(amount: int) -> void:
 	coins_changed.emit(coins)
 
 
-## Ladrão fugindo: remove até `amount` bilhetes da run e retorna o roubado.
-func steal_tickets(amount: int) -> int:
-	var stolen: int = clampi(amount, 0, tickets)
-	if stolen > 0:
-		tickets -= stolen
-		tickets_changed.emit(tickets)
-	return stolen
-
-
-func mark_tutorial_done() -> void:
-	if tutorial_done:
-		return
-	tutorial_done = true
-	save_game()
-
-
-func restart_tutorial() -> void:
-	tutorial_done = false
-	save_game()
-
-
 func spend_coins(amount: int) -> bool:
 	if amount < 0:
 		return false
@@ -218,6 +223,16 @@ func end_station(boss_won: bool = false) -> int:
 		base_xp = int(round(float(base_xp) * (1.0 + balance.conductor_catchup_bonus)))
 	add_conductor_xp(base_xp)
 	notify_contract_event("stations", 1)
+	# Cooldown da Mítica conta estações sem Mítica ativa.
+	var has_mythic: bool = false
+	for passive_id in active_passives.keys():
+		var active_card: PassiveData = passives_by_id.get(passive_id) as PassiveData
+		if active_card != null and active_card.raridade == "mitica":
+			has_mythic = true
+	if not has_mythic and mythic_cooldown_stations > 0:
+		mythic_cooldown_stations -= 1
+	time_train_repeat_active = false
+	_reset_card_station_state()
 	# XP, nível e passivas são apenas da estação atual.
 	xp = 0
 	level = 1
@@ -295,8 +310,30 @@ func get_passive_bonus(category: String) -> float:
 	for passive_id in active_passives.keys():
 		var passive: PassiveData = passives_by_id.get(passive_id) as PassiveData
 		if passive != null and passive.categoria == category:
-			total += passive.efeito_valor * float(int(active_passives[passive_id]))
+			total += passive.efeito_valor * get_passive_stack_factor(passive, int(active_passives[passive_id]))
 	return maxf(0.0, total)
+
+
+## Fator acumulado dos stacks: Normal/Rara somam 1 por stack; Épica
+## percentual tem retorno decrescente (100/70/50/30%).
+func get_passive_stack_factor(passive: PassiveData, stacks: int) -> float:
+	if passive == null or stacks <= 0:
+		return 0.0
+	if passive.raridade != "epica" or passive.tipo != "percentual":
+		return float(stacks)
+	var factor: float = 0.0
+	for i in range(stacks):
+		factor += EPIC_STACK_FACTORS[mini(i, EPIC_STACK_FACTORS.size() - 1)]
+	return factor
+
+
+## Efeito real do próximo stack (para o rodapé da carta).
+func get_next_stack_effect(passive: PassiveData) -> float:
+	if passive == null:
+		return 0.0
+	var stacks: int = int(active_passives.get(passive.id, 0))
+	return passive.efeito_valor * (get_passive_stack_factor(passive, stacks + 1) \
+		- get_passive_stack_factor(passive, stacks))
 
 
 func get_total_active_passives() -> int:
@@ -408,6 +445,8 @@ func get_hp_multiplier() -> float:
 		mult *= 1.30
 	if has_rule_card("regra_turma_escola"):
 		mult *= 0.60
+	if has_rule_card("regra_estacao_lendaria"):
+		mult *= 2.0
 	return mult
 
 
@@ -513,6 +552,8 @@ func get_income_multiplier() -> float:
 ## Recompensa especial (dourado/shiny): sem escala de estação, só renda permanente.
 func get_special_ticket_reward(base_tickets: int, special_multiplier: float) -> int:
 	var reward: float = float(base_tickets) * get_income_multiplier() * special_multiplier
+	if has_rule_card("regra_pacto_maquinista"):
+		reward *= 2.0
 	return maxi(1, roundi(reward))
 
 
@@ -530,6 +571,12 @@ func get_ticket_reward(base_tickets: int) -> int:
 	var reward: float = float(base_tickets) * get_reward_multiplier() * get_income_multiplier()
 	if has_rule_card("regra_trem_expresso"):
 		reward *= 2.0
+	if has_rule_card("regra_pacto_maquinista"):
+		reward *= 2.0
+	if has_rule_card("regra_relogio_quebrado"):
+		reward *= 0.70
+	if time_train_repeat_active:
+		reward *= 0.5
 	return maxi(1, roundi(reward))
 
 
@@ -555,6 +602,7 @@ func get_min_station_duration() -> float:
 
 
 func start_run_state() -> void:
+	_reset_card_station_state()
 	tickets = 0
 	xp = 0
 	level = 1
@@ -987,18 +1035,28 @@ func buy_infinite_forca() -> bool:
 	return buy_infinite("forca")
 
 
-## Reroll de carta do level up: 50 moedas, dobra a cada reroll na mesma estação.
-func get_passive_reroll_cost() -> int:
-	return balance.passive_reroll_base_cost * int(pow(2.0, float(passive_rerolls_this_station)))
+## Reroll de carta do level up: 50 moedas, dobra a cada reroll na mesma
+## estação. Travar 1 carta custa +50%. Bônus de fragmentos = reroll grátis.
+func get_passive_reroll_cost(locked: bool = false) -> int:
+	if card_fragment_bonus == "reroll":
+		return 0
+	var cost: int = balance.passive_reroll_base_cost * int(pow(2.0, float(passive_rerolls_this_station)))
+	if locked:
+		cost = int(ceil(float(cost) * 1.5))
+	return cost
 
 
-func try_reroll_passive() -> bool:
-	if not spend_coins(get_passive_reroll_cost()):
+func try_reroll_passive(locked: bool = false) -> bool:
+	if card_fragment_bonus == "reroll":
+		card_fragment_bonus = ""
+		passive_rerolls_this_station += 1
+		save_game()
+		return true
+	if not spend_coins(get_passive_reroll_cost(locked)):
 		return false
 	passive_rerolls_this_station += 1
 	save_game()
 	return true
-
 
 func _recompute_bonuses() -> void:
 	multiplicador_forca = 1.0
@@ -1064,39 +1122,131 @@ func _recompute_bonuses() -> void:
 # Passivas e cartas de regra (level up)
 # =============================================================================
 
-func roll_passive_options(count: int = 3) -> Array[PassiveData]:
+## Sorteio único de cartas: cada slot rola raridade (pesos do balance,
+## pity e travas da Mítica) e depois a carta dentro da raridade.
+## `locked` é a carta travada no reroll: ela volta na oferta sem
+## consumir slot de pity nem contar como nova escolha.
+func roll_passive_options(count: int = 3, locked: PassiveData = null) -> Array[PassiveData]:
 	var options: Array[PassiveData] = []
-	var rule_pool: Array[PassiveData] = []
-	var percent_pool: Array[PassiveData] = []
-	for passive in passive_catalog:
-		if passive.tipo == "regra":
-			if not active_passives.has(passive.id):
-				rule_pool.append(passive)
-		else:
-			percent_pool.append(passive)
-	var want_rules: int = mini(rule_pool.size(), maxi(0, count - 1))
-	for _i in want_rules:
-		var picked: PassiveData = _pick_weighted(rule_pool)
+	var used_categories: Dictionary = {}
+	if locked != null:
+		options.append(locked)
+		if locked.tipo == "percentual":
+			used_categories[locked.categoria] = true
+	card_choices_this_station += 1
+	var force_rare: bool = card_fragment_bonus == "rara"
+	if force_rare:
+		card_fragment_bonus = ""
+	while options.size() < count:
+		var rarity: String = _roll_card_rarity(options)
+		if force_rare and options.size() == (1 if locked != null else 0):
+			rarity = "rara"
+		var picked: PassiveData = _pick_card_of_rarity(rarity, options, used_categories)
+		if picked == null:
+			# Pool da raridade esgotado: desce raridade até achar carta.
+			var idx: int = CARD_RARITIES.find(rarity)
+			while picked == null and idx > 0:
+				idx -= 1
+				picked = _pick_card_of_rarity(CARD_RARITIES[idx], options, used_categories)
 		if picked == null:
 			break
 		options.append(picked)
-		rule_pool.erase(picked)
-	if options.size() < count:
-		var picked_percent: PassiveData = _pick_weighted(percent_pool)
-		if picked_percent != null:
-			options.append(picked_percent)
-	while options.size() < count:
-		var remaining: Array[PassiveData] = []
-		for passive in passive_catalog:
-			if not options.has(passive):
-				remaining.append(passive)
-		if remaining.is_empty():
-			break
-		var picked_fill: PassiveData = _pick_weighted(remaining)
-		if picked_fill == null:
-			break
-		options.append(picked_fill)
+		if picked.tipo == "percentual":
+			used_categories[picked.categoria] = true
+		_register_card_offer(picked)
+	save_game()
 	return options
+
+
+## Rola a raridade de um slot respeitando pity e travas da Mítica.
+func _roll_card_rarity(current_options: Array[PassiveData]) -> String:
+	# Hard pity da Mítica (espera se estiver em cooldown/gate).
+	if card_pity_mythic >= balance.card_pity_mythic_hard_slots and _mythic_can_roll(current_options):
+		return "mitica"
+	if card_pity_legendary >= balance.card_pity_legendary_slots - 1:
+		return "lendaria"
+	if card_pity_epic >= balance.card_pity_epic_slots - 1:
+		return "epica"
+	var weights: Array[float] = []
+	var total: float = 0.0
+	for i in range(CARD_RARITIES.size()):
+		var weight: float = balance.card_rarity_weights[i] if i < balance.card_rarity_weights.size() else 0.0
+		if CARD_RARITIES[i] == "mitica":
+			if not _mythic_can_roll(current_options):
+				weight = 0.0
+			elif card_pity_mythic >= balance.card_pity_mythic_soft_slots:
+				# Soft pity: +0,25 p.p. a cada 50 slots além de 400.
+				var steps: int = int((card_pity_mythic - balance.card_pity_mythic_soft_slots) / 50)
+				weight += 0.25 * float(steps + 1)
+		weights.append(maxf(0.0, weight))
+		total += weights[i]
+	if total <= 0.0:
+		return "normal"
+	var roll: float = _passive_rng.randf() * total
+	for i in range(CARD_RARITIES.size()):
+		roll -= weights[i]
+		if roll <= 0.0:
+			var rarity: String = CARD_RARITIES[i]
+			# Mítica antes do gate de nível vira Lendária.
+			if rarity == "mitica" and conductor_level < balance.card_mythic_unlock_level:
+				return "lendaria"
+			return rarity
+	return "normal"
+
+
+## Travas da Mítica: gate de nível, cooldown, máx. 1 oferta/estação,
+## só nas 6 primeiras escolhas e 1 ativa por estação.
+func _mythic_can_roll(current_options: Array[PassiveData]) -> bool:
+	if conductor_level < balance.card_mythic_unlock_level:
+		return false
+	if mythic_cooldown_stations > 0 or mythic_offered_this_station:
+		return false
+	if card_choices_this_station > 6:
+		return false
+	for option in current_options:
+		if option.raridade == "mitica":
+			return false
+	for passive_id in active_passives.keys():
+		var active: PassiveData = passives_by_id.get(passive_id) as PassiveData
+		if active != null and active.raridade == "mitica":
+			return false
+	return true
+
+
+## Carta uniforme dentro da raridade (peso da carta), sem repetir carta
+## na oferta, sem regra já ativa e sem repetir categoria percentual.
+func _pick_card_of_rarity(rarity: String, options: Array[PassiveData], used_categories: Dictionary) -> PassiveData:
+	var pool: Array[PassiveData] = []
+	for passive in passive_catalog:
+		if passive.raridade != rarity or options.has(passive):
+			continue
+		if passive.tipo == "regra" and active_passives.has(passive.id):
+			continue
+		if passive.tipo == "percentual" and used_categories.has(passive.categoria):
+			continue
+		pool.append(passive)
+	if pool.is_empty():
+		return null
+	return _pick_weighted(pool)
+
+
+## Registra a oferta: álbum (vista) e contadores de pity por slot.
+## Pegar épica+ zera o pity dela e dos níveis abaixo; mítica idem.
+func _register_card_offer(passive: PassiveData) -> void:
+	if not card_album_seen.has(passive.id):
+		card_album_seen[passive.id] = true
+		card_album_changed.emit()
+	card_pity_epic += 1
+	card_pity_legendary += 1
+	card_pity_mythic += 1
+	var idx: int = CARD_RARITIES.find(passive.raridade)
+	if idx >= 2:
+		card_pity_epic = 0
+	if idx >= 3:
+		card_pity_legendary = 0
+	if idx >= 4:
+		card_pity_mythic = 0
+		mythic_offered_this_station = true
 
 
 func _pick_weighted(pool: Array[PassiveData]) -> PassiveData:
@@ -1120,13 +1270,127 @@ func apply_passive(passive: PassiveData) -> void:
 		return
 	if passive.tipo == "regra":
 		if active_passives.has(passive.id):
+			# Duplicata forçada vira Fragmentos em vez de carta morta.
+			add_card_fragments(10)
 			return
 		active_passives[passive.id] = 1
+		if passive.raridade == "mitica":
+			mythic_cooldown_stations = balance.card_mythic_cooldown_stations
 	else:
-		active_passives[passive.id] = int(active_passives.get(passive.id, 0)) + 1
+		var stacks: int = int(active_passives.get(passive.id, 0)) + 1
+		active_passives[passive.id] = stacks
+		if passive.raridade == "normal" and stacks > 5:
+			add_card_fragments(5)
+	if not card_album_chosen.has(passive.id):
+		card_album_chosen[passive.id] = true
+		card_album_changed.emit()
 	_recompute_bonuses()
 	passives_changed.emit()
+	save_game()
 
+
+# =============================================================================
+# Álbum de cartas, fragmentos e títulos
+# =============================================================================
+
+func add_card_fragments(amount: int) -> void:
+	if amount <= 0:
+		return
+	card_fragments += amount
+	card_album_changed.emit()
+
+
+## Troca fragmentos por reroll grátis ou carta Rara garantida na próxima
+## escolha (escolha do jogador no álbum).
+func redeem_card_fragments(bonus: String) -> bool:
+	if bonus != "reroll" and bonus != "rara":
+		return false
+	if card_fragments < balance.card_fragment_cost or not card_fragment_bonus.is_empty():
+		return false
+	card_fragments -= balance.card_fragment_cost
+	card_fragment_bonus = bonus
+	card_album_changed.emit()
+	save_game()
+	return true
+
+
+## Progresso do álbum por raridade: [escolhidas, total].
+func get_card_album_progress(rarity: String) -> Array[int]:
+	var chosen: int = 0
+	var total: int = 0
+	for passive in passive_catalog:
+		if passive.raridade != rarity:
+			continue
+		total += 1
+		if card_album_chosen.has(passive.id):
+			chosen += 1
+	return [chosen, total]
+
+
+## Título cosmético da coleção (sem poder).
+func get_card_album_title() -> String:
+	var mythic: Array[int] = get_card_album_progress("mitica")
+	if mythic[1] > 0 and mythic[0] >= mythic[1]:
+		return "Maquinista Mítico"
+	var titles: Dictionary = {
+		"lendaria": "Colecionador Lendário", "epica": "Colecionador Épico",
+		"rara": "Colecionador Raro", "normal": "Colecionador",
+	}
+	for rarity in ["lendaria", "epica", "rara", "normal"]:
+		var progress: Array[int] = get_card_album_progress(rarity)
+		if progress[1] > 0 and progress[0] >= progress[1]:
+			return str(titles[rarity])
+	return ""
+
+
+## Seed do RNG de cartas (testes de distribuição determinísticos).
+func seed_passive_rng(seed_value: int) -> void:
+	_passive_rng.seed = seed_value
+
+
+## Coração da Linha: clique custa 1 bilhete (se tiver).
+## Trem do Tempo: snapshot antes do end_station limpar as cartas.
+func capture_time_train_snapshot() -> Dictionary:
+	if not has_rule_card("regra_trem_tempo") or time_train_used:
+		return {}
+	return {"passives": active_passives.duplicate(), "level": level, "xp": xp}
+
+
+## Restaura cartas/nível para a estação repetida (bilhetes x0,5).
+func begin_time_train_repeat(snapshot: Dictionary) -> bool:
+	if snapshot.is_empty() or time_train_used:
+		return false
+	time_train_used = true
+	time_train_repeat_active = true
+	active_passives = (snapshot.get("passives", {}) as Dictionary).duplicate()
+	level = maxi(1, int(snapshot.get("level", 1)))
+	xp = maxi(0, int(snapshot.get("xp", 0)))
+	tickets = 0
+	_reset_card_station_state()
+	passive_rerolls_this_station = 0
+	_recompute_bonuses()
+	_emit_all()
+	return true
+
+
+## Nova sequência (voltar ao menu) libera o Trem do Tempo de novo.
+func reset_time_train_run() -> void:
+	time_train_used = false
+	time_train_repeat_active = false
+
+
+## Zera o estado de cartas da estação (escolhas/oferta de Mítica).
+func _reset_card_station_state() -> void:
+	card_choices_this_station = 0
+	mythic_offered_this_station = false
+
+
+func spend_tickets(amount: int) -> bool:
+	if amount <= 0 or tickets < amount:
+		return false
+	tickets -= amount
+	tickets_changed.emit(tickets)
+	return true
 
 # =============================================================================
 # Contratos, álbum, prestígio, meta e offline
@@ -1235,9 +1499,7 @@ func notify_contract_event(event_type: String, data: Variant) -> void:
 		return
 	if contracts.is_empty():
 		refresh_contracts_if_needed()
-		# Contratos recém-gerados não recebem o evento que os gerou:
-		# sem isso um gasto grande completava na hora um contrato
-		# "spend" recém-criado e creditava a recompensa no mesmo ato.
+	if contracts.is_empty():
 		return
 	var changed: bool = false
 	for i in range(contracts.size()):
@@ -1333,6 +1595,9 @@ func prestige() -> bool:
 	infinite_levels = {"forca": 0, "raio": 0, "tempo": 0, "valor": 0, "fluxo": 0}
 	recent_station_income.clear()
 	passive_rerolls_this_station = 0
+	_reset_card_station_state()
+	time_train_used = false
+	time_train_repeat_active = false
 	for skill_id in skill_paid_costs.keys().duplicate():
 		var paid_skill: SkillData = skills_by_id.get(skill_id) as SkillData
 		if paid_skill != null and paid_skill.tipo == "indicador":
@@ -1449,8 +1714,15 @@ func get_save_data() -> Dictionary:
 		"daily_contract_rerolled": daily_contract_rerolled,
 		"contract_seq": contract_seq,
 		"album_counts": album_counts.duplicate(),
+		"card_pity_epic": card_pity_epic,
+		"card_pity_legendary": card_pity_legendary,
+		"card_pity_mythic": card_pity_mythic,
+		"card_album_seen": card_album_seen.duplicate(),
+		"card_album_chosen": card_album_chosen.duplicate(),
+		"card_fragments": card_fragments,
+		"card_fragment_bonus": card_fragment_bonus,
+		"mythic_cooldown_stations": mythic_cooldown_stations,
 		"last_seen_at": last_seen_at,
-		"tutorial_done": tutorial_done,
 	}
 
 
@@ -1566,6 +1838,29 @@ func load_game() -> bool:
 	if raw_album is Dictionary:
 		for key in (raw_album as Dictionary).keys():
 			album_counts[str(key)] = maxi(0, int((raw_album as Dictionary)[key]))
+	# Cartas: save antigo começa pity zerado e álbum vazio (nada confiscado).
+	card_pity_epic = maxi(0, int(data.get("card_pity_epic", 0)))
+	card_pity_legendary = maxi(0, int(data.get("card_pity_legendary", 0)))
+	card_pity_mythic = maxi(0, int(data.get("card_pity_mythic", 0)))
+	card_album_seen.clear()
+	var raw_seen: Variant = data.get("card_album_seen", {})
+	if raw_seen is Dictionary:
+		for key in (raw_seen as Dictionary).keys():
+			if passives_by_id.has(str(key)):
+				card_album_seen[str(key)] = true
+	card_album_chosen.clear()
+	var raw_chosen: Variant = data.get("card_album_chosen", {})
+	if raw_chosen is Dictionary:
+		for key in (raw_chosen as Dictionary).keys():
+			if passives_by_id.has(str(key)):
+				card_album_chosen[str(key)] = true
+				card_album_seen[str(key)] = true
+	card_fragments = maxi(0, int(data.get("card_fragments", 0)))
+	card_fragment_bonus = str(data.get("card_fragment_bonus", ""))
+	if card_fragment_bonus != "reroll" and card_fragment_bonus != "rara":
+		card_fragment_bonus = ""
+	mythic_cooldown_stations = maxi(0, int(data.get("mythic_cooldown_stations", 0)))
+	_reset_card_station_state()
 	contracts.clear()
 	var raw_contracts: Variant = data.get("contracts", [])
 	if raw_contracts is Array:
@@ -1576,11 +1871,6 @@ func load_game() -> bool:
 	daily_contract_rerolled = bool(data.get("daily_contract_rerolled", false))
 	contract_seq = maxi(0, int(data.get("contract_seq", 0)))
 	last_seen_at = float(data.get("last_seen_at", Time.get_unix_time_from_system()))
-	# Save antigo sem o campo: quem já tem progresso não vê tutorial.
-	if data.has("tutorial_done"):
-		tutorial_done = bool(data.get("tutorial_done", false))
-	else:
-		tutorial_done = stations_completed > 0 or coins > 0 or not unlocked_skills.is_empty()
 	_recompute_bonuses()
 	var elapsed: float = Time.get_unix_time_from_system() - last_seen_at
 	if elapsed < 0.0:
@@ -1687,9 +1977,19 @@ func reset_progress() -> void:
 	daily_contract_rerolled = false
 	contract_seq = 0
 	album_counts.clear()
+	card_pity_epic = 0
+	card_pity_legendary = 0
+	card_pity_mythic = 0
+	card_album_seen.clear()
+	card_album_chosen.clear()
+	card_fragments = 0
+	card_fragment_bonus = ""
+	mythic_cooldown_stations = 0
+	_reset_card_station_state()
+	time_train_used = false
+	time_train_repeat_active = false
 	last_seen_at = Time.get_unix_time_from_system()
 	pending_offline_tickets = 0
-	tutorial_done = false
 	unlocked_skills.clear()
 	active_passives.clear()
 	_next_premiado_threshold = 20
