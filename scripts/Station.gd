@@ -16,15 +16,15 @@ signal passenger_entered_train
 signal combo_changed(stacks: int, bonus: float)
 
 const SEGMENTOS_ANEL: int = 64
-## Porta do trem parado na estação (o trem fica em 640,190, sprite 230×130).
-const PORTA_TREM: Vector2 = Vector2(640.0, 238.0)
+## Porta dupla do vagão parado na estação (trem em 640,190; dois carros 600×162).
+const PORTA_TREM: Vector2 = Vector2(440.0, 215.0)
 ## Teto de segurança da espera no fechamento: a caminhada mais longa dura
 ## 1,25 s, então 3 s só dispara se algo travar — nunca prende o jogador.
 const ESPERA_EMBARQUE_MAXIMA: float = 3.0
 
 @export var duracao: float = 12.0
 ## Área jogável em coordenadas globais da tela 1280×720: toda a largura
-## abaixo do trem (que ocupa até ~y=255). O topo em y=320 deixa espaço para
+## abaixo do trem (que ocupa até ~y=265). O topo em y=320 deixa espaço para
 ## a barra de HP do passageiro (-50 px) sem encostar no trem, e as margens
 ## laterais/inferior mantêm corpo e nome dentro da tela.
 @export var area_jogavel: Rect2 = Rect2(64.0, 320.0, 1152.0, 336.0)
@@ -262,6 +262,7 @@ func apply_passive_timers() -> void:
 ## chega, mas timer, spawn e cliques só ligam em begin_station().
 func prepare_station() -> void:
 	clear_passengers()
+	_update_station_label()
 	tempo_total = get_effective_duration()
 	_ativa = false
 	_preparada = true
@@ -293,6 +294,15 @@ func prepare_station() -> void:
 			var vip_data: PassengerData = GameManager.find_passenger_by_name("VIP Ultimate")
 			if vip_data != null:
 				_spawn_passenger_with_data(vip_data, false, false)
+
+
+func _update_station_label() -> void:
+	var label: Label = get_node_or_null("StationLabel") as Label
+	if label == null:
+		return
+	var station_number: int = maxi(1, GameManager.line_station)
+	var city_name: String = CityBackgrounds.get_city_name(station_number)
+	label.text = "ESTAÇÃO %d · %s" % [station_number, city_name.to_upper()]
 
 
 ## Libera o jogo quando o trem termina de chegar e para na estação.
@@ -654,7 +664,7 @@ func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
 	# Roda durante o sinal, antes de o passageiro montar o tween da caminhada.
 	var boarded: Passenger = passenger as Passenger
 	if boarded != null:
-		var door_offset: float = float(((_embarcando - 1) % 5) - 2) * 36.0
+		var door_offset: float = float(((_embarcando - 1) % 5) - 2) * 12.0
 		boarded.boarding_target = PORTA_TREM + Vector2(0.0 if boarded.is_boss else door_offset, 0.0)
 	var boarding_position: Vector2 = global_position
 	var boarded_passenger: Passenger = passenger as Passenger

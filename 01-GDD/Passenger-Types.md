@@ -12,7 +12,9 @@ Each passenger has:
 - `spawn_weight`: relative weight in weighted random selection inside its tier.
 - `tier`: passenger tier (1 = Comum, 2 = Regular, 3 = Premium, 4 = Elite, 5 = Lendário).
 - `cor`: fallback/particle color.
-- `sprite`: character texture from `assets/sprites/passengers/` (PNG).
+- `sprite`: idle character sheet from `assets/sprites/passengers/` (PNG, 100×100 frames).
+- `walk_sprite`: walk/boarding sheet (falls back to `sprite` when omitted).
+- `hurt_sprite`: damage sheet (optional; played once on non-lethal clicks).
 
 ## Passenger Tiers
 
@@ -80,14 +82,15 @@ Total spawn weight across all 25 passengers: **695**. The "Spawn Chance" column 
 
 ### Visuals
 
-- Every passenger has a color badge (circular `Polygon2D` body) and a pixel-art character sprite (`assets/sprites/passengers/*.png`).
-- Four character variants are used:
-  - `soldier_idle`: `comum`, `comum_veloz`, `comum_solteiro`, `comum_pacifico`, `estudante`, `peregrino`, `artista_plastico`
-  - `soldier_attack`: `viajante`, `turista`, `artista`, `empreendedor`, `digital_nomad`
-  - `orc_idle`: `forte`, `elite`, `trabalhador`, `negociador`, `empresario`, `celebridade`, `atleta`
-  - `orc_attack`: `lendario`, `gancho_principal`, `vip_ultimate`, `lenda_viva`, `high_roller`, `mega_sorte`
-- `PassengerData.sprite` accepts any Godot `Texture2D`; replace the texture path in the `.tres` (or `tools/gen_resources.py`) to use custom 2D character assets. See the README for recommended license-safe sources.
-- The character sprites are displayed with nearest filtering at `1.9x` scale; the colored body stays visible as a badge for each passenger type.
+- Every passenger has a color badge (circular `Polygon2D` body) and its own animated chibi character from CraftPix (9 packs × 3 palette variants = 27 characters; 25 used, 2 reserved). The mapping lives in `tools/build_passenger_sprites.gd`:
+  - Tier 1: `comum` Forest Ranger 1, `comum_veloz` Forest Ranger 2, `comum_solteiro` Forest Ranger 3, `estudante` Dark Oracle 1, `peregrino` Valkyrie 1.
+  - Tier 2: `viajante` Valkyrie 2, `comum_pacifico` Fallen Angel 1, `digital_nomad` Dark Oracle 2, `negociador` Dark Oracle 3, `trabalhador` Golem 1.
+  - Tier 3: `forte` Minotaur 1, `turista` Valkyrie 3, `empreendedor` Bloody Alchemist 1, `empresario` Golem 2, `atleta` Minotaur 2.
+  - Tier 4: `artista_plastico` Bloody Alchemist 2, `celebridade` Fallen Angel 2, `artista` Fallen Angel 3, `elite` Skeleton Crusader 1, `gancho_principal` Reaper Man 1.
+  - Tier 5: `vip_ultimate` Skeleton Crusader 2, `lendario` Skeleton Crusader 3, `lenda_viva` Minotaur 3, `high_roller` Reaper Man 2, `mega_sorte` Reaper Man 3.
+- Each character has three 100×100-frame horizontal sheets in `assets/sprites/passengers/`: `<id>_idle.png` (18 frames, 12 fps), `<id>_walk.png` (24 frames, 24 fps) and `<id>_hurt.png` (12 frames, 24 fps, one-shot on non-lethal clicks). They are generated from the CraftPix PNG sequences in `temp/` by `tools/build_passenger_sprites.gd`.
+- `Passenger.gd` plays idle while waiting, walk while wandering/boarding, and hurt on damage before returning to idle/walk; `reduce animations` freezes on idle frame 0. Without a sprite the passenger falls back to the colored body badge + procedural feet.
+- `PassengerData` accepts any Godot `Texture2D` in `sprite`, `walk_sprite` and `hurt_sprite`; see the README for replacing them. Current chibi sprites use linear filtering at `1.0x` scale; the colored body stays behind as a badge.
 
 ## Spawning Rules
 

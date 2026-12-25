@@ -36,6 +36,7 @@ func _run_all() -> void:
 	GameManager.reset_progress()
 
 	_test_catalog_and_data()
+	_test_city_backgrounds()
 	_test_economy_combat_scaling()
 	_test_conductor()
 	_test_tree_v3_gates_and_rules()
@@ -83,9 +84,17 @@ func _test_catalog_and_data() -> void:
 	_check(linha_regular.custo == 300 and linha_regular.nivel_requisito == 5 and linha_regular.fundacao_requisito == 6, "Linha Regular: custo 300, Nv 5, fundação 6")
 	_check(GameManager.passenger_catalog.size() == 25, "catálogo de passageiros tem 25 tipos")
 	var tier_counts: Dictionary = {}
+	var unique_sprites: Dictionary = {}
+	var all_animated: bool = true
 	for passenger in GameManager.passenger_catalog:
 		tier_counts[passenger.tier] = int(tier_counts.get(passenger.tier, 0)) + 1
+		if passenger.sprite != null:
+			unique_sprites[passenger.sprite.resource_path] = true
+		if passenger.walk_sprite == null or passenger.hurt_sprite == null:
+			all_animated = false
 	_check(tier_counts.size() == 5 and tier_counts.get(1, 0) == 5 and tier_counts.get(5, 0) == 5, "25 passageiros em 5 tiers de 5")
+	_check(unique_sprites.size() == 25, "25 passageiros com sprites únicos")
+	_check(all_animated, "passageiros com folhas idle, walk e hurt")
 	_check(GameManager.passive_catalog.size() == 50, "catálogo tem 50 cartas (29 percentuais + 21 de regra)")
 	var rule_cards: int = 0
 	var rarity_counts: Dictionary = {}
@@ -100,6 +109,28 @@ func _test_catalog_and_data() -> void:
 	_check(GameManager.get_min_spawn_interval() == 0.4, "intervalo mínimo de spawn = 0.4")
 	_check(GameManager.get_min_station_duration() == 3.0, "duração mínima de estação = 3s")
 	_check(is_equal_approx(GameManager.ticket_value, 5.0), "ticket_value inicial = 5")
+
+
+func _test_city_backgrounds() -> void:
+	print("== Fundos de cidade ==")
+	GameManager.reset_progress()
+	_check(CityBackgrounds.get_city_count() == 4, "4 fundos de cidade CraftPix")
+	var unique_textures: Dictionary = {}
+	for i in CityBackgrounds.get_city_count():
+		var texture: Texture2D = CityBackgrounds.CITY_TEXTURES[i]
+		if texture != null:
+			unique_textures[texture.resource_path] = true
+	_check(unique_textures.size() == 4, "fundos de cidade são texturas distintas")
+	_check(CityBackgrounds.STATIONS_PER_CITY == 5, "cada cidade dura 5 estações")
+	_check(CityBackgrounds.get_city_index(1) == 0 and CityBackgrounds.get_city_index(5) == 0, "estações 1-5 usam a cidade 1")
+	_check(CityBackgrounds.get_city_index(6) == 1 and CityBackgrounds.get_city_index(10) == 1, "estações 6-10 usam a cidade 2")
+	_check(CityBackgrounds.get_city_index(11) == 2 and CityBackgrounds.get_city_index(15) == 2, "estações 11-15 usam a cidade 3")
+	_check(CityBackgrounds.get_city_index(16) == 3 and CityBackgrounds.get_city_index(20) == 3, "estações 16-20 usam a cidade 4")
+	_check(CityBackgrounds.get_city_index(21) == 0, "ciclo de cidades recomeça na estação 21")
+	_check(CityBackgrounds.get_station_in_city(1) == 1 and CityBackgrounds.get_station_in_city(6) == 1 and CityBackgrounds.get_station_in_city(10) == 5, "estação dentro da cidade é reiniciada a cada troca")
+	_check(CityBackgrounds.get_city_name(1) != CityBackgrounds.get_city_name(6) \
+		and CityBackgrounds.get_city_name(6) != CityBackgrounds.get_city_name(11) \
+		and CityBackgrounds.get_city_name(11) != CityBackgrounds.get_city_name(16), "cidades têm nomes distintos")
 
 
 func _test_economy_combat_scaling() -> void:
@@ -819,6 +850,10 @@ func _test_main_scene_integration() -> void:
 	var tier_unlock: TierUnlock = main.get_node("TierUnlock") as TierUnlock
 	var offline_collection: OfflineCollection = main.get_node("OfflineCollection") as OfflineCollection
 	_check(station != null and hud != null and skill_tree != null and train != null and main_menu != null and passive_choice != null and station_summary != null and tier_unlock != null and offline_collection != null, "Main instancia todos os nós")
+	var station_background: StationBackground = main.get_node_or_null("StationBackground") as StationBackground
+	_check(station_background != null and station_background.layer < 0, "fundo da estação fica atrás do trem e dos passageiros")
+	_check(station_background != null and station_background.get_current_texture() == CityBackgrounds.get_texture(1), "estação 1 usa o fundo da cidade 1")
+	_check((station.get_node("Platform") as Polygon2D).color.a < 0.85, "plataforma translúcida deixa a cidade aparecer")
 	_check(main_menu.visible == true and station.visible == false and hud.visible == false and train.visible == false, "menu principal aparece primeiro")
 	_check(skill_tree.visible == false, "SkillTree começa oculta")
 	_check(station.get_active_passenger_count() == 0, "nenhum passageiro antes de iniciar")
@@ -871,6 +906,7 @@ func _test_main_scene_integration() -> void:
 	menu_start_button.pressed.emit()
 	await get_tree().process_frame
 	_check(main_menu.visible == false and station.visible == true and hud.visible == true, "Iniciar Jogo abre estação/HUD")
+	_check((station.get_node("StationLabel") as Label).text.contains("ESTAÇÃO 1") and (station.get_node("StationLabel") as Label).text.contains(CityBackgrounds.get_city_name(1).to_upper()), "rótulo da estação mostra número e cidade")
 	_check(train.visible == true and train.z_index == 100, "trem aparece acima de tudo chegando")
 	_check(train.position.x < main.TRAIN_TOP_POSITION.x, "trem chega pela esquerda")
 	_check(station.get_active_passenger_count() == 5, "passageiros esperam na plataforma (5)")
@@ -950,6 +986,8 @@ func _test_main_scene_integration() -> void:
 			(child as Passenger).global_position = Vector2(other_x, 650.0)
 			other_x += 24.0
 	_check(passenger._sprite.texture != null and passenger._sprite.visible and passenger._body.visible, "passageiro com sprite e badge")
+	_check(passenger._sprite.hframes == 18 and passenger._sprite.vframes == 1, "passageiro usa folha idle animada (18 quadros)")
+	_check(not passenger._foot_left.visible and not passenger._foot_right.visible, "pés procedurais ocultos com sprite animado")
 	_check(is_equal_approx(passenger.hp_max, GameManager.get_passenger_hp_max(passenger.data.cliques_base)), "HP máximo = cliques_base x10 escalado")
 	_check(is_equal_approx(passenger.hp_atual, passenger.hp_max), "HP começa cheio")
 	var bilhetes_do_passageiro: int = passenger.bilhetes_recompensa
@@ -966,6 +1004,7 @@ func _test_main_scene_integration() -> void:
 	var distance_before: float = passenger.global_position.distance_to(click_pos)
 	station.process_click_at(click_pos)
 	_check(is_equal_approx(passenger.hp_atual, hp_before_click - GameManager.get_click_damage()), "clique aplica dano contínuo (Força 1.25)")
+	_check(passenger._anim_state == "hurt" and passenger._sprite.hframes == 12, "clique dispara animação de dano")
 	_check(station.get_combo_stacks() == 1 and is_equal_approx(station.get_combo_bonus(), 0.02) and combo_label.text.begins_with("Combo: +2%"), "combo +2% e HUD atualizado")
 	_check(passenger.global_position.distance_to(click_pos) < distance_before, "knockback agrupa passageiro")
 	var damage_label_found: bool = false
@@ -977,14 +1016,23 @@ func _test_main_scene_integration() -> void:
 	_check(passenger.get_node_or_null("Visual/HpLabel") == null and passenger.get_node_or_null("Visual/HpBar") == null, "personagem sem label/barra de HP")
 	_check((passenger.get_node("Visual/NameLabel") as Label).text != "", "personagem mantém o nome")
 	_check(train.get_node_or_null("Smoke") != null and (train.get_node("Smoke") as CPUParticles2D).emitting, "trem com fumacinha (partículas)")
-	_check(train.get_node_or_null("DoorLeft") != null and train.get_node_or_null("DoorRight") != null, "trem com portas deslizantes")
+	var door_double: Sprite2D = train.get_node_or_null("Art/DoorDouble") as Sprite2D
+	var door_single: Sprite2D = train.get_node_or_null("Art/DoorSingle") as Sprite2D
+	_check(door_double != null and door_single != null and door_double.hframes == 6 and door_single.hframes == 6, "trem com portas animadas em 6 quadros")
+	_check(train.get_node_or_null("Art/Carriage") != null and train.get_node_or_null("Art/Locomotive") != null, "trem com vagão e locomotiva")
 	train.open_doors()
 	await get_tree().create_timer(0.5).timeout
-	_check(train.are_doors_open() and (train.get_node("DoorLeft") as Polygon2D).position.x < -20.0, "portas abrem animadas")
+	_check(train.are_doors_open() and door_double.frame == 5 and door_single.frame == 5, "portas abrem animadas")
 	train.close_doors()
 	await get_tree().create_timer(0.5).timeout
-	_check(not train.are_doors_open() and is_equal_approx((train.get_node("DoorLeft") as Polygon2D).position.x, 0.0), "portas fecham animadas")
+	_check(not train.are_doors_open() and door_double.frame == 0 and door_single.frame == 0, "portas fecham animadas")
 	_check(main_menu.get_node_or_null("Root/AnimatedBackground") != null, "menu com fundo animado")
+	var menu_bg: MenuBackground = main_menu.get_node_or_null("Root/AnimatedBackground") as MenuBackground
+	_check(menu_bg != null and MenuBackground.CARRIAGE_TEXTURE != null \
+		and MenuBackground.LOCOMOTIVE_TEXTURE != null \
+		and MenuBackground.DOOR_DOUBLE_TEXTURE != null \
+		and MenuBackground.DOOR_SINGLE_TEXTURE != null, "menu usa trem CraftPix com portas animadas")
+	_check(menu_bg != null and menu_bg.get_background_texture() != null, "menu usa fundo de cidade CraftPix")
 	_check((main_menu.get_node("Root/Center/Panel") as PanelContainer).custom_minimum_size.x >= 700.0, "menu maior (painel responsivo)")
 	station.process_click_at(miss_click)
 	_check(station.get_combo_stacks() == 0 and combo_label.text.begins_with("Combo: +0%"), "clique vazio zera combo")
@@ -1001,6 +1049,7 @@ func _test_main_scene_integration() -> void:
 		station.process_click_at(passenger.global_position)
 		guard += 1
 	_check(passenger.is_boarding() and not passenger.is_queued_for_deletion(), "ao zerar HP ele caminha ao trem (não some na hora)")
+	_check(passenger._anim_state == "walk" and passenger._sprite.hframes == 24, "embarque usa animação de caminhada")
 	_check(station.get_boarding_count() == 1, "um passageiro embarcando")
 	_check(GameManager.tickets == tickets_before + bilhetes_do_passageiro, "bilhete ganho no clique, antes de entrar")
 	_check(GameManager.xp == xp_before + bilhetes_do_passageiro * 10, "embarque concede 10 XP por bilhete")
@@ -1131,9 +1180,13 @@ func _test_station_end_and_summary() -> void:
 	var unlocked_before: int = GameManager.unlocked_skills.size()
 	var summary_next_button: Button = station_summary.get_node("Root/Center/Panel/Margin/VBox/Buttons/NextStationButton") as Button
 	station.duracao = 12.0
+	GameManager.line_station = 6
 	summary_next_button.pressed.emit()
 	await get_tree().process_frame
 	_check(station_summary.visible == false and main_menu.visible == false, "Próxima Estação continua sem menu")
+	var next_station_background: StationBackground = main.get_node("StationBackground") as StationBackground
+	_check(next_station_background.get_current_texture() == CityBackgrounds.get_texture(6), "nova estação aplica o fundo da cidade 2")
+	_check((station.get_node("StationLabel") as Label).text.contains("ESTAÇÃO 6") and (station.get_node("StationLabel") as Label).text.contains(CityBackgrounds.get_city_name(6).to_upper()), "nova estação atualiza número e cidade no rótulo")
 	_check(station.get_active_passenger_count() == 4, "nova estação: 4 passageiros esperando o trem")
 	_check(station.is_active() == false, "nova estação também espera a chegada")
 	_check(GameManager.coins == coins_after_run and GameManager.unlocked_skills.size() == unlocked_before, "progresso preservado")

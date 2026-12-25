@@ -214,3 +214,64 @@ The complete Sprint 1 structure was implemented with 7 main files:
 - Validation: smoke 437 checks, 0 failures (isolated HOME); sim 3 clicks/s
   60 stations: offers Normal 64.3% / Rara 23.7% / Épica 8.6% / Lendária
   3.2% / Mítica 0.15%, chosen-card power avg 61.9.
+
+## CraftPix Metro Train Assets and Animated Doors (2026-12-25)
+
+- Replaced the old single-sprite train with CraftPix metro pack assets copied
+  to `assets/sprites/`: carriage module `train_carriage.png`, locomotive module
+  `train_locomotive.png`, and 6-frame door sheets `train_door_double.png`
+  (Door1) and `train_door_single.png` (Door2).
+- `Train.tscn` now composes a two-car train (600×162 at 2× nearest); the double
+  doors on the carriage and single door on the locomotive animate in sync via
+  `Train.gd` (`DoorDouble`/`DoorSingle` frames 0–5).
+- Boarding target moved to the carriage double door (`Station.PORTA_TREM` and
+  `Passenger.boarding_target` = `(440, 215)`), with narrower queue spread to
+  stay inside the door; removed the old polygon doors and `train.png`.
+- Applied the same CraftPix assets to the main-menu animated background
+  (`MenuBackground.gd`), replacing the procedural rectangle train: the
+  two-car train now crosses the rails with both doors cycling 0–5 frames.
+- Added CraftPix credits in `CREDITS.md`; smoke tests updated for the animated
+  doors, two-car setup, and menu train: 439 checks, 0 failures.
+
+## CraftPix Chibi Passenger Sprites and Animations (2026-12-25)
+
+- Replaced the old 4-variant glyph sheets (Soldier & Orc pack, now marked
+  `NOT USE` in `temp/`) with 25 unique chibi characters from 9 CraftPix packs
+  (`Golems`, `Reaper Man`, `Fallen Angel`, `Skeleton Crusader`, `Valkyrie`,
+  `Minotaur`, `Forest Ranger`, `Dark Oracle`, `Bloody Alchemist`, 3 palette
+  variants each; 2 variants reserved).
+- Added `tools/build_passenger_sprites.gd` to compose three 100×100-frame
+  horizontal sheets per passenger from the packs' 900×900 PNG sequences:
+  `<id>_idle.png` (18 frames), `<id>_walk.png` (24 frames) and
+  `<id>_hurt.png` (12 frames), cropped and downscaled with Lanczos.
+- `PassengerData` now exposes `sprite` (idle), `walk_sprite` and
+  `hurt_sprite`; `tools/gen_resources.py` references all three per passenger.
+- `Passenger.gd` plays idle while waiting, walk while wandering/boarding and
+  a one-shot hurt animation on non-lethal clicks, freezing on idle frame 0
+  with reduce animations; procedural feet are hidden when a sprite exists.
+  Sprites are displayed at 1.0× with linear filtering (smooth chibi art).
+- Updated credits/docs; smoke tests now verify 25 unique sprites, all three
+  animation sheets, and the idle/hurt/walk state transitions: 445 checks,
+  0 failures.
+
+## CraftPix Futuristic City Backgrounds and Rotating Stations (2026-12-25)
+
+- Added the 4 full-size (2304×1296) backdrops from CraftPix *Free Futuristic
+  City Pixel Art Backgrounds* to `assets/sprites/backgrounds/city_1.png`–
+  `city_4.png`.
+- Added `scripts/CityBackgrounds.gd`: static catalog with the 4 textures,
+  city names (`Distrito Neon`, `Vila Synth`, `Torre Ciano`, `Subúrbio Âmbar`)
+  and `STATIONS_PER_CITY = 5`; stations 1–5 use city 1, 6–10 city 2, 11–15
+  city 3, 16–20 city 4, then the cycle repeats (configurable by one constant).
+- Added `scripts/StationBackground.gd` + `StationBackground` CanvasLayer in
+  `Main.tscn` (layer -10) drawing the city cover-fit behind the platform with
+  a subtle dark tint. `Station.tscn` platform is now translucent (alpha 0.66)
+  so the city shows through, and `Station.prepare_station()` updates the
+  station label to `ESTAÇÃO N · CITY`.
+- `Main.gd` applies the current `line_station` background on station start
+  and on time-train repeats; `MenuBackground.gd` now draws the next station's
+  city backdrop behind the CraftPix train/rails (with `MainMenu.refresh()`
+  redrawing it when progress changes).
+- Updated credits/docs; smoke tests cover the city cycle, distinct textures,
+  layer/platform/label/menu wiring and the station 6 city switch: 462 checks,
+  0 failures.

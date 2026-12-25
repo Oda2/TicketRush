@@ -1,7 +1,9 @@
-[gd_resource type="Resource" script_class="PassengerData" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="PassengerData" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/PassengerData.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/sprites/passengers/orc_idle.png" id="2_sprite"]
+[ext_resource type="Texture2D" path="res://assets/sprites/passengers/elite_idle.png" id="2_sprite"]
+[ext_resource type="Texture2D" path="res://assets/sprites/passengers/elite_walk.png" id="3_walk"]
+[ext_resource type="Texture2D" path="res://assets/sprites/passengers/elite_hurt.png" id="4_hurt"]
 
 [resource]
 script = ExtResource("1_script")
@@ -12,3 +14,5 @@ spawn_weight = 10.0
 tier = 4
 cor = Color(0.608, 0.349, 0.714, 1)
 sprite = ExtResource("2_sprite")
+walk_sprite = ExtResource("3_walk")
+hurt_sprite = ExtResource("4_hurt")
