@@ -20,7 +20,6 @@ polygon = PackedVector2Array(34.0, 0.0, 33.1, 7.6, 30.6, 14.8, 26.6, 21.2, 21.2,
 [node name="Sprite" type="Sprite2D" parent="Visual"]
 visible = false
 texture_filter = 1
-scale = Vector2(1.9, 1.9)
 
 [node name="FootLeft" type="Polygon2D" parent="Visual"]
 position = Vector2(-13, 37)

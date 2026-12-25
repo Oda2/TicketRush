@@ -15,5 +15,9 @@ extends Resource
 @export_range(1, 5, 1) var tier: int = 1
 ## Cor principal (usada no corpo fallback e nas partículas).
 @export var cor: Color = Color.WHITE
-## Sprite opcional. Se nulo, o passageiro usa o corpo circular colorido.
+## Folha idle opcional. Se nula, o passageiro usa o corpo circular colorido.
 @export var sprite: Texture2D
+## Folha de caminhada/embarque opcional (usa `sprite` como fallback).
+@export var walk_sprite: Texture2D
+## Folha de dano opcional (sem fallback: sem ela, o dano não troca a animação).
+@export var hurt_sprite: Texture2D

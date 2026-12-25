@@ -51,7 +51,7 @@
 
 ### `scripts/PassengerData.gd` (`PassengerData extends Resource`)
 
-- `@export`: `nome`, `cliques_base`, `bilhetes`, `spawn_weight`, `tier`, `cor`, `sprite`.
+- `@export`: `nome`, `cliques_base`, `bilhetes`, `spawn_weight`, `tier`, `cor`, `sprite` (idle sheet), `walk_sprite` (walk/boarding sheet), `hurt_sprite` (damage sheet).
 
 ### `scripts/SkillData.gd` (`SkillData extends Resource`)
 
@@ -98,10 +98,10 @@
 - Signals: `passenger_boarded(bilhetes)`.
 - Flags: `is_boss`, `is_golden`, `is_shiny`.
 - `_ready()` computes `hp_max = GameManager.get_passenger_hp_max(cliques_base)` (including rule HP modifiers), `bilhetes_recompensa = GameManager.get_ticket_reward(data.bilhetes)`; rolls shiny for non-boss/non-golden (`< get_shiny_chance()`); applies shiny ×5 and golden ×10; boss HP ×20, tickets ×5, scale 1.35×, `BOSS` prefix; applies visuals/colors/names.
-- `receber_dano(dano, is_crit)` subtracts continuous damage, spawns floating label (`CRIT N` gold for crits), plays scale/particle feedback, refreshes HP bar/label, boards at 0 HP (`_entrar_no_trem` emits signal, disables input, frees).
+- `receber_dano(dano, is_crit)` subtracts continuous damage, plays click feedback, triggers `_play_hurt_animation()` when HP remains, refreshes HP display, boards at 0 HP (`_entrar_no_trem` emits signal, disables input, switches to walk, frees).
 - `aplicar_knockback(world_position, intensidade)` pulls passenger toward click center (`min(distance × 0.35, intensidade)`).
-- `_process(delta)` runs idle bob and `regra_ima_passageiros` drift toward viewport center (14 px/s).
-- `_apply_data()` sets body color, sprite (nearest filtering 1.9×), fallback body badge, name/color.
+- `_process(delta)` runs the sprite state machine (`_advance_sprite_animation`: idle 12 fps / walk 24 fps while boarding or `_walking` / hurt 24 fps one-shot, frozen on idle frame 0 with reduce animations), idle bob, and `regra_ima_passageiros` drift toward viewport center (14 px/s).
+- `_apply_data()` sets body color, idle/walk/hurt sheets (horizontal hframes from texture width / 100; linear filtering 1.0×), hides procedural feet when a sprite exists, fallback body badge, name/color.
 - `receber_clique()` compatibility wrapper using `GameManager.get_click_damage()`.
 - Input is centralized in `Station`.
 
@@ -185,9 +185,9 @@ Run with:
 godot --headless --path . res://tests/SmokeTest.tscn
 ```
 
-Coverage (**317 checks, 0 failures**, isolated save path `user://smoke_test_save.json`):
+Coverage (**445 checks, 0 failures**, isolated save path `user://smoke_test_save.json`):
 
-- **Catalog/data**: 109 skill nodes (75 indicators + 4 line + 30 rule), category order `forca/raio/tempo/valor/fluxo`, indicator rank 10, line/branch/capstone presence, formula prices (Força I 20, Raio I 25, Linha Regular 300/Nv5/fundação6), staggered gates, mastery XV, contract/offline caps, reroll, infinite all indicators, coin sinks, migration, 25 passengers in 5 tiers of 5, 36 passives (12 rule cards), rarities, minimum spawn interval/duration, base ticket value.
+- **Catalog/data**: 109 skill nodes (75 indicators + 4 line + 30 rule), category order `forca/raio/tempo/valor/fluxo`, indicator rank 10, line/branch/capstone presence, formula prices (Força I 20, Raio I 25, Linha Regular 300/Nv5/fundação6), staggered gates, mastery XV, contract/offline caps, reroll, infinite all indicators, coin sinks, migration, 25 passengers in 5 tiers of 5 with 25 unique sprites and idle/walk/hurt sheets, 36 passives (12 rule cards), rarities, minimum spawn interval/duration, base ticket value.
 - **Economy/combat/scaling**: tickets/coins/spend, XP/levels without XP category, click needs, HP scale ×10, base damage 10, crit 5% ×3, splash 50%, combo +2%/25, ×1.04 HP/×1.01 rewards.
 - **Conductor**: starts Nv.1/cap20, curve requirement, level up, even-level point, cap at 20 (10 points).
 - **Tree v3 gates/rules/respec**: no coins denial, Força I cost/effect, level lock then foundation lock, Raio/Fluxo effects, foundation release, multiplicative ranks, breakpoints, rule branch purchases (Punho I–VI + Terremoto), stats/crit/knockback/splash effects, capstone exclusivity, line node boss/level/foundation/coins requirements, pending tier unlock modal queue, free first respec (100%) and paid second respec (90%), rule/line preservation, infinite upgrade cost progression/effect.
@@ -197,12 +197,13 @@ Coverage (**317 checks, 0 failures**, isolated save path `user://smoke_test_save
 - **Line/boss rules**: station 10 boss, loss back 5 + record kept + no tier unlock, win records boss + advances, tier only via line purchase.
 - **Rule cards/splash**: 3 distinct options, ≤1 percentage + ≥2 rules, rule applies once/no stack/removed from pool, Trem Expresso ×2 tickets, Plataforma Lotada HP +30%, Mão Pesada knockback ×3/splash 100%, Bilhete Premiado level bonus, real Station overkill splash 50% on neighbor without recursion.
 - **Contracts/prestige/album/offline**: locked before Nv4, 3 active incl. daily, no locked tier requested, daily reroll once, completion pays coins+Seals+Conductor XP and replaces slot; generated contracts carry `recompensa_xp`; album/shiny locked before Nv8 and unlocked at Nv8; album counts/milestone bonus/complete+1.5; shiny forced ×5 tickets at Nv8; offline conductors required, 0/negative elapsed, 1h/8h/24h cap, collect converts to coins and clears; load from old timestamp creates pending; prestige requirement/reward/reset/keeps/cap+5/points/re-ramp and resets `respec_free_used`; meta renda/pontos/offline purchases and effects, meta pontos persists through another prestige.
-- **Main integration**: menu-first flow, labels (Moedas/Condutor/Estações/Selos, contracts locked Nv4, album button locked at Nv8), skills tree opens/pauses, 78 nodes, Passageiros section first at top with silhouettes label, line tooltip `% bilhetes/passageiro` + `???`, tooltip breakpoints/payback, purchase raio_1 and foundation updates, close resumes, forca_1/fluxo_1 effects, radii/initial wave, start run (12 s base duration), train z/entrance, passenger bounds/sprite/HP, empty click/miss combo, damage, combo HUD, knockback, floating number, crit ×3, boarding tickets/XP/HUD, level-up passive choice (3 cards, pause, selection, bonuses, HUD), passives radius/time effects; station end summary, coin conversion, counters, save v3 fields, Conductor XP, hidden elements, train hidden, summary labels, next station resets run/preserves progress; boss flow (boss stats/kill, boss record/line advance/no auto tier, line purchase unlock, TierUnlock modal content/continue, album auto-opens highlighting new tier at Nv9 in test); menu reset confirmation wipes everything and deletes save.
+- **Main integration**: menu-first flow, labels (Moedas/Condutor/Estações/Selos, contracts locked Nv4, album button locked at Nv8), skills tree opens/pauses, 78 nodes, Passageiros section first at top with silhouettes label, line tooltip `% bilhetes/passageiro` + `???`, tooltip breakpoints/payback, purchase raio_1 and foundation updates, close resumes, forca_1/fluxo_1 effects, radii/initial wave, start run (12 s base duration), train z/entrance, passenger bounds/sprite/badge/HP, idle 18-frame sheet + hidden procedural feet, empty click/miss combo, damage, hurt 12-frame animation, combo HUD, knockback, floating number, crit ×3, boarding tickets/XP/HUD, walk 24-frame boarding animation, level-up passive choice (3 cards, pause, selection, bonuses, HUD), passives radius/time effects; station end summary, coin conversion, counters, save v3 fields, Conductor XP, hidden elements, train hidden, summary labels, next station resets run/preserves progress; boss flow (boss stats/kill, boss record/line advance/no auto tier, line purchase unlock, TierUnlock modal content/continue, album auto-opens highlighting new tier at Nv9 in test); menu reset confirmation wipes everything and deletes save.
 
 ## Tools
 
-- `tools/gen_resources.py`: regenerates `resources/balance.tres` (all v3 coefficients), 25 passenger resources (with `PASSENGER_SPRITES` and `PASSENGER_TIERS`), 78 skill resources (5×10 indicators with price/foundation/level/payback; 4 line nodes; 24 rule nodes with prerequisites and exclusive groups), and 36 passive resources (24 percentage + 12 rule cards). Removes stale skill `.tres` files before generating.
-- `tools/gen_assets.py`: regenerates skill/indicator SVG icons (including `skill_fluxo.svg`), legacy passenger SVGs, and WAV audio files. Character and train PNGs live in `assets/sprites/`.
+- `tools/gen_resources.py`: regenerates `resources/balance.tres` (all v3 coefficients), 25 passenger resources (referencing `<id>_{idle,walk,hurt}.png` and `PASSENGER_TIERS`), 78 skill resources (5×10 indicators with price/foundation/level/payback; 4 line nodes; 24 rule nodes with prerequisites and exclusive groups), and 36 passive resources (24 percentage + 12 rule cards). Removes stale skill `.tres` files before generating.
+- `tools/build_passenger_sprites.gd`: Godot headless generator that builds the 25×3 passenger sheets (`<id>_idle.png` 18 frames, `<id>_walk.png` 24, `<id>_hurt.png` 12; 100×100 frames, square crop from 900×900) from the CraftPix chibi packs in `temp/` (ignored by Git), mapping each passenger to a unique character variant.
+- `tools/gen_assets.py`: regenerates skill/indicator SVG icons (including `skill_fluxo.svg`), legacy passenger SVGs, and WAV audio files. Passenger animation sheets and train PNGs live in `assets/sprites/`.
 - `scripts/sim.py`: Python balance simulation reading the real resources; models continuous HP/damage, 12 s base station timing, crit, combo, knockback, splash, Terremoto/Executor, 24 percentage passives + 12 rule cards, branch rules/capstones, auto conductors, golden/VIP/shiny, contracts + Conductor XP, tier mix/ramp/re-ramp, bosses/line, Conductor curve/points, indicators/ranks/foundation/line nodes, infinite upgrade, prestige/Seals/meta, album milestones, offline calculation, and acceptance metrics (boss/level-cap/prestige times, cycle 2 ratio, income drop, boarded %, ranks, payback); `--prestiges` default 1; scenarios `atual`, `custos_2x`, `ajuste`.
 
 ## Engine and CI Notes

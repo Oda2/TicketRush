@@ -4,13 +4,19 @@ extends Area2D
 ## Recebe PassengerData no _ready().
 ## HP contínuo (cliques_base × hp_scale), crítico, knockback e embarque no
 ## trem ao zerar o HP. Visual limpo: só imagem + nome (sem número/barra de HP),
-## andando pela plataforma enquanto espera.
+## andando pela plataforma enquanto espera. Cada personagem tem folhas de
+## animação de idle, caminhada e dano (quadros de 100×100).
 
 ## Emitido no clique que zera o HP: o bilhete é ganho na hora, antes da
 ## animação de caminhar até o trem (a economia não espera a animação).
 signal passenger_boarded(bilhetes: int)
 ## Emitido quando a animação de embarque termina e ele some na porta do trem.
 signal boarding_finished
+
+const FRAME_SIZE: int = 100
+const IDLE_FPS: float = 12.0
+const WALK_FPS: float = 24.0
+const HURT_FPS: float = 24.0
 
 ## Dados deste passageiro (definidos pela Station antes de entrar na árvore).
 @export var data: PassengerData
@@ -42,6 +48,11 @@ var _anchor: Vector2 = Vector2.ZERO
 var _walk_target: Vector2 = Vector2.ZERO
 var _walk_pause: float = 0.0
 var _walking: bool = false
+var _idle_texture: Texture2D
+var _walk_texture: Texture2D
+var _hurt_texture: Texture2D
+var _anim_state: String = "idle"
+var _anim_time: float = 0.0
 
 @onready var _visual: Node2D = $Visual
 @onready var _body: Polygon2D = $Visual/Body
@@ -101,6 +112,7 @@ func _process(delta: float) -> void:
 		return
 	_idle_time += delta
 	if _boarding:
+		_advance_sprite_animation(delta, true)
 		if Settings.reduce_animations:
 			_visual.position.y = 0.0
 			_visual.rotation = 0.0
@@ -112,11 +124,13 @@ func _process(delta: float) -> void:
 		_animate_feet(step, 7.0)
 		return
 	if Settings.reduce_animations:
+		_advance_sprite_animation(delta, false)
 		_visual.position.y = 0.0
 		_visual.rotation = 0.0
 		_animate_feet(0.0, 0.0)
 		return
 	_update_wander(delta)
+	_advance_sprite_animation(delta, false)
 	var speed_factor: float = 9.0 if _walking else 2.4
 	var bob: float = sin(_idle_time * speed_factor + _idle_phase)
 	_visual.position.y = -absf(bob) * (4.0 if _walking else 2.0)
@@ -159,14 +173,77 @@ func _animate_feet(step: float, amplitude: float) -> void:
 		_foot_right.position = Vector2(13.0 - step * amplitude, 37.0 - maxf(0.0, -step) * 4.0)
 
 
+## Avança a animação do personagem: idle em pé, walk andando/embarcando e
+## hurt (uma vez, até o fim da folha) ao levar dano.
+func _advance_sprite_animation(delta: float, boarding: bool) -> void:
+	if _sprite == null or _sprite.texture == null:
+		return
+	if Settings.reduce_animations:
+		if _anim_state != "idle":
+			_set_animation_state("idle")
+		_sprite.frame = 0
+		return
+	if _anim_state == "hurt" and not boarding:
+		_anim_time += delta
+		var hurt_frame: int = int(_anim_time * HURT_FPS)
+		if hurt_frame < _sprite.hframes:
+			_sprite.frame = hurt_frame
+			return
+		_set_animation_state("idle")
+	var desired: String = "walk" if (boarding or _walking) else "idle"
+	if _anim_state != desired:
+		_set_animation_state(desired)
+	_anim_time += delta
+	var fps: float = WALK_FPS if desired == "walk" else IDLE_FPS
+	if _sprite.hframes > 1:
+		_sprite.frame = int(_anim_time * fps) % _sprite.hframes
+
+
+func _set_animation_state(state: String) -> void:
+	_anim_state = state
+	_anim_time = 0.0
+	var texture: Texture2D = _idle_texture
+	if state == "walk" and _walk_texture != null:
+		texture = _walk_texture
+	elif state == "hurt" and _hurt_texture != null:
+		texture = _hurt_texture
+	_set_sprite_sheet(texture)
+
+
+func _set_sprite_sheet(texture: Texture2D) -> void:
+	if texture == null:
+		return
+	_sprite.texture = texture
+	_sprite.hframes = maxi(1, int(texture.get_width() / FRAME_SIZE))
+	_sprite.vframes = 1
+	_sprite.frame = 0
+
+
+func _play_hurt_animation() -> void:
+	if _hurt_texture == null or Settings.reduce_animations:
+		return
+	_set_animation_state("hurt")
+
+
 ## Aplica cor, sprite (ou corpo fallback) e nome do PassengerData.
 func _apply_data() -> void:
 	_body.color = data.cor
-	if data.sprite != null:
-		_sprite.texture = data.sprite
+	_idle_texture = data.sprite
+	_walk_texture = data.walk_sprite if data.walk_sprite != null else data.sprite
+	_hurt_texture = data.hurt_sprite
+	_anim_state = "idle"
+	_anim_time = 0.0
+	if _idle_texture != null:
 		_sprite.visible = true
+		_set_sprite_sheet(_idle_texture)
 	else:
 		_sprite.visible = false
+	# O personagem animado já tem corpo inteiro; os pés procedurais só valem
+	# para o fallback sem sprite.
+	if _foot_left != null:
+		_foot_left.visible = _idle_texture == null
+	if _foot_right != null:
+		_foot_right.visible = _idle_texture == null
 	# O corpo circular colorido serve de fundo/identificador visual para o personagem.
 	_body.visible = true
 	_name_label.text = data.nome
@@ -182,6 +259,8 @@ func receber_dano(dano: float, is_crit: bool = false) -> void:
 	hp_atual = maxf(0.0, hp_atual - applied_damage)
 	_play_click_feedback(is_crit)
 	_refresh_hp_display()
+	if hp_atual > 0.0:
+		_play_hurt_animation()
 
 	if hp_atual <= 0.0:
 		_entrar_no_trem()
@@ -221,6 +300,8 @@ func _entrar_no_trem() -> void:
 	_name_label.visible = false
 	# Atrás do trem (z_index 100): ao chegar na porta, ele some atrás dele.
 	z_index = 90
+	if not Settings.reduce_animations:
+		_set_animation_state("walk")
 
 	_spawn_burst(16, data.cor.lightened(0.25), 150.0, 0.5)
 

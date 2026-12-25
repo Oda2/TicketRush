@@ -37,7 +37,7 @@ Foundation thresholds for indicator ranks I–XV: `[0, 3, 6, 10, 14, 19, 24, 29,
 ### Passenger Types
 
 - **25 passenger types** defined as `.tres` resources, grouped into 5 tiers of 5 and wired into the station spawn pool.
-- Each type has base clicks, ticket reward, spawn weight, tier, color, and a 2D character sprite from `assets/sprites/passengers/`.
+- Each type has base clicks, ticket reward, spawn weight, tier, color, and its own animated 2D character (idle, walk and hurt sheets in `assets/sprites/passengers/`).
 - Tier selection uses the mix/ramp weights; type selection uses `spawn_weight` normalized within the chosen tier. Bosses, golden passengers (`magnata_5`, ×10 tickets every 5 s), and shinies (1/200, ×5 tickets) modify spawning/rewards.
 
 ## Requirements
@@ -88,7 +88,7 @@ The smoke test uses an isolated save path (`user://smoke_test_save.json`) and de
 
 GitHub Actions workflows use Godot 4.3 stable:
 
-- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 317-check smoke test.
+- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 445-check smoke test.
 - **`.github/workflows/release.yml`**: runs only when a tag is pushed (for example `v1.0.0`). It runs the CI tests, exports the Web build using the `Web` preset in `export_presets.cfg`, and deploys `build/` to the `gh-pages` branch.
 
 To enable GitHub Pages, configure the repository to serve from the `gh-pages` branch (`/` root). The deployed build lives at `https://<user>.github.io/TicketRush/`.
@@ -123,7 +123,7 @@ godot --headless --path . --export-release "Web" build/index.html
 ├── assets/
 │   ├── audio/              # Generated WAV sound effects
 │   ├── icons/              # Generated skill/indicator icons
-│   └── sprites/            # Character PNGs and train sprite
+│   └── sprites/            # Passenger animation sheets and train sprites
 ├── resources/
 │   ├── balance.tres        # BalanceData resource
 │   ├── passengers/         # 25 PassengerData resources (5 tiers)
@@ -131,7 +131,7 @@ godot --headless --path . --export-release "Web" build/index.html
 │   └── skills/             # 78 SkillData resources (50 indicators + 4 line + 24 rule)
 ├── scenes/                 # Main, MainMenu, Station, Train, Passenger, SkillTree, UI panels
 ├── scripts/                # GDScript game logic and Python balance simulation
-├── tests/                  # SmokeTest scene and script (317 checks)
+├── tests/                  # SmokeTest scene and script (445 checks)
 ├── tools/                  # Procedural asset, icon, and resource generators
 ├── export_presets.cfg      # Web export preset
 └── project.godot           # Godot 4.3 project configuration
@@ -150,13 +150,15 @@ godot --headless --path . --export-release "Web" build/index.html
 - [Scripts](02-Code/Scripts.md): script responsibilities and test coverage.
 - [Devlog](05-Devlog/Devlog.md): chronological development notes.
 
-## Replacing Passenger Sprites
+## Passenger and Train Sprites
 
-Passenger visuals already support any `Texture2D` through `PassengerData.sprite`:
-
-- Put a transparent PNG or SVG in `assets/sprites/passengers/` (or another `res://` folder).
-- Point the passenger `.tres` `sprite = ExtResource(...)` to the imported texture, or update `tools/gen_resources.py` (`PASSENGER_SPRITES`) and rerun `python3 tools/gen_resources.py`.
-- The current character sprites are 100x100 pixel-art frames displayed at `1.9x` with nearest filtering; the colored circular body remains behind the character as a visual badge. The passenger collision circle is `36 px` radius.
+- Each of the 25 passenger types has a unique chibi character from 9 CraftPix packs (3 palette variants each): `assets/sprites/passengers/<id>_idle.png` (18 frames), `<id>_walk.png` (24 frames) and `<id>_hurt.png` (12 frames), all 100×100 per frame. `Passenger.gd` plays idle while waiting, walk while wandering/boarding and a one-shot hurt animation on non-lethal clicks (`reduce animations` freezes idle frame 0).
+- The sheets are generated from the CraftPix PNG sequences in `temp/` (ignored by Git) by `tools/build_passenger_sprites.gd`:
+  ```bash
+  godot --headless --path . --script tools/build_passenger_sprites.gd
+  ```
+  Then run `python3 tools/gen_resources.py` to rewrite the `.tres` files (they reference each passenger's idle, walk and hurt sheets). Credits and pack names are listed in `CREDITS.md`.
+- `PassengerData` accepts any `Texture2D` through `sprite` (idle), `walk_sprite` (walk/boarding) and `hurt_sprite` (damage); `walk_sprite` falls back to `sprite` when omitted and `hurt_sprite` is optional. The current sprites are smooth chibi art displayed at `1.0x` with linear filtering; the colored circular body remains behind the character as a badge and the passenger collision circle is `36 px` radius.
 - The train uses `train_carriage.png` + `train_locomotive.png` (CraftPix metro pack) at `2x` with nearest filtering, plus the 6-frame door sheets `train_door_double.png` (Door1) and `train_door_single.png` (Door2) animated by `scripts/Train.gd`. The main-menu animated background (`scripts/MenuBackground.gd`) draws the same two-car train crossing the rails with its doors cycling open/closed.
 
 License-safe places to download 2D character assets:

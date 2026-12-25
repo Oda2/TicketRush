@@ -232,3 +232,24 @@ The complete Sprint 1 structure was implemented with 7 main files:
   two-car train now crosses the rails with both doors cycling 0–5 frames.
 - Added CraftPix credits in `CREDITS.md`; smoke tests updated for the animated
   doors, two-car setup, and menu train: 439 checks, 0 failures.
+
+## CraftPix Chibi Passenger Sprites and Animations (2026-12-25)
+
+- Replaced the old 4-variant glyph sheets (Soldier & Orc pack, now marked
+  `NOT USE` in `temp/`) with 25 unique chibi characters from 9 CraftPix packs
+  (`Golems`, `Reaper Man`, `Fallen Angel`, `Skeleton Crusader`, `Valkyrie`,
+  `Minotaur`, `Forest Ranger`, `Dark Oracle`, `Bloody Alchemist`, 3 palette
+  variants each; 2 variants reserved).
+- Added `tools/build_passenger_sprites.gd` to compose three 100×100-frame
+  horizontal sheets per passenger from the packs' 900×900 PNG sequences:
+  `<id>_idle.png` (18 frames), `<id>_walk.png` (24 frames) and
+  `<id>_hurt.png` (12 frames), cropped and downscaled with Lanczos.
+- `PassengerData` now exposes `sprite` (idle), `walk_sprite` and
+  `hurt_sprite`; `tools/gen_resources.py` references all three per passenger.
+- `Passenger.gd` plays idle while waiting, walk while wandering/boarding and
+  a one-shot hurt animation on non-lethal clicks, freezing on idle frame 0
+  with reduce animations; procedural feet are hidden when a sprite exists.
+  Sprites are displayed at 1.0× with linear filtering (smooth chibi art).
+- Updated credits/docs; smoke tests now verify 25 unique sprites, all three
+  animation sheets, and the idle/hurt/walk state transitions: 445 checks,
+  0 failures.

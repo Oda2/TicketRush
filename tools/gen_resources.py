@@ -58,34 +58,10 @@ PASSENGER_TIERS = {
     "vip_ultimate": 5, "lendario": 5, "lenda_viva": 5, "high_roller": 5, "mega_sorte": 5,
 }
 
-# Character sprite (assets/sprites/passengers/<name>.png) per passenger type.
-PASSENGER_SPRITES = {
-    "comum": "soldier_idle",
-    "comum_veloz": "soldier_idle",
-    "comum_solteiro": "soldier_idle",
-    "comum_pacifico": "soldier_idle",
-    "estudante": "soldier_idle",
-    "peregrino": "soldier_idle",
-    "artista_plastico": "soldier_idle",
-    "viajante": "soldier_attack",
-    "turista": "soldier_attack",
-    "artista": "soldier_attack",
-    "empreendedor": "soldier_attack",
-    "digital_nomad": "soldier_attack",
-    "forte": "orc_idle",
-    "elite": "orc_idle",
-    "trabalhador": "orc_idle",
-    "negociador": "orc_idle",
-    "empresario": "orc_idle",
-    "celebridade": "orc_idle",
-    "atleta": "orc_idle",
-    "lendario": "orc_attack",
-    "gancho_principal": "orc_attack",
-    "vip_ultimate": "orc_attack",
-    "lenda_viva": "orc_attack",
-    "high_roller": "orc_attack",
-    "mega_sorte": "orc_attack",
-}
+# Passenger sprites (assets/sprites/passengers/<id>_{idle,walk,hurt}.png) are
+# generated per passenger by tools/build_passenger_sprites.gd from the CraftPix
+# chibi packs in temp/ (each of the 25 types has its own animated character).
+PASSENGER_ANIMATIONS = ("idle", "walk", "hurt")
 
 # --- Árvore: 5 indicadores x 15 ranks (11-15 pós-prestígio) + linhas + ramos ---
 # Rebalanceamento: preço por fórmula base x 1,75^(rank-1), gates descompassados
@@ -329,12 +305,13 @@ def hex_to_godot_color(hex_color: str) -> str:
 
 def generate_passengers() -> None:
     for file_id, nome, cliques, bilhetes, weight, cor in PASSENGERS:
-        sprite_name = PASSENGER_SPRITES.get(file_id, "soldier_idle")
         tier = PASSENGER_TIERS.get(file_id, 1)
-        content = f"""[gd_resource type="Resource" script_class="PassengerData" load_steps=3 format=3]
+        content = f"""[gd_resource type="Resource" script_class="PassengerData" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/PassengerData.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://assets/sprites/passengers/{sprite_name}.png" id="2_sprite"]
+[ext_resource type="Texture2D" path="res://assets/sprites/passengers/{file_id}_idle.png" id="2_sprite"]
+[ext_resource type="Texture2D" path="res://assets/sprites/passengers/{file_id}_walk.png" id="3_walk"]
+[ext_resource type="Texture2D" path="res://assets/sprites/passengers/{file_id}_hurt.png" id="4_hurt"]
 
 [resource]
 script = ExtResource("1_script")
@@ -345,6 +322,8 @@ spawn_weight = {weight}
 tier = {tier}
 cor = {hex_to_godot_color(cor)}
 sprite = ExtResource("2_sprite")
+walk_sprite = ExtResource("3_walk")
+hurt_sprite = ExtResource("4_hurt")
 """
         write_file(os.path.join(PASSENGERS_DIR, f"{file_id}.tres"), content)
 

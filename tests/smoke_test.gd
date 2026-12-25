@@ -83,9 +83,17 @@ func _test_catalog_and_data() -> void:
 	_check(linha_regular.custo == 300 and linha_regular.nivel_requisito == 5 and linha_regular.fundacao_requisito == 6, "Linha Regular: custo 300, Nv 5, fundação 6")
 	_check(GameManager.passenger_catalog.size() == 25, "catálogo de passageiros tem 25 tipos")
 	var tier_counts: Dictionary = {}
+	var unique_sprites: Dictionary = {}
+	var all_animated: bool = true
 	for passenger in GameManager.passenger_catalog:
 		tier_counts[passenger.tier] = int(tier_counts.get(passenger.tier, 0)) + 1
+		if passenger.sprite != null:
+			unique_sprites[passenger.sprite.resource_path] = true
+		if passenger.walk_sprite == null or passenger.hurt_sprite == null:
+			all_animated = false
 	_check(tier_counts.size() == 5 and tier_counts.get(1, 0) == 5 and tier_counts.get(5, 0) == 5, "25 passageiros em 5 tiers de 5")
+	_check(unique_sprites.size() == 25, "25 passageiros com sprites únicos")
+	_check(all_animated, "passageiros com folhas idle, walk e hurt")
 	_check(GameManager.passive_catalog.size() == 50, "catálogo tem 50 cartas (29 percentuais + 21 de regra)")
 	var rule_cards: int = 0
 	var rarity_counts: Dictionary = {}
@@ -950,6 +958,8 @@ func _test_main_scene_integration() -> void:
 			(child as Passenger).global_position = Vector2(other_x, 650.0)
 			other_x += 24.0
 	_check(passenger._sprite.texture != null and passenger._sprite.visible and passenger._body.visible, "passageiro com sprite e badge")
+	_check(passenger._sprite.hframes == 18 and passenger._sprite.vframes == 1, "passageiro usa folha idle animada (18 quadros)")
+	_check(not passenger._foot_left.visible and not passenger._foot_right.visible, "pés procedurais ocultos com sprite animado")
 	_check(is_equal_approx(passenger.hp_max, GameManager.get_passenger_hp_max(passenger.data.cliques_base)), "HP máximo = cliques_base x10 escalado")
 	_check(is_equal_approx(passenger.hp_atual, passenger.hp_max), "HP começa cheio")
 	var bilhetes_do_passageiro: int = passenger.bilhetes_recompensa
@@ -966,6 +976,7 @@ func _test_main_scene_integration() -> void:
 	var distance_before: float = passenger.global_position.distance_to(click_pos)
 	station.process_click_at(click_pos)
 	_check(is_equal_approx(passenger.hp_atual, hp_before_click - GameManager.get_click_damage()), "clique aplica dano contínuo (Força 1.25)")
+	_check(passenger._anim_state == "hurt" and passenger._sprite.hframes == 12, "clique dispara animação de dano")
 	_check(station.get_combo_stacks() == 1 and is_equal_approx(station.get_combo_bonus(), 0.02) and combo_label.text.begins_with("Combo: +2%"), "combo +2% e HUD atualizado")
 	_check(passenger.global_position.distance_to(click_pos) < distance_before, "knockback agrupa passageiro")
 	var damage_label_found: bool = false
@@ -1009,6 +1020,7 @@ func _test_main_scene_integration() -> void:
 		station.process_click_at(passenger.global_position)
 		guard += 1
 	_check(passenger.is_boarding() and not passenger.is_queued_for_deletion(), "ao zerar HP ele caminha ao trem (não some na hora)")
+	_check(passenger._anim_state == "walk" and passenger._sprite.hframes == 24, "embarque usa animação de caminhada")
 	_check(station.get_boarding_count() == 1, "um passageiro embarcando")
 	_check(GameManager.tickets == tickets_before + bilhetes_do_passageiro, "bilhete ganho no clique, antes de entrar")
 	_check(GameManager.xp == xp_before + bilhetes_do_passageiro * 10, "embarque concede 10 XP por bilhete")
