@@ -7,7 +7,7 @@
 script = ExtResource("1_script")
 id = "regra_bilhete_premiado"
 nome = "Bilhete Premiado"
-descricao = "A cada 20 bilhetes, +1 nível instantâneo."
+descricao = "Bilhete Premiado: +1 nível instantâneo em limiares crescentes (20, 60, 120... bilhetes)."
 categoria = "regra"
 tipo = "regra"
 raridade = "regra"

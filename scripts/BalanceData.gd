@@ -22,8 +22,8 @@ extends Resource
 @export var hp_scale: float = 10.0
 ## Escala leve de dificuldade: ×1.04 de HP por estação concluída.
 @export var escala_hp_por_estacao: float = 0.04
-## Escala leve de recompensa: ×1.05 de bilhetes por estação concluída.
-@export var escala_recompensa_por_estacao: float = 0.05
+## Escala leve de recompensa: ×1.01 de bilhetes por estação concluída (rebalanceamento anti-composição).
+@export var escala_recompensa_por_estacao: float = 0.01
 
 @export_group("Tiers e Boss")
 ## Mix-alvo de spawn por estágio (5 estágios x 5 tiers, achatado; soma 1 por estágio).
@@ -64,9 +64,9 @@ extends Resource
 @export var conductor_xp_exponent: float = 1.7
 @export var conductor_catchup_bonus: float = 0.5
 @export var prestige_level_cap_increment: int = 5
-@export var foundation_requirements: Array[int] = [0, 2, 4, 6, 9, 12, 15, 19, 23, 27]
-@export var respec_refund_ratio: float = 0.8
-@export var line_costs: Array[int] = [120, 350, 900, 3500]
+@export var foundation_requirements: Array[int] = [0, 3, 6, 10, 14, 19, 24, 29, 33, 36, 40, 44, 48, 52, 56]
+@export var respec_refund_ratio: float = 0.9
+@export var line_costs: Array[int] = [300, 900, 2500, 7000]
 @export var line_required_levels: Array[int] = [5, 9, 13, 17]
 @export var line_foundation_requirements: Array[int] = [6, 12, 19, 23]
 @export var meta_upgrade_costs: Array[int] = [1, 2, 3, 5]
@@ -85,3 +85,15 @@ extends Resource
 @export var offline_base_tickets_per_hour: float = 120.0
 @export var offline_active_fraction: float = 0.25
 @export var offline_tier_bonus: float = 0.25
+
+@export_group("Rebalanceamento / Sinks")
+## Teto da recompensa em moedas de um contrato: fração da renda média das últimas 5 estações.
+@export var contract_reward_cap_ratio: float = 0.25
+## Teto do offline: fração da renda ativa estimada por hora.
+@export var offline_active_income_fraction: float = 0.3
+## Upgrade infinito (todos os indicadores): custo base, crescimento e efeito por nível.
+@export var infinite_base_cost: int = 100
+@export var infinite_cost_growth: float = 1.35
+@export var infinite_effect: float = 0.02
+## Reroll de carta no level up da run: custo base, dobra a cada reroll na estação.
+@export var passive_reroll_base_cost: int = 50

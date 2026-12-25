@@ -7,7 +7,7 @@
 script = ExtResource("1_script")
 nome = "Lendário"
 cliques_base = 24
-bilhetes = 15
+bilhetes = 8
 spawn_weight = 2.0
 tier = 5
 cor = Color(0.945, 0.769, 0.059, 1)

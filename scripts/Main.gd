@@ -43,6 +43,7 @@ func _ready() -> void:
 	_main_menu.skills_requested.connect(_on_main_menu_skills_requested)
 	_skill_tree.closed.connect(_on_skill_tree_closed)
 	_passive_choice.passive_selected.connect(_on_passive_selected)
+	_passive_choice.reroll_requested.connect(_on_passive_reroll_requested)
 	_station.combo_changed.connect(_on_station_combo_changed)
 	_station_summary.next_station_requested.connect(_on_station_summary_next_requested)
 	_station_summary.menu_requested.connect(_on_station_summary_menu_requested)
@@ -68,7 +69,7 @@ func _show_main_menu() -> void:
 	_main_menu.visible = true
 	_main_menu.refresh()
 	if GameManager.pending_offline_tickets > 0:
-		_offline_collection.show_offline(GameManager.pending_offline_tickets, GameManager.pending_offline_tickets * GameManager.ticket_value)
+		_offline_collection.show_offline(GameManager.pending_offline_tickets, roundi(float(GameManager.pending_offline_tickets) * GameManager.ticket_value))
 
 
 ## Inicia uma estação com o progresso atual (moedas, habilidades e save são preservados).
@@ -214,6 +215,15 @@ func _try_show_next_passive_choice() -> void:
 		return
 	get_tree().paused = true
 	_passive_choice.show_choice(options, new_level)
+
+
+func _on_passive_reroll_requested() -> void:
+	if not GameManager.try_reroll_passive():
+		_passive_choice.refresh_reroll_button()
+		return
+	var options: Array[PassiveData] = GameManager.roll_passive_options(3)
+	if not options.is_empty():
+		_passive_choice.show_choice(options, _passive_choice.current_level)
 
 
 func _on_passive_selected(passive: PassiveData) -> void:

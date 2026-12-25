@@ -30,7 +30,7 @@ var tickets: int = 0
 var xp: int = 0
 var level: int = 1
 var stations_completed: int = 0
-var ticket_value: int = 5
+var ticket_value: float = 5.0
 var unlocked_skills: Array[String] = []
 
 # --- Linha, tiers, boss ---
@@ -49,7 +49,15 @@ var prestige_count: int = 0
 var seals: int = 0
 var meta_upgrades: Dictionary = {"renda": 0, "pontos": 0, "condutor": 0, "offline": 0}
 var infinite_forca_level: int = 0
+## Upgrade infinito por indicador (sink); infinite_forca_level espelha ["forca"] p/ save antigo.
+var infinite_levels: Dictionary = {"forca": 0, "raio": 0, "tempo": 0, "valor": 0, "fluxo": 0}
 var respec_free_used: bool = false
+## Preço efetivamente pago por nó (respec sem lucro após mudança de preços).
+var skill_paid_costs: Dictionary = {}
+## Renda (moedas) das últimas 5 estações: teto de contrato e offline.
+var recent_station_income: Array[int] = []
+## Rerolls de carta usados na estação atual.
+var passive_rerolls_this_station: int = 0
 
 # --- Contratos, álbum e offline ---
 var contracts: Array[Dictionary] = []
@@ -64,7 +72,9 @@ var pending_offline_tickets: int = 0
 var multiplicador_forca: float = 1.0
 var bonus_raio: int = 0
 var bonus_tempo: float = 0.0
-var bonus_valor: int = 0
+## Bônus percentual acumulado de Valor (ex.: 0.04 = +4%).
+var bonus_valor: float = 0.0
+var valor_multiplier: float = 1.0
 var bonus_spawn: float = 0.0
 var bonus_inicio: int = 0
 var bonus_xp: float = 0.0
@@ -78,6 +88,7 @@ var passives_by_id: Dictionary = {}
 var active_passives: Dictionary = {}
 var _passive_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _next_premiado_threshold: int = 20
+var _premiado_step: int = 20
 
 const CONTRACT_TEMPLATES: Array[Dictionary] = [
 	{"tipo": "board_tier", "base": 8, "inc": 4, "texto": "Embarque %d passageiros do Tier %d"},
@@ -126,7 +137,10 @@ func add_tickets(amount: int) -> void:
 	notify_contract_event("tickets", amount)
 	if has_rule_card("regra_bilhete_premiado"):
 		while tickets >= _next_premiado_threshold:
-			_next_premiado_threshold += 20
+			# Limiar triangular (20, 60, 120, ...): sem isso a carta gera
+			# dezenas de níveis por estação e a renda explode.
+			_premiado_step += 20
+			_next_premiado_threshold += _premiado_step
 			var needed: int = get_xp_para_proximo_nivel() - xp
 			if needed > 0:
 				add_xp(needed)
@@ -151,7 +165,11 @@ func spend_coins(amount: int) -> bool:
 
 
 func end_station(boss_won: bool = false) -> int:
-	var earned: int = tickets * ticket_value
+	var earned: int = roundi(float(tickets) * ticket_value)
+	recent_station_income.append(earned)
+	while recent_station_income.size() > 5:
+		recent_station_income.pop_front()
+	passive_rerolls_this_station = 0
 	tickets = 0
 	tickets_changed.emit(tickets)
 	if earned > 0:
@@ -182,6 +200,8 @@ func end_station(boss_won: bool = false) -> int:
 	level = 1
 	active_passives.clear()
 	_next_premiado_threshold = 20
+	_premiado_step = 20
+	passive_rerolls_this_station = 0
 	_recompute_bonuses()
 	xp_changed.emit(xp)
 	level_changed.emit(level)
@@ -277,8 +297,9 @@ func get_click_power() -> float:
 		mult *= 1.25
 	if has_rule_node("punho_4"):
 		mult *= 1.25
-	if infinite_forca_level > 0:
-		mult *= pow(1.10, float(infinite_forca_level))
+	var infinite_forca: int = get_infinite_level("forca")
+	if infinite_forca > 0:
+		mult *= pow(1.0 + balance.infinite_effect, float(infinite_forca))
 	return maxf(0.01, mult)
 
 
@@ -300,11 +321,16 @@ func get_crit_chance() -> float:
 	var chance: float = balance.chance_critico
 	if has_rule_node("punho_2"):
 		chance += 0.10
+	if has_rule_node("punho_furia_final"):
+		chance += 0.10
 	return clampf(chance, 0.0, 1.0)
 
 
 func get_crit_multiplier() -> float:
-	return 4.0 if has_rule_node("punho_6") else balance.multiplicador_critico
+	var mult: float = 4.0 if has_rule_node("punho_6") else balance.multiplicador_critico
+	if has_rule_node("punho_furia_final"):
+		mult += 1.0
+	return mult
 
 
 func get_crit_ticket_bonus() -> int:
@@ -321,6 +347,8 @@ func get_knockback_multiplier() -> float:
 
 
 func get_overkill_splash_ratio() -> float:
+	if has_rule_node("punho_abalo"):
+		return 1.25
 	if has_rule_node("punho_5") or has_rule_card("regra_mao_pesada"):
 		return 1.0
 	return balance.overkill_splash_ratio
@@ -341,11 +369,14 @@ func get_combo_max_stacks() -> int:
 
 
 func get_auto_conductor_count() -> int:
+	var count: int = 0
 	if has_rule_node("maestro_orquestra"):
-		return 3
-	if has_rule_node("maestro_5"):
-		return 1
-	return 0
+		count = 3
+	elif has_rule_node("maestro_5"):
+		count = 1
+	if has_rule_node("maestro_metronomo"):
+		count += 1
+	return count
 
 
 func get_hp_multiplier() -> float:
@@ -450,7 +481,26 @@ func get_tier_ticket_gain_percent(tier: int) -> int:
 
 
 func get_income_multiplier() -> float:
-	return get_meta_income_multiplier() * get_album_income_multiplier()
+	var mult: float = get_meta_income_multiplier() * get_album_income_multiplier()
+	if has_rule_node("magnata_juros"):
+		mult *= 1.10
+	return mult
+
+
+## Recompensa especial (dourado/shiny): sem escala de estação, só renda permanente.
+func get_special_ticket_reward(base_tickets: int, special_multiplier: float) -> int:
+	var reward: float = float(base_tickets) * get_income_multiplier() * special_multiplier
+	return maxi(1, roundi(reward))
+
+
+## Renda média (moedas/estação) das últimas estações; 0 sem histórico.
+func get_recent_avg_station_income() -> float:
+	if recent_station_income.is_empty():
+		return 0.0
+	var total: int = 0
+	for value in recent_station_income:
+		total += value
+	return float(total) / float(recent_station_income.size())
 
 
 func get_ticket_reward(base_tickets: int) -> int:
@@ -487,6 +537,8 @@ func start_run_state() -> void:
 	level = 1
 	active_passives.clear()
 	_next_premiado_threshold = 20
+	_premiado_step = 20
+	passive_rerolls_this_station = 0
 	_recompute_bonuses()
 	_emit_all()
 
@@ -679,7 +731,7 @@ func get_branch_nodes(branch: String) -> Array[SkillData]:
 
 func get_indicator_rank(category: String) -> int:
 	var rank: int = 0
-	for i in range(1, 11):
+	for i in range(1, 16):
 		if unlocked_skills.has("%s_%d" % [category, i]):
 			rank = i
 	return rank
@@ -763,6 +815,10 @@ func get_skill_lock_reason(skill: SkillData) -> String:
 				return "Capstone exclusivo"
 	if special_points < skill.custo_pontos:
 		return "Pontos: %d/%d" % [special_points, skill.custo_pontos]
+	if skill.custo > 0:
+		if coins < skill.custo:
+			return "Custo: %d + %d ponto(s)" % [skill.custo, skill.custo_pontos]
+		return "%d moedas + %d ponto(s)" % [skill.custo, skill.custo_pontos]
 	return "%d ponto(s)" % skill.custo_pontos
 
 
@@ -813,15 +869,18 @@ func can_purchase_skill(skill: SkillData) -> bool:
 			var other: SkillData = skills_by_id.get(other_id) as SkillData
 			if other != null and other.exclusivo_grupo == skill.exclusivo_grupo:
 				return false
-	return special_points >= skill.custo_pontos
+	return special_points >= skill.custo_pontos and coins >= skill.custo
 
 
 func purchase_skill(skill: SkillData) -> bool:
 	if not can_purchase_skill(skill):
 		return false
 	if skill.tipo == "regra":
+		if skill.custo > 0 and not spend_coins(skill.custo):
+			return false
 		special_points -= skill.custo_pontos
 		unlocked_skills.append(skill.id)
+		skill_paid_costs[skill.id] = skill.custo
 		if skill.id == "magnata_6":
 			for contract in contracts:
 				contract["recompensa_selos"] = int(contract.get("recompensa_selos", 0)) + 1
@@ -833,6 +892,7 @@ func purchase_skill(skill: SkillData) -> bool:
 	if not spend_coins(skill.custo):
 		return false
 	unlocked_skills.append(skill.id)
+	skill_paid_costs[skill.id] = skill.custo
 	if skill.tipo == "linha" and skill.tier_desbloqueado >= 2:
 		unlock_tier(skill.tier_desbloqueado)
 	_recompute_bonuses()
@@ -850,7 +910,9 @@ func respec_ranks() -> int:
 		var skill: SkillData = skills_by_id.get(skill_id) as SkillData
 		if skill != null and skill.tipo == "indicador":
 			removed_ranks += 1
-			refund += int(round(float(skill.custo) * ratio))
+			var paid: int = int(skill_paid_costs.get(skill_id, skill.custo))
+			refund += int(round(float(paid) * ratio))
+			skill_paid_costs.erase(skill_id)
 		else:
 			kept.append(skill_id)
 	if removed_ranks <= 0:
@@ -868,17 +930,49 @@ func respec_ranks() -> int:
 	return refund
 
 
+func get_infinite_level(category: String) -> int:
+	if category == "forca":
+		return maxi(infinite_forca_level, int(infinite_levels.get("forca", 0)))
+	return int(infinite_levels.get(category, 0))
+
+
+func get_infinite_cost(category: String) -> int:
+	return maxi(1, roundi(float(balance.infinite_base_cost) \
+		* pow(balance.infinite_cost_growth, float(get_infinite_level(category)))))
+
+
+func buy_infinite(category: String) -> bool:
+	if not CATEGORY_ORDER.has(category):
+		return false
+	var cost: int = get_infinite_cost(category)
+	if not spend_coins(cost):
+		return false
+	infinite_levels[category] = get_infinite_level(category) + 1
+	if category == "forca":
+		infinite_forca_level = int(infinite_levels["forca"])
+	_recompute_bonuses()
+	skills_changed.emit()
+	save_game()
+	return true
+
+
 func get_infinite_forca_cost() -> int:
-	return maxi(1, roundi(50.0 * pow(1.6, float(infinite_forca_level))))
+	return get_infinite_cost("forca")
 
 
 func buy_infinite_forca() -> bool:
-	var cost: int = get_infinite_forca_cost()
-	if not spend_coins(cost):
+	return buy_infinite("forca")
+
+
+## Reroll de carta do level up: 50 moedas, dobra a cada reroll na mesma estação.
+func get_passive_reroll_cost() -> int:
+	return balance.passive_reroll_base_cost * int(pow(2.0, float(passive_rerolls_this_station)))
+
+
+func try_reroll_passive() -> bool:
+	if not spend_coins(get_passive_reroll_cost()):
 		return false
-	infinite_forca_level += 1
-	_recompute_bonuses()
-	skills_changed.emit()
+	passive_rerolls_this_station += 1
 	save_game()
 	return true
 
@@ -887,7 +981,8 @@ func _recompute_bonuses() -> void:
 	multiplicador_forca = 1.0
 	bonus_raio = 0
 	bonus_tempo = 0.0
-	bonus_valor = 0
+	bonus_valor = 0.0
+	valor_multiplier = 1.0
 	bonus_spawn = 0.0
 	bonus_inicio = 0
 	bonus_xp = 0.0
@@ -906,31 +1001,40 @@ func _recompute_bonuses() -> void:
 				"tempo":
 					bonus_tempo += skill.efeito_valor
 				"valor":
-					bonus_valor += int(round(skill.efeito_valor))
+					valor_multiplier *= (1.0 + skill.efeito_valor)
 				"fluxo":
 					bonus_spawn += skill.efeito_valor
-					bonus_inicio += 1
+					if skill.rank <= 10:
+						bonus_inicio += 1
 		elif skill.tipo == "regra":
 			match skill.id:
 				"maestro_1", "maestro_4":
 					bonus_raio += 20
 				"maestro_2":
 					bonus_spawn += 0.15
+				"maestro_encore":
+					bonus_spawn += 0.10
 				"magnata_1":
-					bonus_valor += 1
+					valor_multiplier *= 1.10
 				"magnata_4":
-					bonus_valor += 2
+					valor_multiplier *= 1.20
 				"magnata_2":
 					bonus_xp += 0.25
+	# Upgrade infinito (sink): +2% por nível em cada indicador.
+	bonus_raio += 3 * get_infinite_level("raio")
+	bonus_tempo += 0.25 * float(get_infinite_level("tempo"))
+	valor_multiplier *= pow(1.0 + balance.infinite_effect, float(get_infinite_level("valor")))
+	bonus_spawn += 0.02 * float(get_infinite_level("fluxo"))
 	bonus_raio = maxi(0, bonus_raio)
 	multiplicador_forca = maxf(1.0, multiplicador_forca)
 	bonus_tempo = maxf(0.0, bonus_tempo)
-	bonus_valor = maxi(0, bonus_valor)
+	valor_multiplier = maxf(1.0, valor_multiplier)
+	bonus_valor = valor_multiplier - 1.0
 	bonus_spawn = maxf(0.0, bonus_spawn)
 	bonus_inicio = maxi(0, bonus_inicio)
 	bonus_xp = maxf(0.0, bonus_xp)
-	ticket_value = maxi(1, roundi(float(balance.ticket_value_base + bonus_valor) \
-		* (1.0 + get_passive_bonus("valor"))))
+	ticket_value = maxf(1.0, float(balance.ticket_value_base) * valor_multiplier \
+		* (1.0 + get_passive_bonus("valor")))
 
 
 # =============================================================================
@@ -1066,6 +1170,10 @@ func _generate_contract(daily: bool = false, template_index: int = -1) -> Dictio
 		reward_coins *= 2
 		reward_seals += 1
 		reward_xp *= 2
+	# Teto: contrato nunca paga mais que 25% da renda média recente.
+	var avg_income: float = get_recent_avg_station_income()
+	if avg_income > 0.0:
+		reward_coins = mini(reward_coins, maxi(10, roundi(avg_income * balance.contract_reward_cap_ratio)))
 	var description: String = ""
 	if tipo == "board_tier":
 		description = str(template["texto"]) % [target, tier]
@@ -1197,6 +1305,13 @@ func prestige() -> bool:
 	best_station = 1
 	stations_completed = 0
 	infinite_forca_level = 0
+	infinite_levels = {"forca": 0, "raio": 0, "tempo": 0, "valor": 0, "fluxo": 0}
+	recent_station_income.clear()
+	passive_rerolls_this_station = 0
+	for skill_id in skill_paid_costs.keys().duplicate():
+		var paid_skill: SkillData = skills_by_id.get(skill_id) as SkillData
+		if paid_skill != null and paid_skill.tipo == "indicador":
+			skill_paid_costs.erase(skill_id)
 	conductor_xp = 0
 	respec_free_used = false
 	special_points = int(conductor_level / 2) + get_meta_level("pontos")
@@ -1252,8 +1367,16 @@ func calculate_offline_tickets(elapsed_seconds: float) -> int:
 	var meta_mult: float = 1.0 + 0.25 * float(get_meta_level("offline"))
 	if has_rule_node("magnata_imperio"):
 		meta_mult *= 2.0
+	if has_rule_node("magnata_cofre"):
+		meta_mult *= 1.5
 	var rate: float = balance.offline_base_tickets_per_hour * balance.offline_active_fraction \
 		* float(conductors) * tier_mult * meta_mult
+	# Teto: offline <= 30% da renda ativa estimada/h (histórico recente).
+	var avg_income: float = get_recent_avg_station_income()
+	if avg_income > 0.0 and ticket_value > 0.0:
+		var station_seconds: float = 12.0 + bonus_tempo + 1.2
+		var active_tickets_per_hour: float = (avg_income / ticket_value) * 3600.0 / station_seconds
+		rate = minf(rate, active_tickets_per_hour * balance.offline_active_income_fraction)
 	return maxi(0, floori(rate * seconds / 3600.0))
 
 
@@ -1262,7 +1385,7 @@ func collect_offline() -> int:
 	pending_offline_tickets = 0
 	if tickets_offline <= 0:
 		return 0
-	add_coins(tickets_offline * ticket_value)
+	add_coins(roundi(float(tickets_offline) * ticket_value))
 	save_game()
 	return tickets_offline
 
@@ -1291,7 +1414,10 @@ func get_save_data() -> Dictionary:
 		"prestige_count": prestige_count,
 		"seals": seals,
 		"meta_upgrades": meta_upgrades.duplicate(),
-		"infinite_forca_level": infinite_forca_level,
+		"infinite_forca_level": get_infinite_level("forca"),
+		"infinite_levels": infinite_levels.duplicate(),
+		"skill_paid_costs": skill_paid_costs.duplicate(),
+		"recent_station_income": recent_station_income.duplicate(),
 		"respec_free_used": respec_free_used,
 		"contracts": contracts.duplicate(true),
 		"daily_contract_date": daily_contract_date,
@@ -1384,6 +1510,25 @@ func load_game() -> bool:
 		prestige_count = maxi(0, int(data.get("prestige_count", 0)))
 		seals = maxi(0, int(data.get("seals", 0)))
 		infinite_forca_level = maxi(0, int(data.get("infinite_forca_level", 0)))
+		infinite_levels = {"forca": infinite_forca_level, "raio": 0, "tempo": 0, "valor": 0, "fluxo": 0}
+		var raw_infinite: Variant = data.get("infinite_levels", {})
+		if raw_infinite is Dictionary:
+			for category in CATEGORY_ORDER:
+				infinite_levels[category] = maxi(0, int((raw_infinite as Dictionary).get(category, 0)))
+			infinite_levels["forca"] = maxi(infinite_forca_level, int(infinite_levels["forca"]))
+			infinite_forca_level = int(infinite_levels["forca"])
+		skill_paid_costs.clear()
+		var raw_paid: Variant = data.get("skill_paid_costs", {})
+		if raw_paid is Dictionary:
+			for key in (raw_paid as Dictionary).keys():
+				skill_paid_costs[str(key)] = maxi(0, int((raw_paid as Dictionary)[key]))
+		recent_station_income.clear()
+		var raw_income: Variant = data.get("recent_station_income", [])
+		if raw_income is Array:
+			for entry in (raw_income as Array):
+				recent_station_income.append(maxi(0, int(entry)))
+			while recent_station_income.size() > 5:
+				recent_station_income.pop_front()
 		respec_free_used = bool(data.get("respec_free_used", false))
 		meta_upgrades = {"renda": 0, "pontos": 0, "condutor": 0, "offline": 0}
 		var raw_meta: Variant = data.get("meta_upgrades", {})
@@ -1411,7 +1556,7 @@ func load_game() -> bool:
 		elapsed = 0.0
 	pending_offline_tickets = calculate_offline_tickets(elapsed)
 	if has_rule_node("magnata_imperio") and pending_offline_tickets > 0:
-		add_coins(pending_offline_tickets * ticket_value)
+		add_coins(roundi(float(pending_offline_tickets) * ticket_value))
 		pending_offline_tickets = 0
 	refresh_contracts_if_needed()
 	_emit_all()
@@ -1501,6 +1646,10 @@ func reset_progress() -> void:
 	seals = 0
 	meta_upgrades = {"renda": 0, "pontos": 0, "condutor": 0, "offline": 0}
 	infinite_forca_level = 0
+	infinite_levels = {"forca": 0, "raio": 0, "tempo": 0, "valor": 0, "fluxo": 0}
+	skill_paid_costs.clear()
+	recent_station_income.clear()
+	passive_rerolls_this_station = 0
 	respec_free_used = false
 	contracts.clear()
 	daily_contract_date = ""
@@ -1512,6 +1661,7 @@ func reset_progress() -> void:
 	unlocked_skills.clear()
 	active_passives.clear()
 	_next_premiado_threshold = 20
+	_premiado_step = 20
 	_recompute_bonuses()
 	_emit_all()
 	seals_changed.emit(seals)

@@ -111,7 +111,7 @@ func _update_tooltip(unlocked: bool) -> void:
 		else:
 			lines.append("Comum: %d → %d cliques · Elite: %d → %d cliques" % [comum_before, comum_after, elite_before, elite_after])
 	if _skill.tipo == "indicador":
-		lines.append("Rank %d/10 · Nv. %d · Fundação %d" % [_skill.rank, _skill.nivel_requisito, _skill.fundacao_requisito])
+		lines.append("Rank %d/15 · Nv. %d · Fundação %d" % [_skill.rank, _skill.nivel_requisito, _skill.fundacao_requisito])
 	elif _skill.tipo == "linha":
 		var tier: int = _skill.tier_desbloqueado
 		var gain: int = GameManager.get_tier_ticket_gain_percent(tier)
@@ -125,7 +125,10 @@ func _update_tooltip(unlocked: bool) -> void:
 				silhouettes.append("???")
 			lines.append("Novos passageiros: %s" % " · ".join(silhouettes))
 	elif _skill.tipo == "regra":
-		lines.append("Ramo: %s · Custo: %d ponto(s) · Nv. %d" % [_skill.ramo.capitalize(), _skill.custo_pontos, _skill.nivel_requisito])
+		if _skill.custo > 0:
+			lines.append("Ramo: %s · Custo: %d ponto(s) + %d moedas · Nv. %d" % [_skill.ramo.capitalize(), _skill.custo_pontos, _skill.custo, _skill.nivel_requisito])
+		else:
+			lines.append("Ramo: %s · Custo: %d ponto(s) · Nv. %d" % [_skill.ramo.capitalize(), _skill.custo_pontos, _skill.nivel_requisito])
 	if _skill.payback_estacoes > 0.0:
 		lines.append("Payback estimado: ~%.1f estações" % _skill.payback_estacoes)
 	if not unlocked:

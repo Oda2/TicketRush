@@ -185,4 +185,13 @@ The complete Sprint 1 structure was implemented with 7 main files:
 
 - Add desktop export presets if native builds are needed alongside Web.
 - Expand automated tests for additional passenger/station edge cases.
-- Tune `balance.tres` using the complete `scripts/sim.py` model: the 12 s base plus passive/rule synergies currently finish the coin tree in cycle 1 and make cycle 2 boss 1 slower than cycle 1.
+- Playtest the balance rework pacing with a human player (sim bot is optimal) and tune card-driven income if late-cycle stations still spike.
+
+## Balance Rework (progression/tree pacing)
+
+- **Anti-compounding cuts**: ticket reward scale 5%→1%/station; Valor +1 coin/rank → +4%/rank multiplicative (Magnata Valor +10%/+20%); T4/T5 tickets flattened (avg ~4/~8); golden/shiny no longer apply station scale; contract coin reward capped at 25% of last-5-stations average income; offline capped at 30% of estimated active income/h; Bilhete Premiado thresholds grow (20, 60, 120, …).
+- **Formula prices**: `round5(base × 1.75^(rank−1))`, bases Fluxo 15, Força/Tempo 20, Raio 25, Valor 30; line nodes 300/900/2,500/7,000. One rank line: I=110, V=1,035, X=16,940.
+- **Staggered gates**: Fluxo/Força `2r−1`, Tempo `2r`, Raio/Valor `2r+1` (Raio/Valor X post-prestige); foundation `[0,3,6,10,14,19,24,29,33,36,40,44,48,52,56]` (steepest reachable curve).
+- **Mastery XI–XV** post-prestige (Nv. 21–29, diminishing returns) and **6 coin sinks** (point + 2,000–8,000 coins, Nv. 22/26); infinite upgrades for all indicators (`100 × 1.35^level`, +2%); passive reroll 50 coins doubling per station; paid respec refunds 90% of price actually paid.
+- **Migration**: nothing confiscated — bought nodes/coins stay, new prices/gates only for unpurchased nodes.
+- **Validation**: smoke test 373 checks, 0 failures (isolated HOME); sim 3 clicks/s: cycle 1 ends 38/79 coin skills (was 53/54), pacing 1.00 coin nodes/station, bank/income 0.40× avg (max 2.12×).

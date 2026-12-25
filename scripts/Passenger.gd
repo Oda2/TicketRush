@@ -64,10 +64,11 @@ func _ready() -> void:
 	bilhetes_recompensa = GameManager.get_ticket_reward(data.bilhetes)
 	if not is_boss and not is_golden and randf() < GameManager.get_shiny_chance():
 		is_shiny = true
+	# Dourado/shiny não aplicam escala de estação (anti-composição de renda).
 	if is_shiny:
-		bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * GameManager.balance.shiny_ticket_multiplier))
+		bilhetes_recompensa = GameManager.get_special_ticket_reward(data.bilhetes, GameManager.balance.shiny_ticket_multiplier)
 	if is_golden:
-		bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * GameManager.balance.golden_ticket_multiplier))
+		bilhetes_recompensa = GameManager.get_special_ticket_reward(data.bilhetes, GameManager.balance.golden_ticket_multiplier)
 	if is_boss:
 		hp_max *= GameManager.balance.boss_hp_multiplier
 		bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * GameManager.balance.boss_ticket_multiplier))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Simulação de balanceamento do TicketRush (issue #3 — plano v3).
+"""Simulação de balanceamento do TicketRush (rebalanceamento anti-composição).
 
 Lê os Resources reais (.tres) e simula o jogo com:
 - HP/dano contínuos, crítico, combo, knockback, overkill splash, Terremoto/Executor
@@ -9,7 +9,9 @@ Lê os Resources reais (.tres) e simula o jogo com:
 - contratos + diário (recompensas em moedas, Selos e XP de Condutor)
 - 5 tiers com mix-alvo, rampa, bosses a cada 10 e linha/recorde
 - Condutor lv1–20+ (curva 25×lv^1.7, pontos, catch-up, teto +5/prestígio)
-- árvore v3: indicadores, nós de linha, regras e upgrade infinito
+- árvore: indicadores 15 ranks (11-15 pós-prestígio), linhas, regras+sinks, upgrade infinito
+- tetos: contrato <=25% renda média recente; offline <=30% renda ativa/h;
+  dourado/shiny sem escala de estação; Valor percentual multiplicativo
 - prestígio "Nova Linha", Selos, meta-árvore, re-ramp 2× mais rápido
 - álbum/marcos/shiny (Nv. 8) e cálculo de offline
 
@@ -209,6 +211,11 @@ class Balance:
     offline_base_tickets_per_hour: float
     offline_active_fraction: float
     offline_tier_bonus: float
+    contract_reward_cap_ratio: float = 0.25
+    offline_active_income_fraction: float = 0.3
+    infinite_base_cost: int = 100
+    infinite_cost_growth: float = 1.35
+    infinite_effect: float = 0.02
 
 
 @dataclass
@@ -230,7 +237,7 @@ def load_game_data() -> GameData:
         station_duration_min=as_float(raw_balance.get("station_duration_min", "3"), 3.0),
         hp_scale=as_float(raw_balance.get("hp_scale", "10"), 10.0),
         escala_hp=as_float(raw_balance.get("escala_hp_por_estacao", "0.04"), 0.04),
-        escala_recompensa=as_float(raw_balance.get("escala_recompensa_por_estacao", "0.05"), 0.05),
+        escala_recompensa=as_float(raw_balance.get("escala_recompensa_por_estacao", "0.01"), 0.01),
         tier_mix=tuple(as_float_array(raw_balance.get("tier_mix", ""))),
         tier_starting_share=as_float(raw_balance.get("tier_starting_share", "0.08"), 0.08),
         tier_ramp_stations=as_int(raw_balance.get("tier_ramp_stations", "8"), 8),
@@ -265,6 +272,11 @@ def load_game_data() -> GameData:
         offline_base_tickets_per_hour=as_float(raw_balance.get("offline_base_tickets_per_hour", "120"), 120.0),
         offline_active_fraction=as_float(raw_balance.get("offline_active_fraction", "0.25"), 0.25),
         offline_tier_bonus=as_float(raw_balance.get("offline_tier_bonus", "0.25"), 0.25),
+        contract_reward_cap_ratio=as_float(raw_balance.get("contract_reward_cap_ratio", "0.25"), 0.25),
+        offline_active_income_fraction=as_float(raw_balance.get("offline_active_income_fraction", "0.3"), 0.3),
+        infinite_base_cost=as_int(raw_balance.get("infinite_base_cost", "100"), 100),
+        infinite_cost_growth=as_float(raw_balance.get("infinite_cost_growth", "1.35"), 1.35),
+        infinite_effect=as_float(raw_balance.get("infinite_effect", "0.02"), 0.02),
     )
     passengers: list[PassengerType] = []
     pax_dir = os.path.join(RESOURCES_DIR, "passengers")
@@ -375,11 +387,13 @@ class Bot:
         self.force_mult = 1.0
         self.bonus_raio = 0.0
         self.bonus_tempo = 0.0
-        self.bonus_valor = 0
+        self.bonus_valor = 0.0
+        self.valor_multiplier = 1.0
         self.bonus_spawn = 0.0
         self.bonus_inicio = 0
         self.bonus_xp = 0.0
-        self.infinite_forca_level = 0
+        self.infinite_levels: dict[str, int] = {c: 0 for c in CATEGORY_PRIORITY}
+        self.recent_station_income: list[int] = []
         self.respec_free_used = False
         self.album_counts: dict[str, int] = {}
         self.contracts: list[dict[str, Any]] = []
@@ -388,6 +402,7 @@ class Bot:
         self.daily_rerolled = False
         self.active_passives: dict[str, int] = {}
         self._next_premiado_threshold = 20
+        self._premiado_step = 20
         self.total_elapsed = 0.0
         self.cycle_elapsed = 0.0
 
@@ -399,7 +414,7 @@ class Bot:
         return card_id in self.active_passives
 
     def indicator_rank(self, category: str) -> int:
-        return sum(1 for r in range(1, 11) if f"{category}_{r}" in self.unlocked)
+        return sum(1 for r in range(1, 16) if f"{category}_{r}" in self.unlocked)
 
     def foundation_points(self, exclude: str, cap_rank: int) -> int:
         return sum(min(self.indicator_rank(c), cap_rank) for c in CATEGORY_PRIORITY if c != exclude)
@@ -420,7 +435,8 @@ class Bot:
         self.force_mult = 1.0
         self.bonus_raio = 0.0
         self.bonus_tempo = 0.0
-        self.bonus_valor = 0
+        self.bonus_valor = 0.0
+        self.valor_multiplier = 1.0
         self.bonus_spawn = 0.0
         self.bonus_inicio = 0
         self.bonus_xp = 0.0
@@ -436,25 +452,33 @@ class Bot:
                 elif skill.categoria == "tempo":
                     self.bonus_tempo += skill.efeito_valor
                 elif skill.categoria == "valor":
-                    self.bonus_valor += int(round(skill.efeito_valor))
+                    self.valor_multiplier *= (1.0 + skill.efeito_valor)
                 elif skill.categoria == "fluxo":
                     self.bonus_spawn += skill.efeito_valor
-                    self.bonus_inicio += 1
+                    if skill.rank <= 10:
+                        self.bonus_inicio += 1
             elif skill.tipo == "regra":
                 if sid in ("maestro_1", "maestro_4"):
                     self.bonus_raio += 20.0
                 elif sid == "maestro_2":
                     self.bonus_spawn += 0.15
+                elif sid == "maestro_encore":
+                    self.bonus_spawn += 0.10
                 elif sid == "magnata_1":
-                    self.bonus_valor += 1
+                    self.valor_multiplier *= 1.10
                 elif sid == "magnata_4":
-                    self.bonus_valor += 2
+                    self.valor_multiplier *= 1.20
                 elif sid == "magnata_2":
                     self.bonus_xp += 0.25
+        self.bonus_raio += 3 * self.infinite_levels.get("raio", 0)
+        self.bonus_tempo += 0.25 * self.infinite_levels.get("tempo", 0)
+        self.valor_multiplier *= (1.0 + self.data.balance.infinite_effect) ** self.infinite_levels.get("valor", 0)
+        self.bonus_spawn += 0.02 * self.infinite_levels.get("fluxo", 0)
         self.force_mult = max(1.0, self.force_mult)
         self.bonus_raio = max(0.0, self.bonus_raio)
         self.bonus_tempo = max(0.0, self.bonus_tempo)
-        self.bonus_valor = max(0, self.bonus_valor)
+        self.valor_multiplier = max(1.0, self.valor_multiplier)
+        self.bonus_valor = self.valor_multiplier - 1.0
         self.bonus_spawn = max(0.0, self.bonus_spawn)
         self.bonus_inicio = max(0, self.bonus_inicio)
         self.bonus_xp = max(0.0, self.bonus_xp)
@@ -467,9 +491,15 @@ class Bot:
                 total += passive.efeito_valor * float(stacks)
         return max(0.0, total)
 
-    def ticket_value(self) -> int:
-        raw = (self.data.balance.ticket_value_base + self.bonus_valor) * (1.0 + self.passive_bonus("valor"))
-        return max(1, round(raw))
+    def ticket_value(self) -> float:
+        raw = self.data.balance.ticket_value_base * self.valor_multiplier * (1.0 + self.passive_bonus("valor"))
+        return max(1.0, raw)
+
+    def recent_avg_income(self) -> float:
+        return sum(self.recent_station_income) / len(self.recent_station_income) if self.recent_station_income else 0.0
+
+    def special_reward_for(self, base_tickets: int, multiplier: float) -> int:
+        return max(1, round(float(base_tickets) * self.income_multiplier() * multiplier))
 
     def meta_level(self, key: str) -> int:
         return int(self.meta_upgrades.get(key, 0))
@@ -524,7 +554,10 @@ class Bot:
         return mult
 
     def income_multiplier(self) -> float:
-        return (1.0 + 0.05 * self.meta_level("renda")) * self.album_income_multiplier()
+        mult = (1.0 + 0.05 * self.meta_level("renda")) * self.album_income_multiplier()
+        if self.has_node("magnata_juros"):
+            mult *= 1.10
+        return mult
 
     def get_hp_multiplier(self) -> float:
         mult = (1.0 + self.data.balance.escala_hp) ** max(0, self.stations_completed)
@@ -549,18 +582,26 @@ class Bot:
             mult *= 1.25
         if self.has_node("punho_4"):
             mult *= 1.25
-        if self.infinite_forca_level > 0:
-            mult *= 1.10 ** self.infinite_forca_level
+        if self.infinite_levels.get("forca", 0) > 0:
+            mult *= (1.0 + self.data.balance.infinite_effect) ** self.infinite_levels["forca"]
         return max(0.01, mult)
 
     def get_click_damage(self) -> float:
         return self.data.balance.dano_base * self.get_click_power()
 
     def get_crit_chance(self) -> float:
-        return clamp(self.data.balance.chance_critico + (0.10 if self.has_node("punho_2") else 0.0), 0.0, 1.0)
+        chance = self.data.balance.chance_critico
+        if self.has_node("punho_2"):
+            chance += 0.10
+        if self.has_node("punho_furia_final"):
+            chance += 0.10
+        return clamp(chance, 0.0, 1.0)
 
     def get_crit_multiplier(self) -> float:
-        return 4.0 if self.has_node("punho_6") else self.data.balance.multiplicador_critico
+        mult = 4.0 if self.has_node("punho_6") else self.data.balance.multiplicador_critico
+        if self.has_node("punho_furia_final"):
+            mult += 1.0
+        return mult
 
     def get_crit_ticket_bonus(self) -> int:
         return 1 if self.has_node("punho_6") else 0
@@ -578,13 +619,14 @@ class Bot:
         return base
 
     def get_auto_conductor_count(self) -> int:
-        if self.has_node("maestro_orquestra"):
-            return 3
-        if self.has_node("maestro_5"):
-            return 1
-        return 0
+        count = 3 if self.has_node("maestro_orquestra") else (1 if self.has_node("maestro_5") else 0)
+        if self.has_node("maestro_metronomo"):
+            count += 1
+        return count
 
     def get_overkill_splash_ratio(self) -> float:
+        if self.has_node("punho_abalo"):
+            return 1.25
         if self.has_node("punho_5") or self.has_card("regra_mao_pesada"):
             return 1.0
         return self.data.balance.overkill_splash_ratio
@@ -737,6 +779,9 @@ class Bot:
             coins *= 2
             seals += 1
             xp *= 2
+        avg_income = self.recent_avg_income()
+        if avg_income > 0:
+            coins = min(coins, max(10, round(avg_income * self.data.balance.contract_reward_cap_ratio)))
         self.contract_seq += 1
         return {
             "id": f"{tipo}_{self.contract_seq}", "tipo": tipo, "alvo": target, "progresso": 0,
@@ -845,6 +890,8 @@ class Bot:
                         continue
                 if self.special_points < skill.custo_pontos:
                     continue
+                if self.coins < skill.custo:
+                    continue
             result.append(skill)
         return result
 
@@ -858,10 +905,13 @@ class Bot:
         while True:
             changed = False
             abilities = self.available_abilities()
-            rules = [s for s in abilities if s.tipo == "regra" and s.custo_pontos <= self.special_points]
+            rules = [s for s in abilities if s.tipo == "regra" and s.custo_pontos <= self.special_points and s.custo <= self.coins]
             if rules:
                 candidate = min(rules, key=lambda s: self._rule_rank(s))
                 self.special_points -= candidate.custo_pontos
+                self.coins -= candidate.custo
+                if candidate.custo:
+                    self.notify_contract_event("spend", candidate.custo)
                 self.unlocked.add(candidate.id)
                 self.recompute_bonuses()
                 bought.append(candidate.id)
@@ -893,15 +943,20 @@ class Bot:
             self.notify_contract_event("spend", candidate.custo)
             bought.append(candidate.id)
         while True:
-            cost = max(1, round(50.0 * (1.6 ** self.infinite_forca_level)))
-            if self.coins < cost:
-                break
             if any(s.tipo in ("indicador", "linha") for s in self.available_abilities()):
                 break
+            costs = {c: max(1, round(self.data.balance.infinite_base_cost
+                     * (self.data.balance.infinite_cost_growth ** self.infinite_levels.get(c, 0))))
+                     for c in CATEGORY_PRIORITY}
+            category = min(costs, key=lambda c: costs[c])
+            cost = costs[category]
+            if self.coins < cost:
+                break
             self.coins -= cost
-            self.infinite_forca_level += 1
+            self.infinite_levels[category] = self.infinite_levels.get(category, 0) + 1
+            self.recompute_bonuses()
             self.notify_contract_event("spend", cost)
-            bought.append("forca_infinita")
+            bought.append(f"{category}_infinito")
         self.buy_meta_greedy()
         return bought
 
@@ -936,7 +991,8 @@ class Bot:
         self.line_station = 1
         self.best_station = 1
         self.stations_completed = 0
-        self.infinite_forca_level = 0
+        self.infinite_levels = {c: 0 for c in CATEGORY_PRIORITY}
+        self.recent_station_income = []
         self.conductor_xp = 0
         self.respec_free_used = False
         self.special_points = self.conductor_level // 2 + self.meta_level("pontos")
@@ -959,8 +1015,15 @@ class Bot:
         meta_mult = 1.0 + 0.25 * self.meta_level("offline")
         if self.has_node("magnata_imperio"):
             meta_mult *= 2.0
+        if self.has_node("magnata_cofre"):
+            meta_mult *= 1.5
         rate = (self.data.balance.offline_base_tickets_per_hour * self.data.balance.offline_active_fraction
                 * conductors * tier_mult * meta_mult)
+        avg_income = self.recent_avg_income()
+        if avg_income > 0 and self.ticket_value() > 0:
+            station_seconds = 12.0 + self.bonus_tempo + STATION_OVERHEAD
+            active_per_hour = (avg_income / self.ticket_value()) * 3600.0 / station_seconds
+            rate = min(rate, active_per_hour * self.data.balance.offline_active_income_fraction)
         return max(0, math.floor(rate * seconds / 3600.0))
 
     # --- Passivas run-only ---
@@ -1060,6 +1123,8 @@ class StationSim:
         self.bot.xp = 0
         self.bot.active_passives.clear()
         self.bot._next_premiado_threshold = 20
+        bot._premiado_step = 20
+        self.bot._premiado_step = 20
         self.bot.recompute_bonuses()
 
     def calculate_duration(self) -> float:
@@ -1090,7 +1155,8 @@ class StationSim:
         self.bot.notify_contract_event("tickets", amount)
         if self.bot.has_card("regra_bilhete_premiado"):
             while self.tickets >= self.bot._next_premiado_threshold:
-                self.bot._next_premiado_threshold += 20
+                self.bot._premiado_step += 20
+                self.bot._next_premiado_threshold += self.bot._premiado_step
                 needed = self.bot.xp_needed() - self.bot.xp
                 if needed > 0:
                     self.bot.add_xp(needed)
@@ -1141,9 +1207,9 @@ class StationSim:
             chance = self.bot.get_shiny_chance()
             if chance > 0 and self.rng.random() < chance:
                 shiny = True
-                tickets = max(1, round(tickets * self.balance.shiny_ticket_multiplier))
+                tickets = self.bot.special_reward_for(data.bilhetes, self.balance.shiny_ticket_multiplier)
         if is_golden:
-            tickets = max(1, round(tickets * self.balance.golden_ticket_multiplier))
+            tickets = self.bot.special_reward_for(data.bilhetes, self.balance.golden_ticket_multiplier)
         passenger = {
             "pos": pos, "hp": hp_max, "hp_max": hp_max, "tickets": tickets,
             "boss": is_boss, "golden": is_golden, "shiny": shiny,
@@ -1273,7 +1339,9 @@ class StationSim:
     def finish(self) -> StationResult:
         bot = self.bot
         level_before = bot.level
-        earned = self.tickets * bot.ticket_value()
+        earned = round(self.tickets * bot.ticket_value())
+        bot.recent_station_income.append(earned)
+        bot.recent_station_income = bot.recent_station_income[-5:]
         boss_won = (not self.is_boss) or self.boss_defeated
         station_number = self.station_number
         bot.coins += earned
@@ -1300,6 +1368,7 @@ class StationSim:
         bot.xp = 0
         bot.active_passives.clear()
         bot._next_premiado_threshold = 20
+        bot._premiado_step = 20
         bot.recompute_bonuses()
         return StationResult(
             station=self.iteration,
@@ -1480,6 +1549,21 @@ def print_report(results: list[StationResult], click_rate: float, total_coin_ski
     print(f"Offline 1h (1 condutor/T1): {offline_1h} bilhetes")
     print(f"Estado final: ciclo {last.cycle}, linha {last.line_station}, Condutor Nv. {last.conductor_level}, "
           f"Tiers {last.tiers_unlocked}, skills {last.unlocked_count} (moedas: {last.coin_skills}, regras: {last.rule_skills})")
+    skills_by_id = {s.id: s for s in data.skills}
+    cycle1_results = [r for r in results if r.cycle == 1] or results
+    coin_purchases = [sum(1 for pid in r.purchases
+                          if pid in skills_by_id and skills_by_id[pid].tipo in ("indicador", "linha"))
+                      for r in cycle1_results]
+    if coin_purchases:
+        print(f"Pacing (ciclo 1): nós de moeda/estação média = {sum(coin_purchases) / len(coin_purchases):.2f} "
+              f"(máx {max(coin_purchases)} numa estação, ao liberar gate)")
+    bank_ratios = [r.coins_bank / r.earned_coins for r in cycle1_results if r.earned_coins > 0 and not r.boss_station]
+    if bank_ratios:
+        print(f"Pacing (ciclo 1): saldo/renda da estação média = {sum(bank_ratios) / len(bank_ratios):.2f}x "
+              f"(máx {max(bank_ratios):.2f}x; alvo < 4x)")
+    for rank in (5, 10):
+        line_cost = sum(s.custo for s in data.skills if s.tipo == "indicador" and s.rank == rank)
+        print(f"Pacing: linha do rank {rank} custa {line_cost} moedas")
     bad_payback = []
     for s in data.skills:
         if s.tipo in ("indicador", "linha") and s.payback_estacoes <= 0:
@@ -1496,7 +1580,7 @@ def main() -> None:
     parser.add_argument("--prestiges", type=int, default=1)
     args = parser.parse_args()
     data = apply_scenario(load_game_data(), args.scenario)
-    print("TicketRush — simulação de balanceamento (plano v3)")
+    print("TicketRush — simulação de balanceamento (rebalanceamento)")
     print(f"Cenário: {args.scenario} | estações: {args.stations} | semente: {args.seed}")
     print(f"Passageiros: {len(data.passengers)} | Tiers: {len(set(p.tier for p in data.passengers))} | "
           f"Skills: {len(data.skills)} | Passivas: {len(data.passives)}")

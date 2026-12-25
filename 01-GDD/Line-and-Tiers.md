@@ -59,7 +59,7 @@ share = min(target, 0.08 + (target - 0.08) × stations_since_unlock / 8)
 The tier mix is the main difficulty curve; per-station scaling is intentionally light and multiplicative:
 
 - HP: `× 1.04 ^ stations_completed` (plus rule-card modifiers)
-- Ticket reward: `× 1.05 ^ stations_completed` (then global income multipliers)
+- Ticket reward: `× 1.01 ^ stations_completed` (then global income multipliers)
 
 Both coefficients live in `BalanceData` (`escala_hp_por_estacao = 0.04`, `escala_recompensa_por_estacao = 0.05`).
 
