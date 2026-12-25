@@ -73,6 +73,9 @@ func refresh() -> void:
 		_album_panel.refresh()
 	if _meta_panel != null and _meta_panel.visible:
 		_meta_panel.refresh()
+	var animated_background: CanvasItem = get_node_or_null("Root/AnimatedBackground") as CanvasItem
+	if animated_background != null:
+		animated_background.queue_redraw()
 
 
 func _refresh_contracts() -> void:

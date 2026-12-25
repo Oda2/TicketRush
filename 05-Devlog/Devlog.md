@@ -253,3 +253,25 @@ The complete Sprint 1 structure was implemented with 7 main files:
 - Updated credits/docs; smoke tests now verify 25 unique sprites, all three
   animation sheets, and the idle/hurt/walk state transitions: 445 checks,
   0 failures.
+
+## CraftPix Futuristic City Backgrounds and Rotating Stations (2026-12-25)
+
+- Added the 4 full-size (2304×1296) backdrops from CraftPix *Free Futuristic
+  City Pixel Art Backgrounds* to `assets/sprites/backgrounds/city_1.png`–
+  `city_4.png`.
+- Added `scripts/CityBackgrounds.gd`: static catalog with the 4 textures,
+  city names (`Distrito Neon`, `Vila Synth`, `Torre Ciano`, `Subúrbio Âmbar`)
+  and `STATIONS_PER_CITY = 5`; stations 1–5 use city 1, 6–10 city 2, 11–15
+  city 3, 16–20 city 4, then the cycle repeats (configurable by one constant).
+- Added `scripts/StationBackground.gd` + `StationBackground` CanvasLayer in
+  `Main.tscn` (layer -10) drawing the city cover-fit behind the platform with
+  a subtle dark tint. `Station.tscn` platform is now translucent (alpha 0.66)
+  so the city shows through, and `Station.prepare_station()` updates the
+  station label to `ESTAÇÃO N · CITY`.
+- `Main.gd` applies the current `line_station` background on station start
+  and on time-train repeats; `MenuBackground.gd` now draws the next station's
+  city backdrop behind the CraftPix train/rails (with `MainMenu.refresh()`
+  redrawing it when progress changes).
+- Updated credits/docs; smoke tests cover the city cycle, distinct textures,
+  layer/platform/label/menu wiring and the station 6 city switch: 462 checks,
+  0 failures.

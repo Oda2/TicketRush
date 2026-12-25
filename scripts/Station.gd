@@ -262,6 +262,7 @@ func apply_passive_timers() -> void:
 ## chega, mas timer, spawn e cliques só ligam em begin_station().
 func prepare_station() -> void:
 	clear_passengers()
+	_update_station_label()
 	tempo_total = get_effective_duration()
 	_ativa = false
 	_preparada = true
@@ -293,6 +294,15 @@ func prepare_station() -> void:
 			var vip_data: PassengerData = GameManager.find_passenger_by_name("VIP Ultimate")
 			if vip_data != null:
 				_spawn_passenger_with_data(vip_data, false, false)
+
+
+func _update_station_label() -> void:
+	var label: Label = get_node_or_null("StationLabel") as Label
+	if label == null:
+		return
+	var station_number: int = maxi(1, GameManager.line_station)
+	var city_name: String = CityBackgrounds.get_city_name(station_number)
+	label.text = "ESTAÇÃO %d · %s" % [station_number, city_name.to_upper()]
 
 
 ## Libera o jogo quando o trem termina de chegar e para na estação.

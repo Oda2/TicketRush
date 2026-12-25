@@ -135,6 +135,12 @@
 
 - **Moedas**, **Bilhetes**, **XP** (current / next), **Nível** (run level), **Passivas** (total active stacks), **Combo** (bonus % and stacks), **Condutor: Nv. X**, and **Timer** (remaining time plus progress bar).
 
+### City Backgrounds
+
+- Each station is set in one of 4 CraftPix futuristic cities (`CityBackgrounds`): `Distrito Neon`, `Vila Synth`, `Torre Ciano`, `Subúrbio Âmbar`.
+- The city changes every `STATIONS_PER_CITY = 5` line stations and cycles after the 4th city (stations 1–5 city 1, 6–10 city 2, 11–15 city 3, 16–20 city 4, 21+ city 1 again). It follows `GameManager.line_station`, so a boss loss that moves the line back also revisits the earlier city.
+- The station background (`StationBackground`, CanvasLayer -10) draws the city cover-fit behind the translucent platform; the station label reads `ESTAÇÃO N · CITY`. The main menu previews the city of the next station. Backgrounds are purely visual and never change gameplay.
+
 ### Panels and Modals
 
 - `PassiveChoice.tscn`: layer 50, `process_mode = ALWAYS`; displays 3 rarity/card cards (`comum`, `incomum`, `raro`, `epico`, `lendario`, `regra`) and pauses the tree while visible; selection applies and shows next queued choice or resumes.

@@ -67,9 +67,9 @@
 
 ### `scripts/Main.gd` (`Main`, attached to `scenes/Main.tscn`)
 
-- Wires `MainMenu`, `Station`, `Train`, `HUD`, `SkillTree`, `PassiveChoice`, `StationSummary`, `TierUnlock`, and `OfflineCollection`.
+- Wires `MainMenu`, `StationBackground`, `Station`, `Train`, `HUD`, `SkillTree`, `PassiveChoice`, `StationSummary`, `TierUnlock`, and `OfflineCollection`.
 - `_ready()` connects signals, shows main menu (and offline modal if `pending_offline_tickets > 0`).
-- `start_run()` guards against doubles, clears pending level-ups/UI modals, calls `GameManager.start_run_state()`, hides menu, shows station/HUD, plays train entrance, starts station.
+- `start_run()` guards against doubles, clears pending level-ups/UI modals, calls `GameManager.start_run_state()`, applies the city background for `GameManager.line_station`, hides menu, shows station/HUD, plays train entrance, starts station. Time-train repeat also refreshes the background before preparing the next station.
 - `_on_main_menu_skills_requested()` opens SkillTree only when not in a station; `_on_skill_tree_closed()` awaits `_show_pending_tier_unlocks()` then refreshes menu.
 - `_show_pending_tier_unlocks()` takes pending tiers, shows each `TierUnlock` modal, awaits `continue_requested`, hides it.
 - `_on_offline_collect_requested()` calls `GameManager.collect_offline()`, hides offline modal, refreshes menu.
@@ -77,6 +77,16 @@
 - Summary buttons call `start_run()` (**Próxima Estação**) or `_show_main_menu()` (**Menu Principal**).
 - `_on_level_up_gained` queues levels; `_try_show_next_passive_choice` pauses tree and calls `PassiveChoice.show_choice(options, level)`; `_on_passive_selected` applies passive, updates station timers, hides modal, shows next queued or unpauses.
 - Train positions: `TRAIN_TOP_POSITION = Vector2(640, 190)`, `TRAIN_HIDDEN_POSITION = Vector2(640, -240)`; entrance `0.5 s`.
+
+### `scripts/CityBackgrounds.gd` (`CityBackgrounds`)
+
+- Static catalog of the 4 CraftPix city backdrops (`CITY_TEXTURES`: `assets/sprites/backgrounds/city_1.png`–`city_4.png`), city names (`Distrito Neon`, `Vila Synth`, `Torre Ciano`, `Subúrbio Âmbar`), and `STATIONS_PER_CITY = 5`.
+- `get_city_index(station_number)` = `int((max(0, station - 1)) / 5) % 4`; helpers `get_city_number`, `get_city_name`, `get_texture`, `get_station_in_city`, `get_city_count`. Changing `STATIONS_PER_CITY` changes how often the city rotates.
+
+### `scripts/StationBackground.gd` (`StationBackground`, CanvasLayer in `scenes/Main.tscn`)
+
+- Layer -10 behind gameplay; `Texture` TextureRect (cover-fit 1280×720, nearest filter) + `Tint` ColorRect dark overlay for contrast.
+- `_ready()` calls `apply_station(GameManager.line_station)`; `apply_station(station_number)` switches the texture via `CityBackgrounds`; exposes `get_station_number()`, `get_city_index()`, `get_city_name()`, `get_current_texture()`.
 
 ### `scripts/Station.gd` (`Station`, attached to `scenes/Station.tscn`)
 
@@ -91,7 +101,7 @@
 - `_process_conductors(delta)` accumulates `delta × get_auto_conductor_count()` and calls `_auto_conductor_click()` every 1 s; picks target with highest `bilhetes_recompensa` and applies `get_click_damage()`.
 - `_on_passenger_boarded`: records album, contract `board` event, marks boss defeated/deferred finish, Hora do Rush extra tickets, Domino neighbor damage (100 px, 30% max HP, non-recursive), plays sound, emits boarded signal, creates floating train connector tween.
 - `_process` emits time, updates hit ring, runs conductors/golden timers; `_unhandled_input` handles left click/touch; `_find_spawn_position` / `_is_position_in_bounds` / `_is_position_free` enforce 300 px disc, lower-screen bounds, and 74 px spacing with 24 attempts.
-- `Station.tscn` references all 25 passenger `.tres` resources.
+- `Station.tscn` references all 25 passenger `.tres` resources; `Platform` uses a translucent dark fill (alpha 0.66) so the city background remains visible, and `prepare_station()` calls `_update_station_label()` to set `ESTAÇÃO N · CITY NAME` via `CityBackgrounds`.
 
 ### `scripts/Passenger.gd` (`Passenger`, attached to `scenes/Passenger.tscn`)
 
@@ -115,7 +125,7 @@
 
 ### `scripts/MainMenu.gd` (`MainMenu`, attached to `scenes/MainMenu.tscn`)
 
-- `scripts/MenuBackground.gd` (`MenuBackground`, on `Root/AnimatedBackground`) draws sky/hills/rails and the CraftPix `train_carriage.png` + `train_locomotive.png` crossing in a 14 s loop at 2× nearest; `DoorDouble`/`DoorSingle` sheets draw frame 0–5 from `get_door_frame()` (5.2 s open/close cycle, stays closed with reduced animations).
+- `scripts/MenuBackground.gd` (`MenuBackground`, on `Root/AnimatedBackground`) draws the CraftPix city backdrop for the next station (`get_background_texture()` via `CityBackgrounds`, cover-fit) plus a dark tint, rails and the CraftPix `train_carriage.png` + `train_locomotive.png` crossing in a 14 s loop at 2× nearest; `DoorDouble`/`DoorSingle` sheets draw frame 0–5 from `get_door_frame()` (5.2 s open/close cycle, stays closed with reduced animations). `MainMenu.refresh()` queues a redraw so the menu preview follows `line_station`.
 - Signals: `start_game_requested`, `skills_requested`.
 - Displays `Moedas`, `Condutor: Nv. X`, `Estações · Selos`, contracts list (`Contratos: desbloqueia no Nv. 4` or active with `[Diário]` and progress), reroll button, extra buttons (Álbum, Meta, Nova Linha, Força Infinita). Album button is disabled with `Álbum (Nv. 8)` until `GameManager.can_use_album()`; `show_album_for_tier(tier)` opens `AlbumPanel` highlighting a new tier.
 - `refresh()` updates labels/buttons, refreshes visible AlbumPanel/MetaPanel, calls `GameManager.refresh_contracts_if_needed()` when contracts unlocked.
@@ -185,9 +195,10 @@ Run with:
 godot --headless --path . res://tests/SmokeTest.tscn
 ```
 
-Coverage (**445 checks, 0 failures**, isolated save path `user://smoke_test_save.json`):
+Coverage (**462 checks, 0 failures**, isolated save path `user://smoke_test_save.json`):
 
 - **Catalog/data**: 109 skill nodes (75 indicators + 4 line + 30 rule), category order `forca/raio/tempo/valor/fluxo`, indicator rank 10, line/branch/capstone presence, formula prices (Força I 20, Raio I 25, Linha Regular 300/Nv5/fundação6), staggered gates, mastery XV, contract/offline caps, reroll, infinite all indicators, coin sinks, migration, 25 passengers in 5 tiers of 5 with 25 unique sprites and idle/walk/hurt sheets, 36 passives (12 rule cards), rarities, minimum spawn interval/duration, base ticket value.
+- **City backgrounds**: 4 distinct CraftPix textures, 5 stations per city, station→city mapping (1–5/6–10/11–15/16–20), cycle reset at station 21, station-in-city helper, distinct city names.
 - **Economy/combat/scaling**: tickets/coins/spend, XP/levels without XP category, click needs, HP scale ×10, base damage 10, crit 5% ×3, splash 50%, combo +2%/25, ×1.04 HP/×1.01 rewards.
 - **Conductor**: starts Nv.1/cap20, curve requirement, level up, even-level point, cap at 20 (10 points).
 - **Tree v3 gates/rules/respec**: no coins denial, Força I cost/effect, level lock then foundation lock, Raio/Fluxo effects, foundation release, multiplicative ranks, breakpoints, rule branch purchases (Punho I–VI + Terremoto), stats/crit/knockback/splash effects, capstone exclusivity, line node boss/level/foundation/coins requirements, pending tier unlock modal queue, free first respec (100%) and paid second respec (90%), rule/line preservation, infinite upgrade cost progression/effect.
@@ -197,7 +208,7 @@ Coverage (**445 checks, 0 failures**, isolated save path `user://smoke_test_save
 - **Line/boss rules**: station 10 boss, loss back 5 + record kept + no tier unlock, win records boss + advances, tier only via line purchase.
 - **Rule cards/splash**: 3 distinct options, ≤1 percentage + ≥2 rules, rule applies once/no stack/removed from pool, Trem Expresso ×2 tickets, Plataforma Lotada HP +30%, Mão Pesada knockback ×3/splash 100%, Bilhete Premiado level bonus, real Station overkill splash 50% on neighbor without recursion.
 - **Contracts/prestige/album/offline**: locked before Nv4, 3 active incl. daily, no locked tier requested, daily reroll once, completion pays coins+Seals+Conductor XP and replaces slot; generated contracts carry `recompensa_xp`; album/shiny locked before Nv8 and unlocked at Nv8; album counts/milestone bonus/complete+1.5; shiny forced ×5 tickets at Nv8; offline conductors required, 0/negative elapsed, 1h/8h/24h cap, collect converts to coins and clears; load from old timestamp creates pending; prestige requirement/reward/reset/keeps/cap+5/points/re-ramp and resets `respec_free_used`; meta renda/pontos/offline purchases and effects, meta pontos persists through another prestige.
-- **Main integration**: menu-first flow, labels (Moedas/Condutor/Estações/Selos, contracts locked Nv4, album button locked at Nv8), skills tree opens/pauses, 78 nodes, Passageiros section first at top with silhouettes label, line tooltip `% bilhetes/passageiro` + `???`, tooltip breakpoints/payback, purchase raio_1 and foundation updates, close resumes, forca_1/fluxo_1 effects, radii/initial wave, start run (12 s base duration), train z/entrance, passenger bounds/sprite/badge/HP, idle 18-frame sheet + hidden procedural feet, empty click/miss combo, damage, hurt 12-frame animation, combo HUD, knockback, floating number, crit ×3, boarding tickets/XP/HUD, walk 24-frame boarding animation, level-up passive choice (3 cards, pause, selection, bonuses, HUD), passives radius/time effects; station end summary, coin conversion, counters, save v3 fields, Conductor XP, hidden elements, train hidden, summary labels, next station resets run/preserves progress; boss flow (boss stats/kill, boss record/line advance/no auto tier, line purchase unlock, TierUnlock modal content/continue, album auto-opens highlighting new tier at Nv9 in test); menu reset confirmation wipes everything and deletes save.
+- **Main integration**: menu-first flow, labels (Moedas/Condutor/Estações/Selos, contracts locked Nv4, album button locked at Nv8), station background layer < 0 with city 1 texture, translucent platform, station label number/city, menu city backdrop, skills tree opens/pauses, 78 nodes, Passageiros section first at top with silhouettes label, line tooltip `% bilhetes/passageiro` + `???`, tooltip breakpoints/payback, purchase raio_1 and foundation updates, close resumes, forca_1/fluxo_1 effects, radii/initial wave, start run (12 s base duration), train z/entrance, passenger bounds/sprite/badge/HP, idle 18-frame sheet + hidden procedural feet, empty click/miss combo, damage, hurt 12-frame animation, combo HUD, knockback, floating number, crit ×3, boarding tickets/XP/HUD, walk 24-frame boarding animation, level-up passive choice (3 cards, pause, selection, bonuses, HUD), passives radius/time effects; station end summary, coin conversion, counters, save v3 fields, Conductor XP, hidden elements, train hidden, summary labels, next station (station 6) switches background/label to city 2, resets run/preserves progress; boss flow (boss stats/kill, boss record/line advance/no auto tier, line purchase unlock, TierUnlock modal content/continue, album auto-opens highlighting new tier at Nv9 in test); menu reset confirmation wipes everything and deletes save.
 
 ## Tools
 

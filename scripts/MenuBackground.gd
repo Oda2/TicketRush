@@ -1,8 +1,8 @@
 class_name MenuBackground
 extends Control
-## Fundo animado do menu principal: céu, colinas, trilhos e o trem do
-## pacote CraftPix (vagão + locomotiva) atravessando a tela em loop, com
-## as portas abrindo e fechando.
+## Fundo animado do menu principal: cidade CraftPix da próxima estação,
+## trilhos e o trem do pacote CraftPix (vagão + locomotiva) atravessando
+## a tela em loop, com as portas abrindo e fechando.
 
 const CARRIAGE_TEXTURE = preload("res://assets/sprites/train_carriage.png")
 const LOCOMOTIVE_TEXTURE = preload("res://assets/sprites/train_locomotive.png")
@@ -33,34 +33,26 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+func get_background_texture() -> Texture2D:
+	return CityBackgrounds.get_texture(maxi(1, GameManager.line_station))
+
+
 func _draw() -> void:
 	var rect: Rect2 = get_rect()
 	if rect.size.x <= 0.0 or rect.size.y <= 0.0:
 		return
 	var w: float = rect.size.x
 	var h: float = rect.size.y
-	# Céu em faixas (gradiente simples).
-	var sky_top := Color(0.05, 0.09, 0.20)
-	var sky_bottom := Color(0.16, 0.30, 0.48)
-	var bands: int = 24
-	for i in bands:
-		var t: float = float(i) / float(bands)
-		draw_rect(Rect2(0, h * t * 0.78, w, h * 0.78 / bands + 1.0), sky_top.lerp(sky_bottom, t))
-	# Estrelas piscando.
-	for i in 70:
-		var sx: float = fmod(float(i * 173 + 41), w)
-		var sy: float = fmod(float(i * 97 + 13), h * 0.45)
-		var tw: float = 0.35 + 0.65 * absf(sin(_time * 1.7 + float(i)))
-		draw_circle(Vector2(sx, sy), 1.6, Color(1, 1, 1, 0.55 * tw))
-	# Lua.
-	var moon := Vector2(w * 0.86, h * 0.16)
-	draw_circle(moon, 34.0, Color(0.98, 0.94, 0.78, 0.95))
-	draw_circle(moon + Vector2(-14, -8), 30.0, sky_top.lerp(sky_bottom, 0.25))
-	# Colinas em duas camadas deslizando devagar (parallax).
-	_draw_hills(h * 0.66, 46.0, _time * 6.0, Color(0.10, 0.22, 0.30))
-	_draw_hills(h * 0.74, 34.0, _time * 14.0, Color(0.07, 0.16, 0.22))
+	# Cidade da próxima estação como pano de fundo.
+	var texture: Texture2D = get_background_texture()
+	if texture != null:
+		_draw_texture_cover(texture, rect)
+	else:
+		draw_rect(rect, Color(0.055, 0.078, 0.125))
+	# Escurece de leve para o painel do menu e o trem se destacarem.
+	draw_rect(rect, Color(0.03, 0.05, 0.10, 0.30))
 	# Chão / plataforma.
-	draw_rect(Rect2(0, h * 0.80, w, h * 0.20), Color(0.09, 0.11, 0.16))
+	draw_rect(Rect2(0, h * 0.80, w, h * 0.20), Color(0.04, 0.06, 0.10, 0.55))
 	# Trilhos com dormentes em movimento.
 	var rail_y: float = h * 0.865
 	draw_rect(Rect2(0, rail_y, w, 5.0), Color(0.62, 0.66, 0.72))
@@ -72,18 +64,14 @@ func _draw() -> void:
 	_draw_train(w, rail_y)
 
 
-func _draw_hills(base_y: float, amp: float, shift: float, color: Color) -> void:
-	var w: float = get_rect().size.x
-	var points := PackedVector2Array()
-	var step: float = 40.0
-	var x: float = -step
-	while x <= w + step:
-		var y: float = base_y - absf(sin((x + shift) * 0.008)) * amp
-		points.append(Vector2(x, y))
-		x += step
-	points.append(Vector2(w + step, get_rect().size.y))
-	points.append(Vector2(-step, get_rect().size.y))
-	draw_colored_polygon(points, color)
+func _draw_texture_cover(texture: Texture2D, rect: Rect2) -> void:
+	var tex_size: Vector2 = texture.get_size()
+	if tex_size.x <= 0.0 or tex_size.y <= 0.0:
+		return
+	var scale_factor: float = maxf(rect.size.x / tex_size.x, rect.size.y / tex_size.y)
+	var draw_size: Vector2 = tex_size * scale_factor
+	var offset: Vector2 = rect.position + (rect.size - draw_size) * 0.5
+	draw_texture_rect(texture, Rect2(offset, draw_size), false)
 
 
 ## Quadro (0–5) das portas do trem no menu: fecha, abre, segura e fecha.

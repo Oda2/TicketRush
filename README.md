@@ -12,7 +12,7 @@ TicketRush is a Godot 4.3 idle/clicker game where players click passengers arriv
 - **Skill tree (109 nodes)**: 75 indicator ranks (5 × 15, mastery XI–XV post-prestige) (Força, Raio, Tempo, Valor, Fluxo), 4 **Passageiros** line nodes at the top of the tree that unlock passenger Tiers 2–5 (with silhouettes/names and `+% bilhetes/passageiro` tooltips), and 30 rule nodes across 3 branches (6 sequential + 2 exclusive capstones + 2 post-prestige coin sinks each). Respec refunds 90% of the price paid, with **one free respec (100%) per prestige**; rule/line nodes are preserved. **Infinite upgrades** for all indicators cost `100 × 1.35^level` (reset on prestige).
 - **Earn tickets and XP** when a passenger boards. Run XP/level are per station; every level up pauses and offers **3 choices**: at most 1 percentage passive, and the rest from unowned rule cards (rule cards stack only once and leave the pool).
 - **Run-only passives**: 24 percentage passives across 5 rarity grades plus 12 rule cards (`CARTA DE REGRA`), all listed in `01-GDD/Passive-Abilities.md`.
-- **Station flow**: stations start at `12 s` base and grow with the **Tempo** indicator (`+2 s`/rank) and passives/rule cards; ending a station shows a summary with **Próxima Estação** (continue without the menu) or **Menu Principal**.
+- **Station flow**: stations start at `12 s` base and grow with the **Tempo** indicator (`+2 s`/rank) and passives/rule cards; ending a station shows a summary with **Próxima Estação** (continue without the menu) or **Menu Principal**. Each station uses a CraftPix city backdrop: 4 cities rotate every 5 line stations (`Distrito Neon`, `Vila Synth`, `Torre Ciano`, `Subúrbio Âmbar`) and the station label shows the current station and city; the main menu previews the next station's city.
 - **Passenger tiers, line, and bosses**: 25 passengers split into 5 tiers of 5. New saves start with Tier 1 only. Boss stations every 10 line stations (10/20/30/40) spawn a single boss (strongest passenger of the highest unlocked tier, HP ×20, tickets ×5); victory records the boss and advances the line, defeat moves the line back 5 stations. Tiers are unlocked by buying the corresponding **line node** in the skill tree after defeating that boss, which opens the "Novo passageiro na plataforma!" modal; a new tier enters at 8% spawn share and ramps to its stage mix over 8 stations (after prestige: half thresholds and 4-station ramp). Ticket rewards scale ×1.01 per completed station.
 - **Contracts and daily**: unlock at Conductor level 4 (or early via `magnata_3`, which adds a 4th slot). Three active contracts including one daily; pool covers boarding tiers/totals, tickets, stations, combo, bosses, spending coins, and clicks. Rewards are coins, Conductor XP (`max(3, 5 + floor(line/2))`, doubled on daily) and Seals (daily/+`magnata_6`). Daily contract can be rerolled once per day.
 - **Album and shiny (Nv. 8)**: unlock at **Condutor Nv. 8** (button shows `Álbum (Nv. 8)` before that). Every boarding increments the passenger's album counter; milestones at 100/1,000 grant +1% permanent income each; complete album (all 25 types) grants ×1.5 income with capstone `magnata_colecionador`. Shiny chance is 1/200 (×5 with `magnata_colecionador`) for ×5 tickets, only after Nv. 8. Locked tiers appear as `???` in the album; unlocking a tier highlights it in the album after the modal.
@@ -88,7 +88,7 @@ The smoke test uses an isolated save path (`user://smoke_test_save.json`) and de
 
 GitHub Actions workflows use Godot 4.3 stable:
 
-- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 445-check smoke test.
+- **`.github/workflows/ci.yml`**: imports the project, fails on script/resource errors, verifies startup of the main scene, and runs the 462-check smoke test.
 - **`.github/workflows/release.yml`**: runs only when a tag is pushed (for example `v1.0.0`). It runs the CI tests, exports the Web build using the `Web` preset in `export_presets.cfg`, and deploys `build/` to the `gh-pages` branch.
 
 To enable GitHub Pages, configure the repository to serve from the `gh-pages` branch (`/` root). The deployed build lives at `https://<user>.github.io/TicketRush/`.
@@ -123,7 +123,7 @@ godot --headless --path . --export-release "Web" build/index.html
 ├── assets/
 │   ├── audio/              # Generated WAV sound effects
 │   ├── icons/              # Generated skill/indicator icons
-│   └── sprites/            # Passenger animation sheets and train sprites
+│   └── sprites/            # Passenger animation sheets, train sprites, city backgrounds
 ├── resources/
 │   ├── balance.tres        # BalanceData resource
 │   ├── passengers/         # 25 PassengerData resources (5 tiers)
@@ -131,7 +131,7 @@ godot --headless --path . --export-release "Web" build/index.html
 │   └── skills/             # 78 SkillData resources (50 indicators + 4 line + 24 rule)
 ├── scenes/                 # Main, MainMenu, Station, Train, Passenger, SkillTree, UI panels
 ├── scripts/                # GDScript game logic and Python balance simulation
-├── tests/                  # SmokeTest scene and script (445 checks)
+├── tests/                  # SmokeTest scene and script (462 checks)
 ├── tools/                  # Procedural asset, icon, and resource generators
 ├── export_presets.cfg      # Web export preset
 └── project.godot           # Godot 4.3 project configuration
@@ -160,6 +160,7 @@ godot --headless --path . --export-release "Web" build/index.html
   Then run `python3 tools/gen_resources.py` to rewrite the `.tres` files (they reference each passenger's idle, walk and hurt sheets). Credits and pack names are listed in `CREDITS.md`.
 - `PassengerData` accepts any `Texture2D` through `sprite` (idle), `walk_sprite` (walk/boarding) and `hurt_sprite` (damage); `walk_sprite` falls back to `sprite` when omitted and `hurt_sprite` is optional. The current sprites are smooth chibi art displayed at `1.0x` with linear filtering; the colored circular body remains behind the character as a badge and the passenger collision circle is `36 px` radius.
 - The train uses `train_carriage.png` + `train_locomotive.png` (CraftPix metro pack) at `2x` with nearest filtering, plus the 6-frame door sheets `train_door_double.png` (Door1) and `train_door_single.png` (Door2) animated by `scripts/Train.gd`. The main-menu animated background (`scripts/MenuBackground.gd`) draws the same two-car train crossing the rails with its doors cycling open/closed.
+- The station and menu city backdrops are `assets/sprites/backgrounds/city_1.png`–`city_4.png` (CraftPix *Free Futuristic City Pixel Art Backgrounds*), stored in full 2304×1296 and drawn cover-fit with nearest filtering. `scripts/CityBackgrounds.gd` holds the 4-city cycle and `STATIONS_PER_CITY = 5`; `StationBackground.gd` applies the city for the current `line_station` behind the translucent platform. Change `STATIONS_PER_CITY` to adjust how often the city changes.
 
 License-safe places to download 2D character assets:
 

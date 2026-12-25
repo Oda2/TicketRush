@@ -44,6 +44,21 @@ extraídos para `assets/sprites/`:
 - `assets/sprites/train_door_single.png` — `4 AnimatedObjects/Door2.png`
   (6 quadros de 32×42)
 
+## Fundos de cidade (CraftPix)
+
+Pacote **Free Futuristic City Pixel Art Backgrounds**, de CraftPix.net
+(https://craftpix.net/freebies/), sob a licença de arquivos gratuitos do
+CraftPix (https://craftpix.net/file-licenses/). Quatro cenários 16:9
+(2304×1296) foram copiados para `assets/sprites/backgrounds/`:
+
+- `assets/sprites/backgrounds/city_1.png` — `city 1/11.png`
+- `assets/sprites/backgrounds/city_2.png` — `city 2/10.png`
+- `assets/sprites/backgrounds/city_3.png` — `city 3/9.png`
+- `assets/sprites/backgrounds/city_4.png` — `city 4/10.png`
+
+Eles são usados como fundo das estações (uma cidade a cada 5 estações,
+em ciclo) e como pano de fundo do menu principal.
+
 ## Sprites dos passageiros (CraftPix)
 
 Personagens chibi dos pacotes gratuitos da CraftPix.net

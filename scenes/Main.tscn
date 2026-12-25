@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/Station.tscn" id="2_station"]
@@ -11,9 +11,36 @@
 [ext_resource type="PackedScene" path="res://scenes/UI/TierUnlock.tscn" id="9_tier_unlock"]
 [ext_resource type="PackedScene" path="res://scenes/UI/OfflineCollection.tscn" id="10_offline_collection"]
 [ext_resource type="PackedScene" path="res://scenes/UI/SettingsPanel.tscn" id="11_settings"]
+[ext_resource type="Script" path="res://scripts/StationBackground.gd" id="12_station_bg"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
+
+[node name="StationBackground" type="CanvasLayer" parent="."]
+layer = -10
+script = ExtResource("12_station_bg")
+
+[node name="Texture" type="TextureRect" parent="StationBackground"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture_filter = 1
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Tint" type="ColorRect" parent="StationBackground"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.03, 0.05, 0.1, 0.25)
 
 [node name="Station" parent="." instance=ExtResource("2_station")]
 position = Vector2(640, 520)

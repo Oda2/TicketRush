@@ -15,6 +15,7 @@ const TRAIN_LEAVE_TO_POSITION: Vector2 = Vector2(1500, 190)
 const TRAIN_HIDDEN_POSITION: Vector2 = TRAIN_ENTER_FROM_POSITION
 
 @onready var _station: Station = $Station
+@onready var _station_background: StationBackground = $StationBackground
 @onready var _train: Train = $Train
 @onready var _hud: HUD = $HUD
 @onready var _main_menu: MainMenu = $MainMenu
@@ -96,6 +97,7 @@ func start_run() -> void:
 	_tier_unlock.hide_unlock()
 	_offline_collection.hide_offline()
 	GameManager.start_run_state()
+	_station_background.apply_station(GameManager.line_station)
 	AudioManager.play_station_music()
 	_main_menu.visible = false
 	_station.visible = true
@@ -183,6 +185,7 @@ func _on_station_ended() -> void:
 		_station.visible = true
 		_hud.visible = true
 		_hud._refresh_all()
+		_station_background.apply_station(GameManager.line_station)
 		_station.prepare_station()
 		await _train.enter_station(TRAIN_TOP_POSITION, TRAIN_ENTER_FROM_POSITION, TRAIN_ENTER_DURATION).finished
 		if _game_active and not _station_closing:

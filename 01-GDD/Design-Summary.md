@@ -30,14 +30,15 @@
 
 ### Gameplay nodes
 
-- **`scripts/Main.gd` + `scenes/Main.tscn`**: wires `MainMenu`, `Station`, `Train`, `HUD`, `SkillTree`, `PassiveChoice`, `StationSummary`, `TierUnlock`, and `OfflineCollection`. Opens on the main menu (showing offline modal if pending); `Iniciar Jogo` resets run state and starts a station; level ups open the 3-option passive choice; station end converts tickets, applies Conductor XP/boss/line updates, animates the train out, shows pending `TierUnlock` modals, then `StationSummary`; closing the skill tree shows pending tier unlocks and refreshes the menu.
-- **`scripts/Station.gd` + `scenes/Station.tscn`**: 12 s base station timer, initial wave (`4 + Fluxo`), two-step tier→type spawning, boss station mode (single boss, ends early on defeat), spawn disc clipped to the lower visible area, cursor hit radius (`HitRing`), continuous damage with crit/combo/knockback/overkill splash, rule-node/card effects (Terremoto, Executor, auto conductors, golden passenger, school group spawns, Domino, Segunda Chance, VIP), contract event notifications, and audio feedback.
+- **`scripts/Main.gd` + `scenes/Main.tscn`**: wires `MainMenu`, `StationBackground`, `Station`, `Train`, `HUD`, `SkillTree`, `PassiveChoice`, `StationSummary`, `TierUnlock`, and `OfflineCollection`. Opens on the main menu (showing offline modal if pending); `Iniciar Jogo` resets run state, applies the current city background, and starts a station; level ups open the 3-option passive choice; station end converts tickets, applies Conductor XP/boss/line updates, animates the train out, shows pending `TierUnlock` modals, then `StationSummary`; closing the skill tree shows pending tier unlocks and refreshes the menu.
+- **`scripts/CityBackgrounds.gd` + `scripts/StationBackground.gd`**: 4 CraftPix city backgrounds cycling every `STATIONS_PER_CITY = 5` line stations (`Distrito Neon`, `Vila Synth`, `Torre Ciano`, `Subúrbio Âmbar`). `StationBackground` (CanvasLayer -10) applies the city texture for `GameManager.line_station` behind the translucent platform; `Main` refreshes it on station start/time-train repeat.
+- **`scripts/Station.gd` + `scenes/Station.tscn`**: 12 s base station timer, initial wave (`4 + Fluxo`), two-step tier→type spawning, boss station mode (single boss, ends early on defeat), spawn disc clipped to the lower visible area, cursor hit radius (`HitRing`), continuous damage with crit/combo/knockback/overkill splash, rule-node/card effects (Terremoto, Executor, auto conductors, golden passenger, school group spawns, Domino, Segunda Chance, VIP), contract event notifications, audio feedback, and a label showing the current station number and city.
 - **`scripts/Passenger.gd` + `scenes/Passenger.tscn`**: clickable `Area2D` with continuous HP, animated chibi character (idle 18 frames, walk 24, hurt 12) over a colored body badge, knockback, particle feedback, shiny/golden rolls and visuals, boss scaling, Domino boarding signal, and ticket rewards including shiny/golden/boss/crit bonuses.
 - **`scripts/Train.gd` + `scenes/Train.tscn`**: two-car pixel-art metro train from the CraftPix pack (carriage `assets/sprites/train_carriage.png` + locomotive `assets/sprites/train_locomotive.png`) with 6-frame animated doors (`train_door_double.png`, `train_door_single.png`), entrance/exit tweens at the top (`z_index = 100`), and boarding feedback.
 
 ### UI nodes
 
-- **`scripts/MainMenu.gd` + `scenes/MainMenu.tscn`**: main menu with **Iniciar Jogo**, **Habilidades**, **Álbum**, **Meta**, **Nova Linha** (prestige), **Força Infinita**, contract list + **Rerrolar Contrato Diário**, **Reiniciar Progresso** (confirmation), and stats (coins, **Condutor: Nv. X**, stations, Seals). `MenuBackground` draws the animated night backdrop with the CraftPix two-car metro train and cycling 6-frame doors.
+- **`scripts/MainMenu.gd` + `scenes/MainMenu.tscn`**: main menu with **Iniciar Jogo**, **Habilidades**, **Álbum**, **Meta**, **Nova Linha** (prestige), **Força Infinita**, contract list + **Rerrolar Contrato Diário**, **Reiniciar Progresso** (confirmation), and stats (coins, **Condutor: Nv. X**, stations, Seals). `MenuBackground` draws the next station's CraftPix city backdrop with the CraftPix two-car metro train and cycling 6-frame doors.
 - **`scripts/HUD.gd` + `scenes/UI/HUD.tscn`**: displays coins, tickets, XP, run level, passive count, combo, Conductor level, and station timer.
 - **`scripts/StationTimer.gd` + `scenes/UI/StationTimer.tscn`**: timer label and progress bar with low-time warning color.
 - **`scripts/SkillTree.gd` + `scenes/SkillTree.tscn`**: builds the 78-node v3 tree (5×10 indicators, top **Passageiros** line section (4 nodes + silhouettes/names + `+% bilhetes/passageiro`), indicators, 3 branch columns), header with Conductor/coins/points, foundation footer, respec button, pause/resume behavior, and purchase feedback.
@@ -60,6 +61,7 @@
 - **`resources/passives/*.tres`** (`PassiveData`): 24 percentage passives (`tipo = "percentual"`, 5 rarities) + 12 rule cards (`tipo = "regra"`, rarity `regra`), with `categoria`, `peso`, `efeito_valor`, `icone`.
 - **`assets/sprites/passengers/`**: 75 animation sheets (25 unique CraftPix chibi characters × `idle` 18 frames / `walk` 24 frames / `hurt` 12 frames, 100×100 per frame), generated by `tools/build_passenger_sprites.gd`.
 - **`assets/sprites/train_*.png`**: CraftPix metro pack carriage/locomotive modules and 6-frame door sprite sheets (double door for boarding, single locomotive door).
+- **`assets/sprites/backgrounds/city_1.png`–`city_4.png`**: 4 CraftPix futuristic city backdrops (2304×1296), assigned to stations by `CityBackgrounds` (5 stations per city, cycling) and previewed in the main menu.
 - **`assets/icons/`**: skill/indicator SVGs generated by `tools/gen_assets.py` (includes `skill_fluxo.svg`).
 - **`assets/audio/`**: `click.wav`, `board.wav`, `station_end.wav`.
 
@@ -87,8 +89,8 @@
 
 ## Tests and CI
 
-- Smoke test: `res://tests/SmokeTest.tscn` (**317 checks, 0 failures**, isolated save path `user://smoke_test_save.json`).
-- Coverage highlights: catalog counts (78 skills/36 passives/25 passengers), economy/combat/scaling, Conductor curve/cap/points, tree v3 locks/costs/foundation/capstones/respec/line unlocks/pending modal, save atomic/backup/migration, tiers/ramp/re-ramp, line/boss rules, rule cards/overkill splash, contracts/daily/reroll + Conductor XP, album/shiny Nv. 8 gate/milestones, free respec per prestige, pre-migration backup, offline formula/clamping/clock/collection/auto, prestige/seals/meta, Main/Menu/HUD/SkillTree (Passageiros top/silhouettes/tooltips)/Station/Summary integration, album auto-open, and reset flow.
+- Smoke test: `res://tests/SmokeTest.tscn` (**462 checks, 0 failures**, isolated save path `user://smoke_test_save.json`).
+- Coverage highlights: catalog counts (78 skills/36 passives/25 passengers), city background cycle and station/menu switching, economy/combat/scaling, Conductor curve/cap/points, tree v3 locks/costs/foundation/capstones/respec/line unlocks/pending modal, save atomic/backup/migration, tiers/ramp/re-ramp, line/boss rules, rule cards/overkill splash, contracts/daily/reroll + Conductor XP, album/shiny Nv. 8 gate/milestones, free respec per prestige, pre-migration backup, offline formula/clamping/clock/collection/auto, prestige/seals/meta, Main/Menu/HUD/SkillTree (Passageiros top/silhouettes/tooltips)/Station/Summary integration, album auto-open, and reset flow.
 - CI workflow: `.github/workflows/ci.yml` imports the Godot project, checks for parse/resource errors, verifies main-scene startup, and runs the smoke test.
 - Release workflow: `.github/workflows/release.yml` runs CI, exports the `Web` preset to `build/`, and deploys to the `gh-pages` branch.
 
@@ -101,12 +103,12 @@
 
 ## Project Status
 
-- Core gameplay loop: implemented with main menu, continuous HP/damage combat (crit, combo, knockback, overkill splash, floating numbers), cursor hit-radius clicking, bottom spawn area with initial wave, top train animations, 12s base stations (growing with Tempo indicator/passives), station summary with Próxima Estação, and per-station scaling.
+- Core gameplay loop: implemented with main menu, CraftPix city station backgrounds (4 cities, change every 5 stations), continuous HP/damage combat (crit, combo, knockback, overkill splash, floating numbers), cursor hit-radius clicking, bottom spawn area with initial wave, top train animations, 12s base stations (growing with Tempo indicator/passives), station summary with Próxima Estação, and per-station scaling.
 - Passenger resource set: 25 types in 5 tiers of 5 wired into `Station.tscn`, with golden/shiny/boss variants.
 - Skill tree: full 109-node tree with Conductor 1–20 gates, foundation thresholds, price-per-value costs, 4 line nodes, 3 rule branches/capstones, respec (first free per prestige, then 90%), infinite upgrade, UI lock states/tooltips with top Passageiros section, and v1/v2 migration.
 - Passive abilities: 24 percentage passives + 12 rule cards; 3 choices per level up; rule cards non-stacking; mechanics wired in Station/Passenger/GameManager.
 - Tiers/bosses/line: 5 passenger tiers, two-step mix/ramp spawn, boss every 10 line stations, tier unlock via line nodes + modal, boss defeat moves back 5, prestige re-ramp, ×1.04/×1.01 scaling.
 - Meta systems: contracts + daily reroll + Conductor XP, album/milestones/shiny (Nv. 8), prestige/Seals/meta upgrades + free respec, idle/offline collection and auto-collect.
 - Save/load: v3 atomic/backup/fallback and migration; run state always starts zeroed.
-- Godot startup/import: clean under Godot 4.3 stable; smoke test 317 checks/0 failures.
+- Godot startup/import: clean under Godot 4.3 stable; smoke test 462 checks/0 failures.
 - Balance simulation and documentation updated for issue #3; Web export/GitHub Pages deployment configured through CI.

@@ -36,6 +36,7 @@ func _run_all() -> void:
 	GameManager.reset_progress()
 
 	_test_catalog_and_data()
+	_test_city_backgrounds()
 	_test_economy_combat_scaling()
 	_test_conductor()
 	_test_tree_v3_gates_and_rules()
@@ -108,6 +109,28 @@ func _test_catalog_and_data() -> void:
 	_check(GameManager.get_min_spawn_interval() == 0.4, "intervalo mínimo de spawn = 0.4")
 	_check(GameManager.get_min_station_duration() == 3.0, "duração mínima de estação = 3s")
 	_check(is_equal_approx(GameManager.ticket_value, 5.0), "ticket_value inicial = 5")
+
+
+func _test_city_backgrounds() -> void:
+	print("== Fundos de cidade ==")
+	GameManager.reset_progress()
+	_check(CityBackgrounds.get_city_count() == 4, "4 fundos de cidade CraftPix")
+	var unique_textures: Dictionary = {}
+	for i in CityBackgrounds.get_city_count():
+		var texture: Texture2D = CityBackgrounds.CITY_TEXTURES[i]
+		if texture != null:
+			unique_textures[texture.resource_path] = true
+	_check(unique_textures.size() == 4, "fundos de cidade são texturas distintas")
+	_check(CityBackgrounds.STATIONS_PER_CITY == 5, "cada cidade dura 5 estações")
+	_check(CityBackgrounds.get_city_index(1) == 0 and CityBackgrounds.get_city_index(5) == 0, "estações 1-5 usam a cidade 1")
+	_check(CityBackgrounds.get_city_index(6) == 1 and CityBackgrounds.get_city_index(10) == 1, "estações 6-10 usam a cidade 2")
+	_check(CityBackgrounds.get_city_index(11) == 2 and CityBackgrounds.get_city_index(15) == 2, "estações 11-15 usam a cidade 3")
+	_check(CityBackgrounds.get_city_index(16) == 3 and CityBackgrounds.get_city_index(20) == 3, "estações 16-20 usam a cidade 4")
+	_check(CityBackgrounds.get_city_index(21) == 0, "ciclo de cidades recomeça na estação 21")
+	_check(CityBackgrounds.get_station_in_city(1) == 1 and CityBackgrounds.get_station_in_city(6) == 1 and CityBackgrounds.get_station_in_city(10) == 5, "estação dentro da cidade é reiniciada a cada troca")
+	_check(CityBackgrounds.get_city_name(1) != CityBackgrounds.get_city_name(6) \
+		and CityBackgrounds.get_city_name(6) != CityBackgrounds.get_city_name(11) \
+		and CityBackgrounds.get_city_name(11) != CityBackgrounds.get_city_name(16), "cidades têm nomes distintos")
 
 
 func _test_economy_combat_scaling() -> void:
@@ -827,6 +850,10 @@ func _test_main_scene_integration() -> void:
 	var tier_unlock: TierUnlock = main.get_node("TierUnlock") as TierUnlock
 	var offline_collection: OfflineCollection = main.get_node("OfflineCollection") as OfflineCollection
 	_check(station != null and hud != null and skill_tree != null and train != null and main_menu != null and passive_choice != null and station_summary != null and tier_unlock != null and offline_collection != null, "Main instancia todos os nós")
+	var station_background: StationBackground = main.get_node_or_null("StationBackground") as StationBackground
+	_check(station_background != null and station_background.layer < 0, "fundo da estação fica atrás do trem e dos passageiros")
+	_check(station_background != null and station_background.get_current_texture() == CityBackgrounds.get_texture(1), "estação 1 usa o fundo da cidade 1")
+	_check((station.get_node("Platform") as Polygon2D).color.a < 0.85, "plataforma translúcida deixa a cidade aparecer")
 	_check(main_menu.visible == true and station.visible == false and hud.visible == false and train.visible == false, "menu principal aparece primeiro")
 	_check(skill_tree.visible == false, "SkillTree começa oculta")
 	_check(station.get_active_passenger_count() == 0, "nenhum passageiro antes de iniciar")
@@ -879,6 +906,7 @@ func _test_main_scene_integration() -> void:
 	menu_start_button.pressed.emit()
 	await get_tree().process_frame
 	_check(main_menu.visible == false and station.visible == true and hud.visible == true, "Iniciar Jogo abre estação/HUD")
+	_check((station.get_node("StationLabel") as Label).text.contains("ESTAÇÃO 1") and (station.get_node("StationLabel") as Label).text.contains(CityBackgrounds.get_city_name(1).to_upper()), "rótulo da estação mostra número e cidade")
 	_check(train.visible == true and train.z_index == 100, "trem aparece acima de tudo chegando")
 	_check(train.position.x < main.TRAIN_TOP_POSITION.x, "trem chega pela esquerda")
 	_check(station.get_active_passenger_count() == 5, "passageiros esperam na plataforma (5)")
@@ -1004,6 +1032,7 @@ func _test_main_scene_integration() -> void:
 		and MenuBackground.LOCOMOTIVE_TEXTURE != null \
 		and MenuBackground.DOOR_DOUBLE_TEXTURE != null \
 		and MenuBackground.DOOR_SINGLE_TEXTURE != null, "menu usa trem CraftPix com portas animadas")
+	_check(menu_bg != null and menu_bg.get_background_texture() != null, "menu usa fundo de cidade CraftPix")
 	_check((main_menu.get_node("Root/Center/Panel") as PanelContainer).custom_minimum_size.x >= 700.0, "menu maior (painel responsivo)")
 	station.process_click_at(miss_click)
 	_check(station.get_combo_stacks() == 0 and combo_label.text.begins_with("Combo: +0%"), "clique vazio zera combo")
@@ -1151,9 +1180,13 @@ func _test_station_end_and_summary() -> void:
 	var unlocked_before: int = GameManager.unlocked_skills.size()
 	var summary_next_button: Button = station_summary.get_node("Root/Center/Panel/Margin/VBox/Buttons/NextStationButton") as Button
 	station.duracao = 12.0
+	GameManager.line_station = 6
 	summary_next_button.pressed.emit()
 	await get_tree().process_frame
 	_check(station_summary.visible == false and main_menu.visible == false, "Próxima Estação continua sem menu")
+	var next_station_background: StationBackground = main.get_node("StationBackground") as StationBackground
+	_check(next_station_background.get_current_texture() == CityBackgrounds.get_texture(6), "nova estação aplica o fundo da cidade 2")
+	_check((station.get_node("StationLabel") as Label).text.contains("ESTAÇÃO 6") and (station.get_node("StationLabel") as Label).text.contains(CityBackgrounds.get_city_name(6).to_upper()), "nova estação atualiza número e cidade no rótulo")
 	_check(station.get_active_passenger_count() == 4, "nova estação: 4 passageiros esperando o trem")
 	_check(station.is_active() == false, "nova estação também espera a chegada")
 	_check(GameManager.coins == coins_after_run and GameManager.unlocked_skills.size() == unlocked_before, "progresso preservado")
