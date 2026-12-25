@@ -52,6 +52,20 @@ git clone https://github.com/oda2/TicketRush.git
 cd TicketRush
 ```
 
+**Before opening the project in Godot**, decode the audio assets. The
+`.ogg` files travel in the repo as base64 text (`assets/audio/*.ogg.b64`,
+split into `.partNN` files when large), so rebuild and verify them first:
+
+```bash
+python3 tools/decode_audio.py
+```
+
+This writes every `assets/audio/*.ogg` and checks its size and SHA-256
+against the manifest in the script (use `--check` to verify without
+writing). The decoded `.ogg` files stay in the working tree; re-run the
+script whenever the `.b64` files change. Skipping this step leaves the
+music/SFX missing and scenes that reference them fail to load.
+
 Open `project.godot` in Godot 4.3 and press **F5**, or run from the command line:
 
 ```bash

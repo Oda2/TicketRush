@@ -77,6 +77,7 @@ func _show_main_menu() -> void:
 	_hud.visible = false
 	_main_menu.visible = true
 	_main_menu.refresh()
+	AudioManager.play_menu_music()
 	if GameManager.pending_offline_tickets > 0:
 		_offline_collection.show_offline(GameManager.pending_offline_tickets, roundi(float(GameManager.pending_offline_tickets) * GameManager.ticket_value))
 
@@ -94,6 +95,7 @@ func start_run() -> void:
 	_tier_unlock.hide_unlock()
 	_offline_collection.hide_offline()
 	GameManager.start_run_state()
+	AudioManager.play_station_music()
 	_main_menu.visible = false
 	_station.visible = true
 	_hud.visible = true

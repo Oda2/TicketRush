@@ -627,6 +627,7 @@ func _on_passenger_boarded(bilhetes: int, passenger: Node2D) -> void:
 			GameManager.notify_contract_event("board", {"tier": boarded_passenger.data.tier, "bilhetes": bilhetes})
 			if boarded_passenger.is_boss:
 				_boss_defeated = true
+				AudioManager.play_sfx("boss")
 				call_deferred("_finish_boss_station")
 			if GameManager.has_rule_node("maestro_hora_rush") and _station_timer.time_left <= 5.0:
 				GameManager.add_tickets(bilhetes)
