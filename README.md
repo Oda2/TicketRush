@@ -1,79 +1,80 @@
 <div align="center">
 
-# 🚂 TicketRush
-
-**Clicker/idle de estação de trem** — clique nos passageiros, encha o trem,
-coleccione cartas raras e faça a linha crescer estação após estação.
-
-<img src="assets/sprites/train_locomotive.png" width="300" alt="Locomotiva do TicketRush">
-<img src="assets/sprites/train_carriage.png" width="300" alt="Vagão do TicketRush">
-
 [![CI](https://github.com/Oda2/TicketRush/actions/workflows/ci.yml/badge.svg)](https://github.com/Oda2/TicketRush/actions/workflows/ci.yml)
 [![Release](https://github.com/Oda2/TicketRush/actions/workflows/release.yml/badge.svg)](https://github.com/Oda2/TicketRush/actions/workflows/release.yml)
-[![Jogar no navegador](https://img.shields.io/badge/▶_jogar-GitHub_Pages-2ea44f)](https://oda2.github.io/TicketRush/)
+[![Play in browser](https://img.shields.io/badge/▶_play-GitHub_Pages-2ea44f)](https://oda2.github.io/TicketRush/)
 [![Godot 4.3](https://img.shields.io/badge/Godot-4.3-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org/download/archive/4.3-stable/)
-[![Licença MIT](https://img.shields.io/badge/licença-MIT-yellow.svg)](LICENSE)
-[![Último commit](https://img.shields.io/github/last-commit/Oda2/TicketRush)](https://github.com/Oda2/TicketRush/commits/main)
+[![MIT License](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/Oda2/TicketRush)](https://github.com/Oda2/TicketRush/commits/main)
 
-🎮 **[Jogar agora no navegador](https://oda2.github.io/TicketRush/)** · 📱 Android via Google Play (em preparação)
+# 🚂 TicketRush
+
+**Train station clicker/idle** — click passengers, fill the train,
+collect rare cards and grow the line station after station.
+
+<img src="assets/sprites/train_locomotive.png" width="300" alt="TicketRush locomotive">
+<img src="assets/sprites/train_carriage.png" width="300" alt="TicketRush carriage">
+
+
+🎮 **[Play now in your browser](https://oda2.github.io/TicketRush/)** · 📱 Android via Google Play (in preparation)
 
 </div>
 
 ---
 
-## 🎯 O jogo
+## 🎯 The game
 
-Você é o condutor. Passageiros chegam à plataforma, você clica neles para
-vender bilhetes e fazê-los embarcar — mas o trem tem **assentos limitados**
-(30 no início) e parte quando lota ou quando o tempo acaba. Bilhetes viram
-moedas, moedas viram habilidades, e a cada 10 estações um **boss** guarda a
-próxima linha de passageiros.
+You're the conductor. Passengers arrive at the platform, you click them to
+sell tickets and get them aboard — but the train has **limited seats**
+(30 at first) and departs when full or when time runs out. Tickets become
+coins, coins become skills, and every 10 stations a **boss** guards the
+next passenger line.
 
-## ✨ Destaques
+## ✨ Highlights
 
-- 🪑 **Capacidade do trem** — 30 assentos base, tronco **Vagões** (+10 por nó)
-  e cartas de capacidade; o trem parte ao lotar.
-- 🌳 **Árvore de habilidades livre (119 nós)** — 5 indicadores × 15 ranks,
-  linhas de passageiros, vagões e regras pagas em moedas; sem travas de
-  fundação no ciclo 1, você escolhe a ordem.
-- 🃏 **Cartas de passiva com raridade** — Normal, Rara, Épica, Lendária e
-  **Mítica** (0,25%), com pity persistente, álbum de coleção e fragmentos.
-- 👥 **25 passageiros em 5 tiers** — do Comum ao VIP Ultimate, com
-  comportamentos (apressado ⏰, escudo 🛡, família 👨‍👩‍👧, ladrão 💰),
-  shiny ✨ e boss a cada 10 estações.
-- 🌦️ **Eventos de estação** — Hora do Rush, Chuva, Trem Atrasado, Festival
-  e Plataforma Cheia.
-- 🎖️ **Condutor, contratos e prestígio** — nível permanente, contratos
-  diários, "Nova Linha" com Selos e meta-upgrades, renda offline.
-- 🎵 **Música e sons CC0**, menu animado, fumacinha e portas do trem,
-  passageiros andando pela plataforma.
-- ⚙️ **Configurações** — volumes, janela/tela cheia no PC, partículas,
-  reduzir animações, pausa (Esc/P) e reset do save com backup.
+- 🪑 **Train capacity** — 30 base seats, the **Wagons** branch (+10 per node)
+  and capacity cards; the train departs when full.
+- 🌳 **Free skill tree (119 nodes)** — 5 stats × 15 ranks,
+  passenger lines, wagons and coin-paid rules; no foundation gates
+  in cycle 1, you choose the order.
+- 🃏 **Passive cards with rarity** — Normal, Rare, Epic, Legendary and
+  **Mythic** (0.25%), with persistent pity, a collection album and fragments.
+- 👥 **25 passengers in 5 tiers** — from Common to VIP Ultimate, with
+  behaviors (hurried ⏰, shielded 🛡, family 👨‍👩‍👧, thief 💰),
+  shinies ✨ and a boss every 10 stations.
+- 🌦️ **Station events** — Rush Hour, Rain, Delayed Train, Festival
+  and Crowded Platform.
+- 🎖️ **Conductor, contracts and prestige** — permanent level, daily
+  contracts, "New Line" with Seals and meta-upgrades, offline income.
+- 🎵 **CC0 music and sounds**, animated menu, train smoke and doors,
+  passengers walking around the platform.
+- ⚙️ **Settings** — volumes, window/fullscreen on PC, particles,
+  reduced animations, pause (Esc/P) and save reset with backup.
 
 <div align="center">
-<img src="assets/sprites/backgrounds/city_1.png" width="720" alt="Cidade futurista, fundo das estações">
-<br><em>Uma das 4 cidades do trajeto — o cenário muda a cada 5 estações.</em>
+<img src="assets/sprites/backgrounds/city_1.png" width="720" alt="Futuristic city, station background">
+<br><em>One of the 4 cities on the route — scenery changes every 5 stations.</em>
 </div>
 
-## 🕹️ Como jogar
+## 🕹️ How to play
 
-| Ação | Controle |
+| Action | Control |
 |---|---|
-| Vender bilhete / embarcar | Clique ou toque — atinge todos os passageiros dentro do anel do cursor |
-| Pausar | `Esc` ou `P` (ou botão ❚❚ no HUD) |
-| Escolher carta | Clique numa das 3 cartas ao subir de nível na estação |
-| Comprar habilidade | Menu → **Habilidades** |
-| Prestigiar | Menu → **Nova Linha** (a partir da estação 50) |
+| Sell ticket / board | Click or tap — hits every passenger inside the cursor ring |
+| Pause | `Esc` or `P` (or the ❚❚ HUD button) |
+| Choose a card | Click one of 3 cards when leveling up in a station |
+| Buy a skill | Menu → **Skills** |
+| Prestige | Menu → **New Line** (from station 50) |
 
-Na primeira vez, um **tutorial guiado** de 5 passos acompanha suas ações
-(dá para pular e rever em Configurações → Ajuda).
+On your first run, a 5-step **guided tutorial** follows your actions
+(skippable, and replayable in Settings → Help).
 
-## 👥 Passageiros
+## 👥 Passengers
 
-Cada passageiro tem animação própria (idle, andando e machucado) em
-`assets/sprites/passengers/`. Abaixo, a folha de idle de cada um:
+Each passenger has its own animation (idle, walking and hurt) in
+`assets/sprites/passengers/`. Below, each one's idle sheet:
 
-**⭐ Tier 1 — Comum**
+**⭐ Tier 1 — Common**
 
 | <img src="assets/sprites/passengers/comum_idle.png" width="170" alt="Comum"><br>**Comum** | <img src="assets/sprites/passengers/comum_solteiro_idle.png" width="170" alt="Comum Solteiro"><br>**Comum Solteiro** | <img src="assets/sprites/passengers/comum_veloz_idle.png" width="170" alt="Comum Veloz"><br>**Comum Veloz** | <img src="assets/sprites/passengers/estudante_idle.png" width="170" alt="Estudante"><br>**Estudante** | <img src="assets/sprites/passengers/peregrino_idle.png" width="170" alt="Peregrino"><br>**Peregrino** |
 | :---: | :---: | :---: | :---: | :---: |
@@ -93,15 +94,15 @@ Cada passageiro tem animação própria (idle, andando e machucado) em
 | <img src="assets/sprites/passengers/artista_idle.png" width="170" alt="Artista"><br>**Artista** | <img src="assets/sprites/passengers/artista_plastico_idle.png" width="170" alt="Artista Plástico"><br>**Artista Plástico** | <img src="assets/sprites/passengers/celebridade_idle.png" width="170" alt="Celebridade"><br>**Celebridade** | <img src="assets/sprites/passengers/elite_idle.png" width="170" alt="Elite"><br>**Elite** | <img src="assets/sprites/passengers/gancho_principal_idle.png" width="170" alt="Gancho Principal"><br>**Gancho Principal** |
 | :---: | :---: | :---: | :---: | :---: |
 
-**👑 Tier 5 — Lendário**
+**👑 Tier 5 — Legendary**
 
 | <img src="assets/sprites/passengers/high_roller_idle.png" width="170" alt="High Roller"><br>**High Roller** | <img src="assets/sprites/passengers/lenda_viva_idle.png" width="170" alt="Lenda Viva"><br>**Lenda Viva** | <img src="assets/sprites/passengers/lendario_idle.png" width="170" alt="Lendário"><br>**Lendário** | <img src="assets/sprites/passengers/mega_sorte_idle.png" width="170" alt="Mega Sorte"><br>**Mega Sorte** | <img src="assets/sprites/passengers/vip_ultimate_idle.png" width="170" alt="VIP Ultimate"><br>**VIP Ultimate** |
 | :---: | :---: | :---: | :---: | :---: |
 
-## 🚀 Rodando localmente
+## 🚀 Running locally
 
-Requer [Godot 4.3 stable](https://godotengine.org/download/archive/4.3-stable/)
-(Python 3 é opcional, para as ferramentas de balanceamento).
+Requires [Godot 4.3 stable](https://godotengine.org/download/archive/4.3-stable/)
+(Python 3 is optional, for the balancing tools).
 
 ```bash
 git clone https://github.com/Oda2/TicketRush.git
@@ -110,77 +111,77 @@ godot --path . --import
 godot --path .
 ```
 
-Ou abra `project.godot` no editor do Godot e aperte **F5**. Os arquivos de
-áudio (`.ogg`) já estão no repositório — nenhum passo extra é necessário.
+Or open `project.godot` in the Godot editor and press **F5**. Audio files
+(`.ogg`) are already in the repo — no extra step needed.
 
-## 🧪 Testes
+## 🧪 Tests
 
-Suite smoke headless (save isolado, não toca no seu progresso):
+Headless smoke suite (isolated save, doesn't touch your progress):
 
 ```bash
 godot --headless --path . --import
 godot --headless --path . res://tests/SmokeTest.tscn
 ```
 
-O CI roda import + startup + smoke a cada push/PR
+CI runs import + startup + smoke on every push/PR
 ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
 
-## ⚖️ Balanceamento
+## ⚖️ Balancing
 
-- Valores em `resources/balance.tres`, passageiros em
-  `resources/passengers/*.tres`, habilidades em `resources/skills/*.tres` e
-  cartas em `resources/passives/*.tres` — regeneráveis com
+- Values in `resources/balance.tres`, passengers in
+  `resources/passengers/*.tres`, skills in `resources/skills/*.tres` and
+  cards in `resources/passives/*.tres` — regenerable with
   `python3 tools/gen_resources.py`.
-- `scripts/sim.py` simula a economia (renda, pacing de compras, boss,
-  prestígio) para validar mudanças de balance antes de entrar no jogo.
-- Decisões e números estão documentados em [`01-GDD/`](01-GDD/), começando
-  pelo [resumo de design](01-GDD/Design-Summary.md) e pelo
-  [balanceamento](01-GDD/Balance.md).
+- `scripts/sim.py` simulates the economy (income, purchase pacing, boss,
+  prestige) to validate balance changes before they enter the game.
+- Decisions and numbers are documented in [`01-GDD/`](01-GDD/), starting
+  with the [design summary](01-GDD/Design-Summary.md) and
+  [balancing](01-GDD/Balance.md).
 
-## 🏗️ Arquitetura
+## 🏗️ Architecture
 
 ```text
 .
-├── 01-GDD/          # 📐 Design, balanceamento e sistemas
-├── 02-Code/         # 📝 Documentação dos scripts
-├── 05-Devlog/       # 🗒️ Diário de desenvolvimento
+├── 01-GDD/          # 📐 Design, balancing and systems
+├── 02-Code/         # 📝 Script documentation
+├── 05-Devlog/       # 🗒️ Development diary
 ├── assets/
-│   ├── audio/       # 🎵 Música e SFX (CC0)
-│   ├── icons/       # 🎨 Ícones de habilidades/indicadores
-│   └── sprites/     # 🚂 Trem, passageiros e fundos de cidade
-├── resources/       # ⚖️ balance.tres + passageiros, cartas e habilidades
-├── scenes/          # 🎬 Main, menu, estação, trem, árvore, painéis
-├── scripts/         # 💻 Lógica GDScript + simulação em Python
+│   ├── audio/       # 🎵 Music and SFX (CC0)
+│   ├── icons/       # 🎨 Skill/stat icons
+│   └── sprites/     # 🚂 Train, passengers and city backgrounds
+├── resources/       # ⚖️ balance.tres + passengers, cards and skills
+├── scenes/          # 🎬 Main, menu, station, train, tree, panels
+├── scripts/         # 💻 GDScript logic + Python simulation
 ├── tests/           # 🧪 Smoke test headless
-├── tools/           # 🔧 Geradores de assets e resources
+├── tools/           # 🔧 Asset and resource generators
 └── project.godot    # Godot 4.3
 ```
 
-O save é JSON versionado com escrita atômica, backup automático e migração
-entre versões — progresso antigo nunca é confiscado.
+The save is versioned JSON with atomic writes, automatic backup and
+migration between versions — old progress is never confiscated.
 
 ## 📦 Releases
 
-- **Web**: push de tag (ex.: `0.1.0`) roda os testes, exporta e publica no
+- **Web**: pushing a tag (e.g. `0.1.0`) runs tests, exports and publishes to
   [GitHub Pages](https://oda2.github.io/TicketRush/).
-- **Android**: o mesmo workflow gera um `.aab` assinado
-  (`com.oda2.ticketrush`) anexado à GitHub Release, para upload manual no
-  Play Console — a tag **não** publica direto na loja. Detalhes e secrets
-  necessários em [`.github/workflows/release.yml`](.github/workflows/release.yml).
+- **Android**: the same workflow builds a signed `.aab`
+  (`com.oda2.ticketrush`) attached to the GitHub Release, for manual upload
+  to Play Console — the tag does **not** publish directly to the store.
+  Details and required secrets in [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
-## 📚 Documentação
+## 📚 Documentation
 
-- [Resumo de design](01-GDD/Design-Summary.md) · [Mecânicas](01-GDD/Mechanics.md)
-- [Árvore de habilidades](01-GDD/Skill-Tree.md) · [Cartas passivas](01-GDD/Passive-Abilities.md)
-- [Linha, tiers e bosses](01-GDD/Line-and-Tiers.md) · [Passageiros](01-GDD/Passenger-Types.md)
-- [Balanceamento](01-GDD/Balance.md) · [Scripts](02-Code/Scripts.md) · [Devlog](05-Devlog/Devlog.md)
+- [Design summary](01-GDD/Design-Summary.md) · [Mechanics](01-GDD/Mechanics.md)
+- [Skill tree](01-GDD/Skill-Tree.md) · [Passive cards](01-GDD/Passive-Abilities.md)
+- [Line, tiers and bosses](01-GDD/Line-and-Tiers.md) · [Passengers](01-GDD/Passenger-Types.md)
+- [Balancing](01-GDD/Balance.md) · [Scripts](02-Code/Scripts.md) · [Devlog](05-Devlog/Devlog.md)
 
-## 🙏 Créditos
+## 🙏 Credits
 
-Música e efeitos sonoros **CC0** (Kenney e OpenGameArt); sprites do trem,
-passageiros e cidades do **CraftPix**. Fontes e licenças completas em
+Music and sound effects **CC0** (Kenney and OpenGameArt); train,
+passenger and city sprites by **CraftPix**. Full sources and licenses in
 [`CREDITS.md`](CREDITS.md).
 
-## 📄 Licença
+## 📄 License
 
 [MIT](LICENSE) © 2026 TicketRush.
