@@ -7,7 +7,7 @@
 script = ExtResource("1_script")
 nome = "Mega Sorte"
 cliques_base = 50
-bilhetes = 30
+bilhetes = 14
 spawn_weight = 1.0
 tier = 5
 cor = Color(1.000, 0.722, 0.722, 1)

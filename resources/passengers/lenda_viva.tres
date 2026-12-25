@@ -7,7 +7,7 @@
 script = ExtResource("1_script")
 nome = "Lenda Viva"
 cliques_base = 25
-bilhetes = 15
+bilhetes = 8
 spawn_weight = 3.0
 tier = 5
 cor = Color(1.000, 0.596, 0.471, 1)

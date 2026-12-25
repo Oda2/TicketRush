@@ -100,7 +100,7 @@ func _refresh_extra_buttons() -> void:
 		_prestige_button.text = "Nova Linha (+%d Selos)" % GameManager.get_prestige_reward()
 	else:
 		_prestige_button.text = "Nova Linha (Est. 50 / Nv. %d)" % GameManager.get_conductor_level_cap()
-	_infinite_button.text = "Força Infinita +10%% (%d moedas)" % GameManager.get_infinite_forca_cost()
+	_infinite_button.text = "Força Infinita +2%% (%d moedas)" % GameManager.get_infinite_forca_cost()
 	_infinite_button.disabled = GameManager.coins < GameManager.get_infinite_forca_cost()
 
 

@@ -1,6 +1,6 @@
 class_name SkillTree
 extends Control
-## Árvore de habilidades v3: 5 indicadores x 10 ranks, 4 nós de linha e
+## Árvore: 5 indicadores x 15 ranks (11-15 maestria pós-prestígio), 4 nós de linha e
 ## 3 ramos de regra (com capstones exclusivos). Pausa a cena enquanto aberta.
 
 signal closed
@@ -21,6 +21,7 @@ const BRANCH_TITLES: Dictionary = {
 
 var _nodes_by_id: Dictionary = {}
 var _line_silhouette_labels: Dictionary = {}
+var _infinite_buttons: Dictionary = {}
 
 @onready var _content: VBoxContainer = $Window/Margin/VBox/Scroll/Content
 @onready var _coins_label: Label = $Window/Margin/VBox/Header/CoinsLabel
@@ -88,7 +89,7 @@ func _build_tree() -> void:
 		entry.add_child(silhouettes)
 		_line_silhouette_labels[line_skill.id] = silhouettes
 
-	# --- Indicadores (5 colunas x 10 ranks) ---
+	# --- Indicadores (5 colunas x 15 ranks) ---
 	_content.add_child(_make_section_title("Indicadores (Força · Raio · Tempo · Valor · Fluxo)"))
 	var indicator_grid: GridContainer = GridContainer.new()
 	indicator_grid.columns = 5
@@ -100,7 +101,7 @@ func _build_tree() -> void:
 	var skills_by_cat: Dictionary = {}
 	for category in categories:
 		skills_by_cat[category] = GameManager.get_skills_by_category(category)
-	for rank_index in range(10):
+	for rank_index in range(15):
 		for category in categories:
 			var list: Array[SkillData] = skills_by_cat[category]
 			if rank_index < list.size():
@@ -112,6 +113,20 @@ func _build_tree() -> void:
 				_nodes_by_id[list[rank_index].id] = node
 			else:
 				indicator_grid.add_child(_make_placeholder(Vector2(220.0, 78.0)))
+
+	# --- Upgrade infinito (sink de moedas, todos os indicadores) ---
+	_content.add_child(_make_section_title("Upgrade Infinito (+2% por nível, custo 100 × 1,35^n)"))
+	var infinite_row: HBoxContainer = HBoxContainer.new()
+	infinite_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	infinite_row.add_theme_constant_override("separation", 10)
+	_content.add_child(infinite_row)
+	_infinite_buttons.clear()
+	for category in categories:
+		var infinite_button: Button = Button.new()
+		infinite_button.custom_minimum_size = Vector2(220.0, 54.0)
+		infinite_button.pressed.connect(_on_infinite_pressed.bind(category))
+		infinite_row.add_child(infinite_button)
+		_infinite_buttons[category] = infinite_button
 
 	# --- Ramos de regra (3 colunas) ---
 	_content.add_child(_make_section_title("Ramos de Regra (pontos de especialização)"))
@@ -164,7 +179,16 @@ func _refresh_all() -> void:
 		rank_summary.append("%s %d" % [str(CATEGORY_TITLES.get(category, category)), GameManager.get_indicator_rank(category)])
 	_foundation_label.text = "Fundação: %d pontos (%s)" % [GameManager.get_foundation_points_total(), " · ".join(rank_summary)]
 	_respec_button.disabled = GameManager.get_foundation_points_total() <= 0
-	_respec_button.text = "Respec (grátis)" if not GameManager.respec_free_used else "Respec (80%)"
+	_respec_button.text = "Respec (grátis)" if not GameManager.respec_free_used else "Respec (90%)"
+	for category in _infinite_buttons.keys():
+		var infinite_button: Button = _infinite_buttons[category] as Button
+		if infinite_button != null:
+			infinite_button.text = "%s Infinito Nv. %d\n%d moedas" % [
+				str(CATEGORY_TITLES.get(category, category)),
+				GameManager.get_infinite_level(category),
+				GameManager.get_infinite_cost(category),
+			]
+			infinite_button.disabled = GameManager.coins < GameManager.get_infinite_cost(category)
 	_refresh_line_silhouettes()
 	for skill_id in _nodes_by_id.keys():
 		var node: SkillNode = _nodes_by_id[skill_id] as SkillNode
@@ -208,6 +232,11 @@ func _on_purchase_requested(skill: SkillData) -> void:
 		var node: SkillNode = _nodes_by_id.get(skill.id) as SkillNode
 		if node != null:
 			node.play_deny_feedback()
+	_refresh_all()
+
+
+func _on_infinite_pressed(category: String) -> void:
+	GameManager.buy_infinite(category)
 	_refresh_all()
 
 

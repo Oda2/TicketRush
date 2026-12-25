@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Mostra 3 opções (cards) e emite passive_selected com a PassiveData escolhida.
 
 signal passive_selected(passive: PassiveData)
+signal reroll_requested
 
 const RARITY_LABELS: Dictionary = {
 	"comum": "COMUM",
@@ -30,16 +31,23 @@ const RARITY_COLORS: Dictionary = {
 ]
 
 var _current_options: Array[PassiveData] = []
+var current_level: int = 1
+var _reroll_button: Button
 
 
 func _ready() -> void:
 	for index in _option_buttons.size():
 		_option_buttons[index].pressed.connect(_on_option_pressed.bind(index))
+	_reroll_button = Button.new()
+	_reroll_button.pressed.connect(func() -> void: reroll_requested.emit())
+	$Root/Center/Panel/Margin/VBox.add_child(_reroll_button)
 
 
 ## Exibe as opções sorteadas para o nível alcançado.
 func show_choice(options: Array[PassiveData], new_level: int) -> void:
 	_current_options = options
+	current_level = new_level
+	refresh_reroll_button()
 	_title.text = "Nível %d — Escolha uma habilidade passiva" % new_level
 
 	for index in _option_buttons.size():
@@ -57,6 +65,14 @@ func show_choice(options: Array[PassiveData], new_level: int) -> void:
 			button.visible = false
 
 	visible = true
+
+
+func refresh_reroll_button() -> void:
+	if _reroll_button == null:
+		return
+	var cost: int = GameManager.get_passive_reroll_cost()
+	_reroll_button.text = "Reroll das cartas (%d moedas)" % cost
+	_reroll_button.disabled = GameManager.coins < cost
 
 
 ## Fecha a tela de escolha.

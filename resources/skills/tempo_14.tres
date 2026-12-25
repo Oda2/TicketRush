@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="SkillData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/SkillData.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/icons/skill_tempo.svg" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+id = "tempo_14"
+nome = "Tempo XIV"
+categoria = "tempo"
+tipo = "indicador"
+rank = 14
+nivel_requisito = 27
+fundacao_requisito = 52
+custo = 28875
+custo_pontos = 0
+ramo = ""
+tier_desbloqueado = 0
+payback_estacoes = 11.0
+exclusivo_grupo = ""
+efeito_valor = 1.0
+pre_requisito = Array[String](["tempo_13"])
+icone = ExtResource("2_icon")
+descricao = "Maestria: duração da estação +1 s."

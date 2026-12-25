@@ -21,7 +21,7 @@ This document summarizes the remaining blocks of issue #3 implemented on top of 
 - Gates: conductor level (`2r−1` for rank r), foundation (`[0,2,4,6,9,12,15,19,23,27]`, capped per other indicator at target rank `r`, plus rank IV/VII width checks), coins. Line nodes also require the corresponding boss station defeated (`bosses_defeated`).
 - Specialization rule nodes require level, previous branch node, no conflicting capstone in the same exclusive group, and 1 point (`custo_pontos`).
 - Legacy save migration: old categories map proportionally to indicator ranks (cap 10), Spawn+Início merge into Fluxo, XP category coins refunded 100%, conductor level/points estimated from record+skills, retroactive tiers + line nodes granted from station record.
-- `respec_ranks()` removes indicator ranks and refunds 80% of their coin cost, keeping rule and line nodes. The first respec in each prestige cycle is **free (100% refund)** via `respec_free_used`; prestige resets it.
+- `respec_ranks()` removes indicator ranks and refunds 90% of the price actually paid, keeping rule and line nodes. The first respec in each prestige cycle is **free (100% refund)** via `respec_free_used`; prestige resets it.
 - Migration also infers `bosses_defeated` and line nodes from `unlocked_tiers` for v1/v2 saves.
 - Detailed tree documentation: `Skill-Tree.md`.
 

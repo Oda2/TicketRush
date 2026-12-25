@@ -7,7 +7,7 @@
 script = ExtResource("1_script")
 nome = "Artista"
 cliques_base = 11
-bilhetes = 5
+bilhetes = 4
 spawn_weight = 12.0
 tier = 4
 cor = Color(1.000, 0.722, 0.816, 1)

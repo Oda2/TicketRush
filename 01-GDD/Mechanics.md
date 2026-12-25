@@ -4,7 +4,7 @@
 
 1. **Main menu**: the game opens on the main menu showing coins, **Condutor: Nv. X**, completed stations, Seals, active contracts (or "Contratos: desbloqueia no Nv. 4"), **Iniciar Jogo**, **Habilidades**, **Álbum**, **Meta**, **Nova Linha**, **Força Infinita**, and **Reiniciar Progresso**.
 2. **Station starts**: pressing **Iniciar Jogo** resets run-only state, shows the station/HUD, starts the train entrance tween, and starts the timer with the effective duration (`12 s` base + Tempo indicator, modified by passives/rule cards, minimum `3 s`).
-3. **Passengers spawn**: an initial wave of `4 + bonus_inicio` passengers spawns immediately (Fluxo adds `+1` initial passenger per rank); further passengers spawn at the effective interval within the bottom spawn area. Spawning rolls the tier first (unlocked tiers, mix/ramp) then the type by `spawn_weight` within that tier. HP scales ×1.04 and ticket rewards ×1.05 per completed station. Boss stations (multiples of 10) spawn only the boss.
+3. **Passengers spawn**: an initial wave of `4 + bonus_inicio` passengers spawns immediately (Fluxo adds `+1` initial passenger per rank); further passengers spawn at the effective interval within the bottom spawn area. Spawning rolls the tier first (unlocked tiers, mix/ramp) then the type by `spawn_weight` within that tier. HP scales ×1.04 and ticket rewards ×1.01 per completed station. Boss stations (multiples of 10) spawn only the boss.
 4. **Player clicks**: the cursor has a circular hit radius; clicking/tapping deals continuous damage to every passenger inside it, with combo, critical hits, knockback, and overkill splash. Branch rule nodes and rule cards add further effects (Terremoto/Executor, auto conductors, golden passenger, etc.).
 5. **Passenger boards**: at 0 HP the passenger emits `passenger_boarded`, grants tickets and XP (including crit-ticket bonuses, golden/shiny multipliers, Trem Expresso, Hora do Rush), updates contracts and album counts, plays feedback effects, and is removed. Domino rule may damage nearby passengers.
 6. **Level ups**: new run levels pause the station and show 3 passive/rule-card options; the game resumes after selection (or after the next queued choice for multi-level-ups).
@@ -34,7 +34,7 @@
 ### Tickets, Coins, and Income
 
 - Base ticket value: `ticket_value_base = 5` coins. Effective value is `max(1, round((5 + bonus_valor) × (1 + passive_valor)))`, where `bonus_valor` comes from Valor indicator ranks (`+1` each) and rule nodes `magnata_1` (`+1`) / `magnata_4` (`+2`).
-- Passenger ticket rewards already include station scaling and global income multipliers: `get_ticket_reward(base) = max(1, round(base × 1.05^stations_completed × income_multiplier × rule multipliers))`. Trem Expresso multiplies ×2; golden passengers ×10; shiny ×5; bosses ×5.
+- Passenger ticket rewards already include station scaling and global income multipliers: `get_ticket_reward(base) = max(1, round(base × 1.01^stations_completed × income_multiplier × rule multipliers))`. Trem Expresso multiplies ×2; golden passengers ×10; shiny ×5; bosses ×5.
 - `income_multiplier = (1 + 0.05 × meta_renda_level) × album_multiplier`, where `album_multiplier = 1 + 0.01 × milestones_achieved` and is multiplied by `1.5` when `magnata_colecionador` is owned and the album is complete. Hora do Rush grants an extra copy of the ticket reward for boardings in the last 5 seconds.
 - End of station: `coins_earned = tickets * ticket_value`; tickets reset to 0. Coins are clamped to a minimum of 0.
 - Offline collection converts pending offline tickets to coins at the current `ticket_value`.
@@ -61,7 +61,7 @@
 
 - Base duration: `12 s` (`Station.duracao`); effective duration: `max(3.0, (12.0 + bonus_tempo) × (1 + passive_tempo) × 0.70^(regra_trem_expresso))`. Tempo indicator adds `+2 s` per rank (12 s → 32 s at rank X before passives).
 - Base spawn interval: `1.2 s`; effective interval: `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn) / 2^(plataforma_lotada) / 3^(hora_rush_last_5s))`. Fluxo adds `-0.10 s` per rank; `maestro_2` subtracts `0.15 s`.
-- Station scaling: HP multiplier `1.04 ^ stations_completed` (plus rule-card modifiers) and ticket reward multiplier `1.05 ^ stations_completed` (× global income multiplier).
+- Station scaling: HP multiplier `1.04 ^ stations_completed` (plus rule-card modifiers) and ticket reward multiplier `1.01 ^ stations_completed` (× global income multiplier).
 - Spawn area: disc of `raio_spawn = 300 px` centered at the lower center (`Vector2(640, 520)`), constrained to the visible lower region (`spawn_top_limit = 360`, `spawn_margin = 64`) below the train. Ray does not change this radius.
 - Initial wave: `passageiros_iniciais = 4` base plus `bonus_inicio` from Fluxo indicator ranks (`get_passageiros_iniciais(base)`). `regra_vip_plataforma` additionally spawns one VIP Ultimate at start. `regra_turma_escola` makes normal spawn ticks spawn groups of 4.
 - Spawn positions are uniform within the disc (`sqrt(rand) × radius`), inside the visible lower bounds, at least `distancia_minima = 74 px` from other passengers, with up to `max_tentativas_spawn = 24` attempts; if none succeeds, the tick is skipped.
@@ -138,7 +138,7 @@
 ### Panels and Modals
 
 - `PassiveChoice.tscn`: layer 50, `process_mode = ALWAYS`; displays 3 rarity/card cards (`comum`, `incomum`, `raro`, `epico`, `lendario`, `regra`) and pauses the tree while visible; selection applies and shows next queued choice or resumes.
-- `SkillTree.tscn`: tree v3 (see `Skill-Tree.md`): header shows Conductor Nv/XP, coins, specialization points; foundation footer shows per-indicator ranks; **Passageiros** line section is first (4 line nodes with silhouettes/names and `+% bilhetes/passageiro`), then indicators grid 5×10 and 3 branch columns; 4 lock states; tooltips; Respec button (`Respec (grátis)` once per prestige, then `Respec (80%)`); opening pauses the tree, closing resumes it. Closing after a line purchase shows `TierUnlock` and, if album is unlocked, opens the album highlighting the new tier.
+- `SkillTree.tscn`: tree v3 (see `Skill-Tree.md`): header shows Conductor Nv/XP, coins, specialization points; foundation footer shows per-indicator ranks; **Passageiros** line section is first (4 line nodes with silhouettes/names and `+% bilhetes/passageiro`), then indicators grid 5×15 and 3 branch columns; 4 lock states; tooltips; Respec button (`Respec (grátis)` once per prestige, then `Respec (90%)`); opening pauses the tree, closing resumes it. Closing after a line purchase shows `TierUnlock` and, if album is unlocked, opens the album highlighting the new tier.
 - `StationSummary.tscn`: layer 35, shows station number, tickets, coins earned, run level, Conductor level/XP, total coins, and **Próxima Estação** / **Menu Principal**.
 - `TierUnlock.tscn`: layer 38 modal "Novo passageiro na plataforma!" listing the 5 newly unlocked passengers; **Continuar** closes it.
 - `AlbumPanel.tscn`: counts per unlocked tier, locked tiers as `???`, milestone stars, shiny/milestone summary.
