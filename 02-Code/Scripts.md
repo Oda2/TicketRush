@@ -2,13 +2,21 @@
 
 ## Autoloads
 
+### `scripts/Settings.gd` (`Settings`)
+
+- Player settings, separate from progress save: persisted in `user://settings.cfg` (ConfigFile), survive progress reset, applied on boot (`_ready` → `load_settings()` + `apply_all()`).
+- Audio: `master_volume`/`music_volume`/`sfx_volume` (0–1) + `muted`; creates `Music`/`SFX` buses sending to `Master` if missing; Station players use the `SFX` bus.
+- Window (desktop only; web/mobile/headless skip): `resolution_index` into `RESOLUTIONS` (960×540…2560×1440, centered), `fullscreen`, `vsync`, `fps_limit` (`Engine.max_fps`, 0 = unlimited).
+- Visual: `particle_quality` (0/1/2 → ×0.35/×0.65/×1 via `scale_particle_amount()`), `reduce_animations`, `show_names`.
+- Setters apply + save + emit `settings_changed`; `set_settings_path()`/`reset_settings_path()` isolate tests.
+
 ### `scripts/SaveSystem.gd` (`SaveSystem`)
 
 - Persists and loads a `Dictionary` as JSON at `user://save.json` (default).
 - Constants: `SAVE_PATH = "user://save.json"`, `SAVE_VERSION = 3`.
 - Signals: `game_saved`, `game_loaded`.
 - Atomic write: writes `save.json.tmp`, copies current primary to `save.json.bak`, then renames temp into place; falls back to loading `.bak` when primary is missing/corrupt.
-- API: `set_save_path(path)`, `reset_save_path()`, `has_save()`, `has_backup()`, `get_backup_path()`, `get_temp_path()`, `backup_current()` (copies a valid primary to `.bak` before migration), `save_game(data)`, `load_game()`, `delete_save()` (removes primary/backup/temp).
+- API: `set_save_path(path)`, `reset_save_path()`, `has_save()`, `has_backup()`, `get_backup_path()`, `get_temp_path()`, `backup_current()` (copies a valid primary to `.bak` before migration), `backup_before_reset()` (copies valid primary to `save.json.pre-reset.bak`, never read by `load_game`, kept by `delete_save`), `save_game(data)`, `load_game()`, `delete_save()` (removes primary/backup/temp).
 - `save_game` adds `version = 3` and `saved_at` automatically. Smoke tests set `user://smoke_test_save.json` so the real save is never touched. Contains no gameplay rules.
 
 ### `scripts/GameManager.gd` (`GameManager`)
@@ -110,11 +118,16 @@
 - Displays `Moedas`, `Condutor: Nv. X`, `Estações · Selos`, contracts list (`Contratos: desbloqueia no Nv. 4` or active with `[Diário]` and progress), reroll button, extra buttons (Álbum, Meta, Nova Linha, Força Infinita). Album button is disabled with `Álbum (Nv. 8)` until `GameManager.can_use_album()`; `show_album_for_tier(tier)` opens `AlbumPanel` highlighting a new tier.
 - `refresh()` updates labels/buttons, refreshes visible AlbumPanel/MetaPanel, calls `GameManager.refresh_contracts_if_needed()` when contracts unlocked.
 - Connected to `coins_changed`, `level_changed`, `contracts_changed`, `album_changed`, `seals_changed`, `conductor_changed`.
-- Buttons emit start/skills, open Album/Meta panels, buy prestige/infinite/reroll, open reset confirmation; confirming reset calls `GameManager.reset_progress()` + `SaveSystem.delete_save()`, hides panels, refreshes.
+- Buttons emit start/skills, open Album/Meta/Settings panels, buy prestige/infinite/reroll. Progress reset lives in Settings (double confirmation); on `reset_requested`: `SaveSystem.backup_before_reset()` → `GameManager.reset_progress()` → `SaveSystem.delete_save()`, hides panels, refreshes. Settings are untouched.
+
+### `scripts/SettingsPanel.gd` (`SettingsPanel`, attached to `scenes/UI/SettingsPanel.tscn`)
+
+- Code-built UI (layer 60, `PROCESS_MODE_ALWAYS`): audio sliders + mute, desktop window (resolution/fullscreen/VSync/FPS; disabled with note off-desktop), particle quality, reduce animations, show names, danger zone with double-confirmation reset emitting `reset_requested`; `show_settings()`/`hide_settings()`/`show_status(text)`.
+- Instanced in `MainMenu.tscn` and `Main.tscn` (pause overlay: Esc/P/HUD ❚❚ → Continuar/Configurações/Voltar ao Menu abandoning the station via `Station.abandon_station()`).
 
 ### `scripts/HUD.gd` (`HUD`, attached to `scenes/UI/HUD.tscn`)
 
-- Connects to coins/tickets/xp/level/passives/conductor signals and refreshes labels: `Moedas`, `Bilhetes`, `XP: a / b`, `Nível`, `Passivas`, `Condutor: Nv. X`.
+- Connects to coins/tickets/xp/level/passives/conductor signals and refreshes labels: `Moedas`, `Bilhetes`, `XP: a / b`, `Nível`, `Passivas`, `Condutor: Nv. X`. Pause button emits `pause_requested`.
 - `update_station_timer` forwards to `StationTimer`; `update_combo(stacks, bonus)` updates `Combo: +X% (Nx)`.
 
 ### `scripts/StationTimer.gd` (`StationTimer`, attached to `scenes/UI/StationTimer.tscn`)

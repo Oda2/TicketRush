@@ -306,6 +306,20 @@ func is_active() -> bool:
 	return _ativa
 
 
+## Abandona a estação em andamento (pausa -> voltar ao menu): para timers,
+## limpa passageiros e não emite station_ended (sem recompensa de fim).
+func abandon_station() -> void:
+	_ativa = false
+	_preparada = false
+	_encerrando = false
+	_geracao_fechamento += 1
+	_station_timer.stop()
+	_spawn_timer.stop()
+	clear_passengers()
+	if _hit_ring != null:
+		_hit_ring.visible = false
+
+
 func is_closing() -> bool:
 	return _encerrando
 

@@ -11,12 +11,14 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	SaveSystem.set_save_path("user://smoke_test_save.json")
 	SaveSystem.delete_save()
+	Settings.set_settings_path("user://smoke_test_settings.cfg")
 	await get_tree().process_frame
 	await _run_all()
 	print("")
 	print("SMOKE TEST: %d checks, %d falhas" % [_checks, _failures])
 	SaveSystem.delete_save()
 	SaveSystem.reset_save_path()
+	Settings.reset_settings_path()
 	get_tree().quit(1 if _failures > 0 else 0)
 
 
@@ -48,6 +50,7 @@ func _run_all() -> void:
 	await _test_station_end_and_summary()
 	await _test_boss_unlock_flow()
 	await _test_menu_reset()
+	await _test_settings()
 
 	SaveSystem.delete_save()
 	get_tree().paused = false
@@ -1071,7 +1074,7 @@ func _test_boss_unlock_flow() -> void:
 
 
 func _test_menu_reset() -> void:
-	print("== Reset de progresso pelo menu ==")
+	print("== Reset de progresso pelas configurações ==")
 	GameManager.reset_progress()
 	SaveSystem.delete_save()
 	GameManager.add_coins(100)
@@ -1083,16 +1086,29 @@ func _test_menu_reset() -> void:
 	GameManager.add_conductor_xp(100)
 	GameManager.seals = 3
 	GameManager.album_counts["Comum"] = 10
+	GameManager.save_game()
 	_check(SaveSystem.has_save(), "progresso e save existem antes do reset")
+	Settings.set_master_volume(0.42)
 	var menu_scene: PackedScene = load("res://scenes/MainMenu.tscn") as PackedScene
 	var main_menu: MainMenu = menu_scene.instantiate() as MainMenu
 	add_child(main_menu)
 	await get_tree().process_frame
-	var reset_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/ResetButton") as Button
-	var reset_dialog: ConfirmationDialog = main_menu.get_node("ResetDialog") as ConfirmationDialog
+	var settings_button: Button = main_menu.get_node("Root/Center/Panel/Margin/VBox/SettingsButton") as Button
+	var panel: SettingsPanel = main_menu.get_node("SettingsPanel") as SettingsPanel
+	settings_button.pressed.emit()
+	await get_tree().process_frame
+	_check(panel.is_open(), "botão Configurações abre o painel")
+	var reset_button: Button = panel.find_child("ResetProgressButton", true, false) as Button
+	_check(reset_button != null, "reset mora dentro das configurações")
 	reset_button.pressed.emit()
-	_check(reset_dialog.visible == true, "botão Reiniciar Progresso abre confirmação")
-	reset_dialog.confirmed.emit()
+	await get_tree().process_frame
+	_check(panel._first_dialog.visible == true, "reset pede a primeira confirmação")
+	_check(GameManager.coins > 0, "primeira confirmação ainda não apaga nada")
+	panel._first_dialog.confirmed.emit()
+	await get_tree().process_frame
+	_check(panel._second_dialog.visible == true, "reset pede a segunda confirmação")
+	_check(GameManager.coins > 0, "segunda confirmação pendente ainda não apaga")
+	panel._second_dialog.confirmed.emit()
 	await get_tree().process_frame
 	_check(GameManager.coins == 0 and GameManager.tickets == 0 and GameManager.xp == 0, "reset zera moedas/bilhetes/XP")
 	_check(GameManager.level == 1 and GameManager.conductor_level == 1 and GameManager.stations_completed == 0, "reset zera níveis/estações")
@@ -1100,7 +1116,76 @@ func _test_menu_reset() -> void:
 	_check(GameManager.unlocked_tiers == [1] and GameManager.seals == 0 and GameManager.album_counts.is_empty() and GameManager.contracts.is_empty(), "reset limpa tiers/selos/álbum/contratos")
 	_check(is_equal_approx(GameManager.ticket_value, 5.0), "reset restaura ticket_value base")
 	_check(SaveSystem.has_save() == false, "reset apaga o save")
+	_check(FileAccess.file_exists(SaveSystem.get_pre_reset_backup_path()), "backup pré-reset guardado antes de apagar")
+	_check(SaveSystem.load_game().is_empty(), "backup pré-reset não ressuscita o progresso no load")
+	_check(is_equal_approx(Settings.master_volume, 0.42), "reset não toca nas configurações")
 	var coins_label: Label = main_menu.get_node("Root/Center/Panel/Margin/VBox/Stats/CoinsLabel") as Label
 	_check(coins_label.text == "Moedas: 0", "menu exibe progresso zerado")
 	main_menu.queue_free()
 	await get_tree().process_frame
+
+
+func _test_settings() -> void:
+	print("== Configurações (áudio, janela, visual, pausa) ==")
+	Settings.set_master_volume(0.5)
+	Settings.set_music_volume(0.25)
+	Settings.set_sfx_volume(0.75)
+	Settings.set_muted(true)
+	_check(AudioServer.get_bus_index("Music") >= 0 and AudioServer.get_bus_index("SFX") >= 0, "buses Music e SFX existem")
+	_check(is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Master")), linear_to_db(0.5)), "volume geral aplicado no bus Master")
+	_check(is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music")), linear_to_db(0.25)), "volume de música aplicado no bus Music")
+	_check(is_equal_approx(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("SFX")), linear_to_db(0.75)), "volume de SFX aplicado no bus SFX")
+	_check(AudioServer.is_bus_mute(AudioServer.get_bus_index("Master")), "mudo aplicado no Master")
+	Settings.set_muted(false)
+	Settings.set_resolution_index(3)
+	Settings.set_fullscreen(true)
+	Settings.set_vsync(false)
+	Settings.set_fps_limit(60)
+	_check(Settings.RESOLUTIONS[Settings.resolution_index] == Vector2i(1920, 1080), "resolução 1920x1080 selecionada")
+	_check(Engine.max_fps == 60, "limite de FPS aplicado")
+	Settings.set_particle_quality(0)
+	_check(Settings.scale_particle_amount(42) == 15, "partículas baixas escalam a fumaça (42 -> 15)")
+	Settings.set_particle_quality(2)
+	_check(Settings.scale_particle_amount(42) == 42, "partículas altas mantêm a quantidade")
+	Settings.set_reduce_animations(true)
+	_check(Settings.get_particle_multiplier() <= 0.35, "reduzir animações limita partículas")
+	Settings.set_reduce_animations(false)
+	Settings.set_show_names(false)
+	# Persistência separada: recarregar do arquivo mantém os valores.
+	Settings.master_volume = 1.0
+	Settings.load_settings()
+	_check(is_equal_approx(Settings.master_volume, 0.5) and Settings.fullscreen and Settings.fps_limit == 60 and not Settings.show_names, "settings persistem em arquivo separado do save")
+	_check(FileAccess.file_exists(Settings.settings_path), "arquivo de settings existe")
+	# Restaura padrões para não vazar para outros testes/rodadas.
+	Settings.set_master_volume(1.0)
+	Settings.set_music_volume(0.8)
+	Settings.set_sfx_volume(1.0)
+	Settings.set_resolution_index(1)
+	Settings.set_fullscreen(false)
+	Settings.set_vsync(true)
+	Settings.set_fps_limit(0)
+	Settings.set_show_names(true)
+	# Pausa: overlay abre/fecha e configurações acessíveis durante a estação.
+	GameManager.reset_progress()
+	SaveSystem.delete_save()
+	var main_scene: PackedScene = load("res://scenes/Main.tscn") as PackedScene
+	var main: Node = main_scene.instantiate()
+	add_child(main)
+	await get_tree().process_frame
+	main.start_run()
+	await get_tree().create_timer(1.2).timeout
+	main._on_pause_requested()
+	await get_tree().process_frame
+	_check(get_tree().paused and main._pause_layer.visible, "pausa abre overlay e pausa a árvore")
+	var pause_settings: Button = main._pause_layer.find_child("PauseSettingsButton", true, false) as Button
+	pause_settings.pressed.emit()
+	await get_tree().process_frame
+	_check(main._settings_panel.is_open(), "configurações acessíveis pela pausa")
+	main._settings_panel.hide_settings()
+	var resume: Button = main._pause_layer.find_child("ResumeButton", true, false) as Button
+	resume.pressed.emit()
+	await get_tree().process_frame
+	_check(not get_tree().paused and not main._pause_layer.visible, "continuar despausa e fecha overlay")
+	main.queue_free()
+	await get_tree().process_frame
+	get_tree().paused = false

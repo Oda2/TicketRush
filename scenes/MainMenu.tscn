@@ -1,9 +1,10 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/MainMenu.gd" id="1_menu"]
 [ext_resource type="PackedScene" path="res://scenes/UI/AlbumPanel.tscn" id="2_album"]
 [ext_resource type="Script" path="res://scripts/MenuBackground.gd" id="4_bg"]
 [ext_resource type="PackedScene" path="res://scenes/UI/MetaPanel.tscn" id="3_meta"]
+[ext_resource type="PackedScene" path="res://scenes/UI/SettingsPanel.tscn" id="5_settings"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu_panel"]
 bg_color = Color(0.085, 0.11, 0.17, 0.92)
@@ -173,18 +174,14 @@ theme_override_font_sizes/font_size = 13
 text = "Força Infinita"
 clip_text = true
 
-[node name="ResetButton" type="Button" parent="Root/Center/Panel/Margin/VBox"]
-custom_minimum_size = Vector2(0, 34)
+[node name="SettingsButton" type="Button" parent="Root/Center/Panel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-text = "Reiniciar Progresso"
+theme_override_font_sizes/font_size = 16
+text = "Configurações"
 
 [node name="AlbumPanel" parent="Root" instance=ExtResource("2_album")]
 
 [node name="MetaPanel" parent="Root" instance=ExtResource("3_meta")]
 
-[node name="ResetDialog" type="ConfirmationDialog" parent="."]
-title = "Reiniciar Progresso"
-dialog_text = "Isso apagará todas as moedas, níveis, estações e habilidades desbloqueadas. Deseja continuar?"
-ok_button_text = "Reiniciar"
-cancel_button_text = "Cancelar"
+[node name="SettingsPanel" parent="." instance=ExtResource("5_settings")]

@@ -4,6 +4,8 @@ extends CanvasLayer
 ## Escuta os sinais do GameManager (nunca altera o estado diretamente).
 ## O timer é atualizado pelo Main via update_station_timer().
 
+signal pause_requested
+
 @onready var _coins_label: Label = $Root/TopBar/Margin/Row/CoinsLabel
 @onready var _tickets_label: Label = $Root/TopBar/Margin/Row/TicketsLabel
 @onready var _level_label: Label = $Root/TopBar/Margin/Row/LevelLabel
@@ -12,6 +14,7 @@ extends CanvasLayer
 @onready var _combo_label: Label = $Root/TopBar/Margin/Row/ComboLabel
 @onready var _conductor_label: Label = $Root/TopBar/Margin/Row/ConductorLabel
 @onready var _station_timer: StationTimer = $Root/TopBar/Margin/Row/StationTimer
+@onready var _pause_button: Button = $Root/TopBar/Margin/Row/PauseButton
 
 
 func _ready() -> void:
@@ -21,6 +24,7 @@ func _ready() -> void:
 	GameManager.level_changed.connect(_on_level_changed)
 	GameManager.passives_changed.connect(_refresh_passives)
 	GameManager.conductor_changed.connect(_on_conductor_changed)
+	_pause_button.pressed.connect(func() -> void: pause_requested.emit())
 	_refresh_all()
 
 

@@ -1,6 +1,7 @@
 class_name MainMenu
 extends CanvasLayer
-## Menu principal: iniciar jogo, habilidades, álbum, contratos, prestígio e upgrade infinito.
+## Menu principal: iniciar jogo, habilidades, álbum, contratos, prestígio,
+## upgrade infinito e configurações (onde mora o reset de progresso).
 
 signal start_game_requested
 signal skills_requested
@@ -16,8 +17,8 @@ signal skills_requested
 @onready var _prestige_button: Button = $Root/Center/Panel/Margin/VBox/ExtraButtons/PrestigeButton
 @onready var _infinite_button: Button = $Root/Center/Panel/Margin/VBox/ExtraButtons/InfiniteButton
 @onready var _reroll_button: Button = $Root/Center/Panel/Margin/VBox/RerollContractButton
-@onready var _reset_button: Button = $Root/Center/Panel/Margin/VBox/ResetButton
-@onready var _reset_dialog: ConfirmationDialog = $ResetDialog
+@onready var _settings_button: Button = $Root/Center/Panel/Margin/VBox/SettingsButton
+@onready var _settings_panel: SettingsPanel = $SettingsPanel
 @onready var _panel: PanelContainer = $Root/Center/Panel
 @onready var _title: Label = $Root/Center/Panel/Margin/VBox/Title
 @onready var _album_panel: AlbumPanel = $Root/AlbumPanel
@@ -38,8 +39,8 @@ func _ready() -> void:
 	_prestige_button.pressed.connect(_on_prestige_button_pressed)
 	_infinite_button.pressed.connect(_on_infinite_button_pressed)
 	_reroll_button.pressed.connect(_on_reroll_button_pressed)
-	_reset_button.pressed.connect(_on_reset_button_pressed)
-	_reset_dialog.confirmed.connect(_on_reset_confirmed)
+	_settings_button.pressed.connect(_on_settings_button_pressed)
+	_settings_panel.reset_requested.connect(_on_reset_confirmed)
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
 	refresh()
@@ -58,7 +59,7 @@ func _apply_responsive_layout() -> void:
 	for button in [_start_button, _skills_button]:
 		button.custom_minimum_size = Vector2(0.0, 62.0 * scale_factor)
 		button.add_theme_font_size_override("font_size", int(round(24.0 * scale_factor)))
-	for button in [_album_button, _meta_button, _prestige_button, _infinite_button, _reset_button]:
+	for button in [_album_button, _meta_button, _prestige_button, _infinite_button, _settings_button]:
 		button.custom_minimum_size = Vector2(0.0, 48.0 * scale_factor)
 
 
@@ -155,13 +156,19 @@ func _on_reroll_button_pressed() -> void:
 		refresh()
 
 
-func _on_reset_button_pressed() -> void:
-	_reset_dialog.popup_centered()
+func _on_settings_button_pressed() -> void:
+	_settings_panel.show_settings()
 
 
+## Reset confirmado duas vezes no painel: backup do save antes de apagar.
+## As configurações (Settings) não são tocadas.
 func _on_reset_confirmed() -> void:
+	var backed_up: bool = SaveSystem.backup_before_reset()
 	GameManager.reset_progress()
 	SaveSystem.delete_save()
+	_settings_panel.show_status(
+		"Progresso reiniciado. Backup do save anterior guardado." if backed_up
+		else "Progresso reiniciado.")
 	if _album_panel != null:
 		_album_panel.hide_album()
 	if _meta_panel != null:

@@ -35,6 +35,13 @@ func get_temp_path() -> String:
 	return save_path + ".tmp"
 
 
+## Backup guardado antes do reset de progresso. Fica fora do caminho de
+## leitura (load_game não o usa), para o reset não "ressuscitar" no próximo
+## boot; serve de rede de segurança para restauração manual.
+func get_pre_reset_backup_path() -> String:
+	return save_path + ".pre-reset.bak"
+
+
 ## Retorna true se existe um arquivo de save primário no disco.
 func has_save() -> bool:
 	return FileAccess.file_exists(save_path)
@@ -60,6 +67,25 @@ func backup_current() -> bool:
 	var save_abs: String = ProjectSettings.globalize_path(save_path)
 	var backup_abs: String = ProjectSettings.globalize_path(get_backup_path())
 	if FileAccess.file_exists(get_backup_path()):
+		DirAccess.remove_absolute(backup_abs)
+	return DirAccess.copy_absolute(save_abs, backup_abs) == OK
+
+
+## Copia o save primário válido para o backup pré-reset, sem tocar no
+## primário. Retorna false se não houver save válido para preservar.
+func backup_before_reset() -> bool:
+	if not FileAccess.file_exists(save_path):
+		return false
+	var file: FileAccess = FileAccess.open(save_path, FileAccess.READ)
+	if file == null:
+		return false
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return false
+	var save_abs: String = ProjectSettings.globalize_path(save_path)
+	var backup_abs: String = ProjectSettings.globalize_path(get_pre_reset_backup_path())
+	if FileAccess.file_exists(get_pre_reset_backup_path()):
 		DirAccess.remove_absolute(backup_abs)
 	return DirAccess.copy_absolute(save_abs, backup_abs) == OK
 
@@ -137,7 +163,8 @@ func _read_json_file(path: String) -> Dictionary:
 	return parsed as Dictionary
 
 
-## Apaga save primário, backup e temporário. Retorna true se não restar nenhum arquivo.
+## Apaga save primário, backup e temporário (o backup pré-reset é mantido).
+## Retorna true se não restar nenhum arquivo de save ativo.
 func delete_save() -> bool:
 	var ok: bool = true
 	for path in [save_path, get_backup_path(), get_temp_path()]:

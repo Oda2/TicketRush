@@ -76,6 +76,11 @@ func are_doors_open() -> bool:
 
 
 func _animate_doors(target: float) -> void:
+	if Settings.reduce_animations:
+		if _door_tween != null and _door_tween.is_valid():
+			_door_tween.kill()
+		_set_doors(target)
+		return
 	_doors_open = target > 0.5
 	if _door_tween != null and _door_tween.is_valid():
 		_door_tween.kill()
@@ -95,7 +100,7 @@ func _set_doors(open_amount: float) -> void:
 
 func _set_smoke_amount(amount: int) -> void:
 	if _smoke != null:
-		_smoke.amount = amount
+		_smoke.amount = Settings.scale_particle_amount(amount)
 		_smoke.emitting = true
 
 
