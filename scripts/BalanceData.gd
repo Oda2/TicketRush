@@ -97,3 +97,26 @@ extends Resource
 @export var infinite_effect: float = 0.02
 ## Reroll de carta no level up da run: custo base, dobra a cada reroll na estação.
 @export var passive_reroll_base_cost: int = 50
+
+@export_group("Comportamentos e Eventos")
+## Comportamentos especiais rolados no spawn (chance e estação mínima de
+## estações concluídas para começar a aparecer; nunca no boss/dourado/shiny).
+@export var behavior_apressado_chance: float = 0.06
+@export var behavior_apressado_min_stations: int = 2
+@export var behavior_apressado_reward_multiplier: float = 2.0
+@export var behavior_apressado_patience: float = 6.0
+@export var behavior_escudo_chance: float = 0.05
+@export var behavior_escudo_min_stations: int = 5
+@export var behavior_escudo_reward_multiplier: float = 1.5
+@export var behavior_escudo_hp_ratio: float = 0.5
+@export var behavior_familia_chance: float = 0.04
+@export var behavior_familia_min_stations: int = 8
+@export var behavior_familia_size: int = 3
+@export var behavior_ladrao_chance: float = 0.03
+@export var behavior_ladrao_min_stations: int = 12
+@export var behavior_ladrao_reward_multiplier: float = 3.0
+@export var behavior_ladrao_patience: float = 8.0
+@export var behavior_ladrao_steal_tickets: int = 5
+## Eventos aleatórios de estação (nunca no boss nem nas primeiras estações).
+@export var event_chance: float = 0.35
+@export var event_min_stations: int = 2

@@ -67,6 +67,8 @@ var contract_seq: int = 0
 var album_counts: Dictionary = {}
 var last_seen_at: float = 0.0
 var pending_offline_tickets: int = 0
+## Tutorial de primeira vez concluído/pulado (não repete; reset reativa).
+var tutorial_done: bool = false
 
 # --- Bônus derivados ---
 var multiplicador_forca: float = 1.0
@@ -151,6 +153,27 @@ func add_coins(amount: int) -> void:
 		return
 	coins = maxi(0, coins + amount)
 	coins_changed.emit(coins)
+
+
+## Ladrão fugindo: remove até `amount` bilhetes da run e retorna o roubado.
+func steal_tickets(amount: int) -> int:
+	var stolen: int = clampi(amount, 0, tickets)
+	if stolen > 0:
+		tickets -= stolen
+		tickets_changed.emit(tickets)
+	return stolen
+
+
+func mark_tutorial_done() -> void:
+	if tutorial_done:
+		return
+	tutorial_done = true
+	save_game()
+
+
+func restart_tutorial() -> void:
+	tutorial_done = false
+	save_game()
 
 
 func spend_coins(amount: int) -> bool:
@@ -1212,7 +1235,9 @@ func notify_contract_event(event_type: String, data: Variant) -> void:
 		return
 	if contracts.is_empty():
 		refresh_contracts_if_needed()
-	if contracts.is_empty():
+		# Contratos recém-gerados não recebem o evento que os gerou:
+		# sem isso um gasto grande completava na hora um contrato
+		# "spend" recém-criado e creditava a recompensa no mesmo ato.
 		return
 	var changed: bool = false
 	for i in range(contracts.size()):
@@ -1425,6 +1450,7 @@ func get_save_data() -> Dictionary:
 		"contract_seq": contract_seq,
 		"album_counts": album_counts.duplicate(),
 		"last_seen_at": last_seen_at,
+		"tutorial_done": tutorial_done,
 	}
 
 
@@ -1550,6 +1576,11 @@ func load_game() -> bool:
 	daily_contract_rerolled = bool(data.get("daily_contract_rerolled", false))
 	contract_seq = maxi(0, int(data.get("contract_seq", 0)))
 	last_seen_at = float(data.get("last_seen_at", Time.get_unix_time_from_system()))
+	# Save antigo sem o campo: quem já tem progresso não vê tutorial.
+	if data.has("tutorial_done"):
+		tutorial_done = bool(data.get("tutorial_done", false))
+	else:
+		tutorial_done = stations_completed > 0 or coins > 0 or not unlocked_skills.is_empty()
 	_recompute_bonuses()
 	var elapsed: float = Time.get_unix_time_from_system() - last_seen_at
 	if elapsed < 0.0:
@@ -1658,6 +1689,7 @@ func reset_progress() -> void:
 	album_counts.clear()
 	last_seen_at = Time.get_unix_time_from_system()
 	pending_offline_tickets = 0
+	tutorial_done = false
 	unlocked_skills.clear()
 	active_passives.clear()
 	_next_premiado_threshold = 20

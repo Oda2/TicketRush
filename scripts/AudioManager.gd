@@ -43,6 +43,25 @@ func _ready() -> void:
 	GameManager.coins_changed.connect(_on_coins_changed)
 
 
+func _exit_tree() -> void:
+	if _music_player != null:
+		_music_player.stop()
+		_music_player.stream = null
+	for player in _sfx_players:
+		player.stop()
+		player.stream = null
+	_sfx_streams.clear()
+	_current_music = ""
+
+
+## Headless (CI/testes): carrega a trilha mas não toca. Tocar Ogg e sair
+## poucos frames depois vaza o playback ("resources still in use at
+## exit", ERROR que o CI trata como falha no startup) e não há saída
+## de áudio para ouvir mesmo.
+func _is_headless() -> bool:
+	return DisplayServer.get_name() == "headless"
+
+
 ## Trilha do menu principal em loop.
 func play_menu_music() -> void:
 	_play_music(MUSIC_MENU)
@@ -66,6 +85,10 @@ func is_music_playing() -> bool:
 	return _music_player != null and _music_player.playing
 
 
+func music_stream_loaded() -> bool:
+	return _music_player != null and _music_player.stream != null
+
+
 ## Toca um SFX pelo nome ("click", "board", "coin", "levelup", "boss",
 ## "unlock"). Nome/arquivo ausente = silêncio, sem erro.
 func play_sfx(sfx_name: String, volume_db: float = 0.0) -> void:
@@ -76,7 +99,8 @@ func play_sfx(sfx_name: String, volume_db: float = 0.0) -> void:
 			player.stream = _sfx_streams[sfx_name]
 			player.volume_db = volume_db
 			player.pitch_scale = randf_range(0.97, 1.03)
-			player.play()
+			if not _is_headless():
+				player.play()
 			return
 
 
@@ -92,7 +116,8 @@ func _play_music(path: String) -> void:
 		(stream as AudioStreamMP3).loop = true
 	_music_player.stream = stream
 	_current_music = path
-	_music_player.play()
+	if not _is_headless():
+		_music_player.play()
 
 
 func _on_coins_changed(value: int) -> void:

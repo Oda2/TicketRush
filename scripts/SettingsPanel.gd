@@ -146,6 +146,16 @@ func _build_ui() -> void:
 	_reduce_check = _add_check(vbox, "Reduzir animações", Settings.set_reduce_animations)
 	_names_check = _add_check(vbox, "Mostrar nomes dos passageiros", Settings.set_show_names)
 
+	_add_section(vbox, "Ajuda")
+	var tutorial_button := Button.new()
+	tutorial_button.name = "ReplayTutorialButton"
+	tutorial_button.text = "Rever tutorial"
+	tutorial_button.custom_minimum_size = Vector2(0, 44)
+	tutorial_button.pressed.connect(func() -> void:
+		GameManager.restart_tutorial()
+		show_status("Tutorial reativado: ele aparece ao voltar ao menu principal."))
+	vbox.add_child(tutorial_button)
+
 	_add_section(vbox, "Zona de perigo")
 	var danger_note := Label.new()
 	danger_note.text = "Reiniciar apaga moedas, níveis, estações, habilidades e álbum. Um backup do save atual é guardado antes."
