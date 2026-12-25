@@ -203,9 +203,14 @@ The complete Sprint 1 structure was implemented with 7 main files:
 - **Reset moved into Settings** with double confirmation; `SaveSystem.backup_before_reset()` keeps `save.json.pre-reset.bak` (never auto-loaded, so progress does not resurrect) before `reset_progress()` + `delete_save()`. Settings survive the reset.
 - **Validation**: smoke test 396 checks, 0 failures (isolated HOME; new settings/pause/reset checks).
 
-## Comportamentos, Eventos e Tutorial
+## Card Rarities (Normal/Rara/Épica/Lendária/Mítica)
 
-- **Comportamentos especiais** rolados no spawn comum, liberados por progressão: Apressado (×2, sai em 6s), Escudo (50% HP extra, ×1,5), Família (grupo de 3, bônus no último) e Ladrão (×3, foge roubando 5 bilhetes em 8s). Timers só contam com a estação ativa.
-- **Eventos de estação** (35%, nunca no boss): Hora do Rush, Chuva, Trem atrasado, Festival e Plataforma cheia, anunciados em banner; recompensa do evento fora de boss/dourado/shiny.
-- **Tutorial** de primeira vez em 5 passos guiados pela ação, com Pular, persistência no save, dispensa para save antigo com progresso e botão Rever tutorial nas configurações.
-- **Validation**: smoke test 416 checks, 0 falhas (HOME isolado).
+- Unified card system: each slot rolls rarity (62/24/9/3.5/0.25%) then the
+  card; pool of 50 (36 reclassified + 5 epic percentages + 5 legendary and
+  4 mythic rule cards). Mythic locks (Nv. 10, 1/station, first 6 choices,
+  5-station cooldown), persistent pity (30/120/400-soft/800-hard slots),
+  epic diminishing stacks, fragments, lock-card reroll (+50%), card album
+  with titles, visual cards with sequential flip reveal.
+- Validation: smoke 437 checks, 0 failures (isolated HOME); sim 3 clicks/s
+  60 stations: offers Normal 64.3% / Rara 23.7% / Épica 8.6% / Lendária
+  3.2% / Mítica 0.15%, chosen-card power avg 61.9.

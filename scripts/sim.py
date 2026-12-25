@@ -64,8 +64,16 @@ RULE_CARD_PRIORITY = {
     "regra_segunda_chance": 70,
     "regra_bilhete_premiado": 68,
     "regra_ima_passageiros": 50,
+    "regra_condutor_fantasma": 92, "regra_bilhete_dourado_eterno": 88,
+    "regra_plataforma_infinita": 60, "regra_relogio_quebrado": 84,
+    "regra_eco_apito": 86, "regra_trem_tempo": 98,
+    "regra_coracao_linha": 99, "regra_estacao_lendaria": 97,
+    "regra_pacto_maquinista": 96,
 }
 PERCENT_CATEGORY_PRIORITY = {"forca": 5, "tempo": 4, "spawn": 3, "valor": 2, "raio": 1, "xp": 0}
+CARD_RARITIES = ["normal", "rara", "epica", "lendaria", "mitica"]
+CARD_POWER = {"normal": 30.0, "rara": 55.0, "epica": 85.0, "lendaria": 120.0, "mitica": 170.0}
+EPIC_STACK_FACTORS = [1.0, 0.7, 0.5, 0.3]
 
 
 def parse_tres(path: str) -> dict[str, str]:
@@ -216,6 +224,14 @@ class Balance:
     infinite_base_cost: int = 100
     infinite_cost_growth: float = 1.35
     infinite_effect: float = 0.02
+    card_rarity_weights: tuple[float, ...] = (62.0, 24.0, 9.0, 3.5, 0.25)
+    card_pity_epic_slots: int = 30
+    card_pity_legendary_slots: int = 120
+    card_pity_mythic_soft_slots: int = 400
+    card_pity_mythic_hard_slots: int = 800
+    card_mythic_unlock_level: int = 10
+    card_mythic_cooldown_stations: int = 5
+    max_active_passengers: int = 16
 
 
 @dataclass
@@ -277,6 +293,14 @@ def load_game_data() -> GameData:
         infinite_base_cost=as_int(raw_balance.get("infinite_base_cost", "100"), 100),
         infinite_cost_growth=as_float(raw_balance.get("infinite_cost_growth", "1.35"), 1.35),
         infinite_effect=as_float(raw_balance.get("infinite_effect", "0.02"), 0.02),
+        card_rarity_weights=tuple(as_float_array(raw_balance.get("card_rarity_weights", ""))) or (62.0, 24.0, 9.0, 3.5, 0.25),
+        card_pity_epic_slots=as_int(raw_balance.get("card_pity_epic_slots", "30"), 30),
+        card_pity_legendary_slots=as_int(raw_balance.get("card_pity_legendary_slots", "120"), 120),
+        card_pity_mythic_soft_slots=as_int(raw_balance.get("card_pity_mythic_soft_slots", "400"), 400),
+        card_pity_mythic_hard_slots=as_int(raw_balance.get("card_pity_mythic_hard_slots", "800"), 800),
+        card_mythic_unlock_level=as_int(raw_balance.get("card_mythic_unlock_level", "10"), 10),
+        card_mythic_cooldown_stations=as_int(raw_balance.get("card_mythic_cooldown_stations", "5"), 5),
+        max_active_passengers=as_int(raw_balance.get("max_active_passengers", "16"), 16),
     )
     passengers: list[PassengerType] = []
     pax_dir = os.path.join(RESOURCES_DIR, "passengers")
@@ -401,6 +425,12 @@ class Bot:
         self.daily_date = ""
         self.daily_rerolled = False
         self.active_passives: dict[str, int] = {}
+        self.card_pity = {"epica": 0, "lendaria": 0, "mitica": 0}
+        self.mythic_cooldown_stations = 0
+        self.card_choices_this_station = 0
+        self.mythic_offered_this_station = False
+        self.card_offer_counts: dict[str, int] = {r: 0 for r in CARD_RARITIES}
+        self.card_chosen_power: list[float] = []
         self._next_premiado_threshold = 20
         self._premiado_step = 20
         self.total_elapsed = 0.0
@@ -488,7 +518,11 @@ class Bot:
         for pid, stacks in self.active_passives.items():
             passive = self.passives_by_id.get(pid)
             if passive is not None and passive.categoria == category:
-                total += passive.efeito_valor * float(stacks)
+                if passive.raridade == "epica" and passive.tipo == "percentual":
+                    factor = sum(EPIC_STACK_FACTORS[min(i, 3)] for i in range(stacks))
+                else:
+                    factor = float(stacks)
+                total += passive.efeito_valor * factor
         return max(0.0, total)
 
     def ticket_value(self) -> float:
@@ -499,7 +533,10 @@ class Bot:
         return sum(self.recent_station_income) / len(self.recent_station_income) if self.recent_station_income else 0.0
 
     def special_reward_for(self, base_tickets: int, multiplier: float) -> int:
-        return max(1, round(float(base_tickets) * self.income_multiplier() * multiplier))
+        reward = float(base_tickets) * self.income_multiplier() * multiplier
+        if self.has_card("regra_pacto_maquinista"):
+            reward *= 2.0
+        return max(1, round(reward))
 
     def meta_level(self, key: str) -> int:
         return int(self.meta_upgrades.get(key, 0))
@@ -565,6 +602,8 @@ class Bot:
             mult *= 1.30
         if self.has_card("regra_turma_escola"):
             mult *= 0.60
+        if self.has_card("regra_estacao_lendaria"):
+            mult *= 2.0
         return mult
 
     def hp_for(self, cliques_base: int) -> float:
@@ -574,6 +613,10 @@ class Bot:
         reward = float(base_tickets) * ((1.0 + self.data.balance.escala_recompensa) ** max(0, self.stations_completed)) * self.income_multiplier()
         if self.has_card("regra_trem_expresso"):
             reward *= 2.0
+        if self.has_card("regra_pacto_maquinista"):
+            reward *= 2.0
+        if self.has_card("regra_relogio_quebrado"):
+            reward *= 0.70
         return max(1, round(reward))
 
     def get_click_power(self) -> float:
@@ -712,6 +755,11 @@ class Bot:
         return shares
 
     def pick_passenger(self) -> PassengerType:
+        if self.has_card("regra_estacao_lendaria"):
+            top = max(self.unlocked_tiers) if self.unlocked_tiers else 1
+            candidates = [p for p in self.data.passengers if p.tier == top and p.spawn_weight > 0]
+            if candidates:
+                return self.rng.choice(candidates)
         weights = self.tier_spawn_weights()
         total = sum(max(0.0, w) for w in weights)
         roll = self.rng.random() * total
@@ -1040,29 +1088,81 @@ class Bot:
                 return p
         return pool[-1]
 
+    def _mythic_can_roll(self, options: list[Passive]) -> bool:
+        b = self.data.balance
+        if self.conductor_level < b.card_mythic_unlock_level:
+            return False
+        if self.mythic_cooldown_stations > 0 or self.mythic_offered_this_station:
+            return False
+        if self.card_choices_this_station > 6:
+            return False
+        if any(o.raridade == "mitica" for o in options):
+            return False
+        return not any(self.passives_by_id[pid].raridade == "mitica" for pid in self.active_passives)
+
+    def _roll_card_rarity(self, options: list[Passive]) -> str:
+        b = self.data.balance
+        if self.card_pity["mitica"] >= b.card_pity_mythic_hard_slots and self._mythic_can_roll(options):
+            return "mitica"
+        if self.card_pity["lendaria"] >= b.card_pity_legendary_slots - 1:
+            return "lendaria"
+        if self.card_pity["epica"] >= b.card_pity_epic_slots - 1:
+            return "epica"
+        weights = []
+        for i, rarity in enumerate(CARD_RARITIES):
+            weight = b.card_rarity_weights[i] if i < len(b.card_rarity_weights) else 0.0
+            if rarity == "mitica":
+                if not self._mythic_can_roll(options):
+                    weight = 0.0
+                elif self.card_pity["mitica"] >= b.card_pity_mythic_soft_slots:
+                    weight += 0.25 * (int((self.card_pity["mitica"] - b.card_pity_mythic_soft_slots) / 50) + 1)
+            weights.append(max(0.0, weight))
+        total = sum(weights)
+        if total <= 0:
+            return "normal"
+        roll = self.rng.random() * total
+        for i, rarity in enumerate(CARD_RARITIES):
+            roll -= weights[i]
+            if roll <= 0:
+                if rarity == "mitica" and self.conductor_level < b.card_mythic_unlock_level:
+                    return "lendaria"
+                return rarity
+        return "normal"
+
+    def _pick_card_of_rarity(self, rarity: str, options: list[Passive],
+                             used_categories: set[str]) -> Passive | None:
+        pool = [p for p in self.data.passives if p.raridade == rarity and p not in options
+                and not (p.tipo == "regra" and p.id in self.active_passives)
+                and not (p.tipo == "percentual" and p.categoria in used_categories)]
+        return self._pick_weighted(pool)
+
     def roll_passive_options(self, count: int = 3) -> list[Passive]:
         options: list[Passive] = []
-        rule_pool = [p for p in self.data.passives if p.tipo == "regra" and p.id not in self.active_passives]
-        percent_pool = [p for p in self.data.passives if p.tipo != "regra"]
-        want_rules = min(len(rule_pool), max(0, count - 1))
-        for _ in range(want_rules):
-            picked = self._pick_weighted(rule_pool)
-            if picked is None:
-                break
-            options.append(picked)
-            rule_pool.remove(picked)
-        if len(options) < count:
-            picked = self._pick_weighted(percent_pool)
-            if picked is not None:
-                options.append(picked)
+        used_categories: set[str] = set()
+        self.card_choices_this_station += 1
         while len(options) < count:
-            remaining = [p for p in self.data.passives if p not in options]
-            if not remaining:
-                break
-            picked = self._pick_weighted(remaining)
+            rarity = self._roll_card_rarity(options)
+            picked = self._pick_card_of_rarity(rarity, options, used_categories)
+            idx = CARD_RARITIES.index(rarity)
+            while picked is None and idx > 0:
+                idx -= 1
+                picked = self._pick_card_of_rarity(CARD_RARITIES[idx], options, used_categories)
             if picked is None:
                 break
             options.append(picked)
+            if picked.tipo == "percentual":
+                used_categories.add(picked.categoria)
+            self.card_offer_counts[picked.raridade] = self.card_offer_counts.get(picked.raridade, 0) + 1
+            for key in self.card_pity:
+                self.card_pity[key] += 1
+            ridx = CARD_RARITIES.index(picked.raridade)
+            if ridx >= 2:
+                self.card_pity["epica"] = 0
+            if ridx >= 3:
+                self.card_pity["lendaria"] = 0
+            if ridx >= 4:
+                self.card_pity["mitica"] = 0
+                self.mythic_offered_this_station = True
         return options
 
     def choose_passive(self) -> Passive | None:
@@ -1071,11 +1171,13 @@ class Bot:
             return None
 
         def score(p: Passive) -> float:
+            base = CARD_POWER.get(p.raridade, 30.0)
             if p.tipo == "regra":
-                return 1000.0 + RULE_CARD_PRIORITY.get(p.id, 0)
-            return 500.0 + PERCENT_CATEGORY_PRIORITY.get(p.categoria, 0) * 10.0 + p.efeito_valor * 100.0
+                return base + RULE_CARD_PRIORITY.get(p.id, 0) * 0.1
+            return base + PERCENT_CATEGORY_PRIORITY.get(p.categoria, 0) + p.efeito_valor * 20.0
 
         chosen = max(options, key=score)
+        self.card_chosen_power.append(CARD_POWER.get(chosen.raridade, 30.0))
         self.apply_passive(chosen)
         return chosen
 
@@ -1084,6 +1186,8 @@ class Bot:
             if passive.id in self.active_passives:
                 return
             self.active_passives[passive.id] = 1
+            if passive.raridade == "mitica":
+                self.mythic_cooldown_stations = self.data.balance.card_mythic_cooldown_stations
         else:
             self.active_passives[passive.id] = int(self.active_passives.get(passive.id, 0)) + 1
         self.recompute_bonuses()
@@ -1121,7 +1225,14 @@ class StationSim:
         self.initial_interval = self.effective_spawn_interval()
         self.bot.level = 1
         self.bot.xp = 0
+        if not any(self.bot.passives_by_id[pid].raridade == "mitica" for pid in self.bot.active_passives) \
+                and self.bot.mythic_cooldown_stations > 0:
+            self.bot.mythic_cooldown_stations -= 1
         self.bot.active_passives.clear()
+        self.bot.card_choices_this_station = 0
+        self.bot.mythic_offered_this_station = False
+        self.ghost_timer = 0.0
+        self.eco_running = False
         self.bot._next_premiado_threshold = 20
         bot._premiado_step = 20
         self.bot._premiado_step = 20
@@ -1132,6 +1243,10 @@ class StationSim:
         duration = base * (1.0 + self.bot.passive_bonus("tempo"))
         if self.bot.has_card("regra_trem_expresso"):
             duration *= 0.70
+        if self.bot.has_card("regra_pacto_maquinista"):
+            duration *= 0.50
+        if self.bot.has_card("regra_relogio_quebrado"):
+            return 60.0
         return max(self.balance.station_duration_min, duration)
 
     def effective_spawn_interval(self, time_left: float | None = None) -> float:
@@ -1185,6 +1300,9 @@ class StationSim:
             for _ in range(4):
                 ok = self.spawn_passenger(False) and ok
             return ok
+        if allow_group and not is_boss and not self.bot.has_card("regra_plataforma_infinita") \
+                and len(self.alive) >= self.balance.max_active_passengers:
+            return False
         self.spawns_attempted += 1
         if is_boss:
             highest = max(self.bot.unlocked_tiers) if self.bot.unlocked_tiers else 1
@@ -1203,6 +1321,9 @@ class StationSim:
             hp_max *= self.balance.boss_hp_multiplier
             tickets = max(1, round(tickets * self.balance.boss_ticket_multiplier))
         shiny = False
+        if not is_boss and not is_golden and self.bot.has_card("regra_bilhete_dourado_eterno") \
+                and self.rng.random() < 0.02:
+            is_golden = True
         if not is_boss and not is_golden:
             chance = self.bot.get_shiny_chance()
             if chance > 0 and self.rng.random() < chance:
@@ -1225,6 +1346,8 @@ class StationSim:
         if p.get("boss"):
             self.boss_defeated = True
         self.cleared += 1
+        if self.bot.has_card("regra_relogio_quebrado") and self.cleared >= 25:
+            self.time_left = min(self.time_left, 0.0)
         amount = int(p["tickets"])
         self.add_tickets(amount)
         self.bot.album_counts[p["data"].nome] = self.bot.album_counts.get(p["data"].nome, 0) + 1
@@ -1238,6 +1361,12 @@ class StationSim:
             for other in snapshot:
                 self.plain_damage(other, domino_damage)
             self.domino_running = False
+        if self.bot.has_card("regra_eco_apito") and not self.eco_running and self.rng.random() < 0.25:
+            self.eco_running = True
+            if self.alive:
+                nearest = min(self.alive, key=lambda o: math.dist(o["pos"], p["pos"]))
+                self.plain_damage(nearest, nearest["hp"] + 1.0)
+            self.eco_running = False
 
     def plain_damage(self, p: dict[str, Any], damage: float) -> bool:
         if p not in self.alive or damage <= 0:
@@ -1253,7 +1382,12 @@ class StationSim:
             return
         target = min(self.alive, key=lambda p: (p["hp"], -p["tickets"]))
         click_pos = target["pos"]
-        radius = max(10.0, (55.0 + self.bot.bonus_raio) * (1.0 + self.bot.passive_bonus("raio")))
+        if self.bot.has_card("regra_coracao_linha"):
+            if self.tickets > 0:
+                self.tickets -= 1
+            radius = 10000.0
+        else:
+            radius = max(10.0, (55.0 + self.bot.bonus_raio) * (1.0 + self.bot.passive_bonus("raio")))
         combo_mult = 1.0 + self.combo_stacks * self.bot.get_combo_bonus_per_stack()
         damage = self.bot.get_click_damage() * combo_mult
         if self.bot.has_card("regra_apito_final") and self.time_left <= 3.0:
@@ -1316,6 +1450,13 @@ class StationSim:
             self.combo_stacks = 0
 
     def process_conductors(self, dt: float) -> None:
+        if self.bot.has_card("regra_condutor_fantasma"):
+            self.ghost_timer += dt
+            while self.ghost_timer >= 2.0:
+                self.ghost_timer -= 2.0
+                if self.alive:
+                    target = max(self.alive, key=lambda p: p["tickets"])
+                    self.plain_damage(target, self.bot.get_click_damage())
         conductors = self.bot.get_auto_conductor_count()
         if conductors <= 0:
             return
@@ -1479,6 +1620,8 @@ def run_simulation(data: GameData, click_rate: float, stations: int, seed: int, 
         result.rule_skills = sum(1 for sid in bot.unlocked if bot.skills_by_id[sid].tipo == "regra")
         result.elapsed_cycle = bot.cycle_elapsed
         result.elapsed_total = bot.total_elapsed
+        result.card_offer_counts = dict(bot.card_offer_counts)
+        result.card_chosen_power = list(bot.card_chosen_power)
         results.append(result)
         if prestiges < max_prestiges and bot.can_prestige():
             bot.prestige()
@@ -1564,6 +1707,14 @@ def print_report(results: list[StationResult], click_rate: float, total_coin_ski
     for rank in (5, 10):
         line_cost = sum(s.custo for s in data.skills if s.tipo == "indicador" and s.rank == rank)
         print(f"Pacing: linha do rank {rank} custa {line_cost} moedas")
+    offers = getattr(last, "card_offer_counts", {})
+    total_offers = sum(offers.values())
+    if total_offers:
+        dist = " · ".join(f"{r} {offers.get(r, 0) / total_offers * 100:.2f}%" for r in CARD_RARITIES)
+        print(f"Cartas ofertadas ({total_offers} slots): {dist}")
+    powers = getattr(last, "card_chosen_power", [])
+    if powers:
+        print(f"Poder médio da carta escolhida: {sum(powers) / len(powers):.1f} ({len(powers)} escolhas; alvo ~67,4)")
     bad_payback = []
     for s in data.skills:
         if s.tipo in ("indicador", "linha") and s.payback_estacoes <= 0:

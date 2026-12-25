@@ -2,76 +2,81 @@
 
 ## Overview
 
-XP and levels are **run-only** progression: at the start of every station, `xp = 0`, `level = 1`, `tickets = 0`, and all passive/rule cards are cleared. During a station, tickets grant XP; whenever the player reaches a new level, the game pauses and shows **3 choices** (`PassiveChoice.tscn`). Choosing applies the effect for the rest of the station and resumes. At station end everything resets; coins and the permanent skill tree remain saved.
+XP and levels are **run-only** progression: at the start of every station, `xp = 0`, `level = 1`, `tickets = 0`, and all passive/rule cards are cleared. During a station, tickets grant XP; whenever the player reaches a new level, the game pauses and shows **3 cards** (`PassiveChoice.tscn`) that flip over in sequence. Choosing applies the effect for the rest of the station and resumes. At station end everything resets; coins and the permanent skill tree remain saved.
 
-- Permanent upgrades come from the 78-node v3 tree in `Skill-Tree.md`.
-- Temporary upgrades are **36 resources** in `resources/passives/`: **24 percentage passives** across 5 rarities plus **12 rule cards** (`tipo = "regra"`, rarity `regra`, label `CARTA DE REGRA`).
+- Permanent upgrades come from the 109-node tree in `Skill-Tree.md`.
+- Temporary upgrades are **50 cards** in `resources/passives/`: **29 percentage passives + 21 rule cards**, in one unified rarity system.
 
-## Selection Rules
+## Card Rarities (unified system)
 
-- `roll_passive_options(3)` picks up to `count - 1` (2) distinct unowned **rule cards** weighted by `peso`, then at most **1 percentage passive** weighted by `peso`. Remaining slots (if rule cards are exhausted) are filled with percentage passives from the full pool. Within one offer options are distinct.
-- **Rule cards never stack**: once active (`active_passives` has the id), they leave the rule pool and cannot appear again during that station. `apply_passive` ignores a duplicate rule card.
-- **Percentage passives stack**: the same percentage passive can be offered and chosen again on later level-ups, adding another stack (`active_passives[id] += 1`).
-- On a fresh station there are 12 rule cards available, so a typical offer is **2 rule cards + 1 percentage passive**. After all rule cards are owned, offers become percentage passives.
-- Time and Spawn percentage passives update current station timers immediately when chosen (`Station.apply_passive_timers()`): the current duration increases if the new total is higher, and the spawn timer shortens if the new interval is lower. Rule cards with persistent spawn/duration multipliers apply through the effective formulas.
+Each of the 3 slots rolls **rarity first, then the card** inside that rarity
+(weighted by `peso`, no repeated card, no repeated percentage category,
+owned rule cards leave the pool; empty pool drops one rarity):
 
-## Formulas With Passives
+| Rarity | Chance/slot | Pool | Power target |
+|--------|------------:|-----:|-------------:|
+| Normal | 62% | 19 | ~30 |
+| Rara | 24% | 12 | ~55 |
+| Épica | 9% | 7 | ~85 |
+| Lendária | 3.5% | 8 | ~120 |
+| **Mítica** | **0.25%** | 4 | ~170 |
 
-| System | Formula |
-|--------|---------|
-| Time | `max(3.0, (12.0 + bonus_tempo) × (1 + passive_tempo) × 0.70^(regra_trem_expresso))` |
-| Ray (hit radius) | `max(10.0, (55.0 + bonus_raio) × (1 + passive_raio))` |
-| Force / click damage | `click_power = multiplicador_forca × (1 + passive_forca) × 1.25^(punho_1) × 1.25^(punho_4) × 1.10^infinite`; `click_damage = 10 × click_power × (1 + combo) × 2^(apito_final_low_time)` |
-| Value / ticket value | `ticket_value = max(1, round((5 + bonus_valor) × (1 + passive_valor)))`; ticket rewards scale `× 1.01^stations_completed` and global income multipliers |
-| Spawn | `max(0.4, (1.2 - bonus_spawn) / (1 + passive_spawn) / 2^(plataforma_lotada) / 3^(hora_rush_last_5s))` |
-| XP | `xp_gained = round(bilhetes × 10 × (1 + bonus_xp) × (1 + passive_xp))` |
-| HP | `cliques_base × 10 × 1.04^stations_completed × 1.30^(plataforma_lotada) × 0.60^(turma_escola)` |
+- Pure percentage only up to Épica (new epic percentages: Força/Valor +60%,
+  Raio/Spawn +24%, XP +30%); Lendária/Mítica are always rule cards
+  (Turno Eterno is the Tempo exception).
+- **Mythic locks**: Conductor Nv. 10+, max 1 offered per station, only in the
+  first 6 choices, 5-station cooldown after taking one, max 1 active.
+- **Pity** (persistent, per slot): Épica+ every 30 slots, Lendária+ every
+  120, Mítica soft pity from 400 (+0.25pp/50 slots) and hard pity at 800.
+  Rerolls feed pity.
+- **Stacking**: Normal/Rara percentage stacks additively; Épica percentage
+  has diminishing returns (100/70/50/30%); rule cards never stack — a
+  forced duplicate becomes **Fragments** (also +5 for Normal beyond 5
+  stacks). 100 Fragments = free reroll or guaranteed Rara next choice.
+- **Reroll**: 50 coins doubling per station, no rarity kept; locking 1 card
+  costs +50% and keeps it in the offer.
+- **Card album** (in the Album panel): seen = silhouette, chosen = unlocked,
+  grouped by rarity, cosmetic titles (all 4 Míticas = "Maquinista Mítico").
+- **New legendary rules**: Condutor Fantasma (auto-board every 2s), Bilhete
+  Dourado Eterno (+2% golden chance), Plataforma Infinita (no simultaneous
+  passenger cap; default cap 16), Relógio Quebrado (no timer — ends at 25
+  boarded, 60s safety cap, tickets −30%), Eco do Apito (25% board nearest).
+- **Mythic rules**: Trem do Tempo (repeat the station with the same cards,
+  tickets ×0.5, once per sequence), Coração da Linha (click hits the whole
+  platform, costs 1 ticket/click), Estação Lendária (all passengers max
+  unlocked tier, HP ×2), Pacto do Maquinista (tickets ×2, duration ×0.5).
+- Visual: 240×340 cards drawn in code, frame/particles/sound per rarity,
+  sequential flip reveal (Mythic: prism frame, darkened screen, bigger
+  card); respects "reduce animations".
 
-Additional rule-card modifiers: Trem Expresso ×2 tickets; golden ×10; shiny ×5; boss ×5; crit kill `+1` (punho_6) / `+2` (Gorjeta Generosa); overkill splash 100% (Mão Pesada / punho_5); knockback ×3 (Mão Pesada); second chance +5 s once; VIP Ultimate guaranteed at start; Bilhete Premiado +1 level per 20 tickets.
-
-## Rarity and Weights (Percentage Passives)
-
-Each level-up percentage slot uses weighted sampling (`peso`):
-
-| Rarity | Label | Typical weight | Meaning |
-|--------|-------|----------------|---------|
-| Common | COMUM | 85–100 | Appears most often |
-| Uncommon | INCOMUM | 48–50 | Moderate frequency |
-| Rare | RARO | 14–20 | Less frequent |
-| Epic | ÉPICO | 7 | Rare |
-| Legendary | LENDÁRIO | 3 | Very rare |
-| Rule | CARTA DE REGRA | 25–50 (rule pool) | Mechanical rule card, max 1 stack |
-
-Time passives are intentionally rare (Rare/Epic/Legendary with weights 18, 14, 7, 3). Rule cards have their own weights in the table below and are drawn from the separate unowned rule pool.
-
-## Percentage Passive Catalog (24)
+## Percentage Passive Catalog (29, legacy table)
 
 | ID | Name | Category | Rarity | Weight | Effect |
 |----|------|----------|--------|--------|--------|
-| `tempo_ritmo_leve` | Ritmo Constante | Tempo | Raro | 18 | +3% station duration |
-| `tempo_fluxo_estavel` | Fluxo Estável | Tempo | Raro | 14 | +5% station duration |
-| `tempo_hora_extra` | Hora Extra | Tempo | Épico | 7 | +8% station duration |
-| `tempo_turno_eterno` | Turno Eterno | Tempo | Lendário | 3 | +12% station duration |
-| `raio_foco_leve` | Foco Leve | Raio | Comum | 100 | +4% cursor hit radius |
-| `raio_alcance_amplo` | Alcance Amplo | Raio | Comum | 85 | +6% cursor hit radius |
-| `raio_onda_expansiva` | Onda Expansiva | Raio | Incomum | 50 | +10% cursor hit radius |
-| `raio_dominio_total` | Domínio Total | Raio | Raro | 18 | +16% cursor hit radius |
-| `forca_punho_firme` | Punho Firme | Força | Comum | 100 | +15% click damage |
-| `forca_golpe_preciso` | Golpe Preciso | Força | Comum | 85 | +20% click damage |
-| `forca_impacto_brutal` | Impacto Brutal | Força | Incomum | 50 | +25% click damage |
-| `forca_furia` | Fúria | Força | Raro | 16 | +40% click damage |
-| `valor_moeda_extra` | Moeda Extra | Valor | Comum | 100 | +10% ticket value |
-| `valor_gorjeta` | Gorjeta | Valor | Comum | 85 | +15% ticket value |
-| `valor_mercado` | Mercado Aquecido | Valor | Incomum | 48 | +25% ticket value |
-| `valor_fortuna` | Fortuna | Valor | Raro | 14 | +40% ticket value |
-| `spawn_fluxo_rapido` | Fluxo Rápido | Spawn | Comum | 100 | +4% spawn speed |
-| `spawn_onda_extra` | Onda Extra | Spawn | Comum | 85 | +6% spawn speed |
-| `spawn_cadencia` | Cadência | Spawn | Incomum | 50 | +10% spawn speed |
-| `spawn_torrente` | Torrente | Spawn | Raro | 18 | +16% spawn speed |
-| `xp_aprendizado` | Aprendizado | XP | Comum | 100 | +5% XP gain |
-| `xp_foco` | Foco | XP | Comum | 85 | +8% XP gain |
-| `xp_experiencia` | Experiência | XP | Incomum | 50 | +12% XP gain |
-| `xp_maestria` | Maestria | XP | Raro | 18 | +20% XP gain |
+| `tempo_ritmo_leve` | Ritmo Constante | Tempo | Rara | 18 | +3% station duration |
+| `tempo_fluxo_estavel` | Fluxo Estável | Tempo | Rara | 14 | +5% station duration |
+| `tempo_hora_extra` | Hora Extra | Tempo | Épica | 7 | +8% station duration |
+| `tempo_turno_eterno` | Turno Eterno | Tempo | Lendária | 3 | +12% station duration |
+| `raio_foco_leve` | Foco Leve | Raio | Normal | 100 | +4% cursor hit radius |
+| `raio_alcance_amplo` | Alcance Amplo | Raio | Normal | 85 | +6% cursor hit radius |
+| `raio_onda_expansiva` | Onda Expansiva | Raio | Normal | 50 | +10% cursor hit radius |
+| `raio_dominio_total` | Domínio Total | Raio | Rara | 18 | +16% cursor hit radius |
+| `forca_punho_firme` | Punho Firme | Força | Normal | 100 | +15% click damage |
+| `forca_golpe_preciso` | Golpe Preciso | Força | Normal | 85 | +20% click damage |
+| `forca_impacto_brutal` | Impacto Brutal | Força | Normal | 50 | +25% click damage |
+| `forca_furia` | Fúria | Força | Rara | 16 | +40% click damage |
+| `valor_moeda_extra` | Moeda Extra | Valor | Normal | 100 | +10% ticket value |
+| `valor_gorjeta` | Gorjeta | Valor | Normal | 85 | +15% ticket value |
+| `valor_mercado` | Mercado Aquecido | Valor | Normal | 48 | +25% ticket value |
+| `valor_fortuna` | Fortuna | Valor | Rara | 14 | +40% ticket value |
+| `spawn_fluxo_rapido` | Fluxo Rápido | Spawn | Normal | 100 | +4% spawn speed |
+| `spawn_onda_extra` | Onda Extra | Spawn | Normal | 85 | +6% spawn speed |
+| `spawn_cadencia` | Cadência | Spawn | Normal | 50 | +10% spawn speed |
+| `spawn_torrente` | Torrente | Spawn | Rara | 18 | +16% spawn speed |
+| `xp_aprendizado` | Aprendizado | XP | Normal | 100 | +5% XP gain |
+| `xp_foco` | Foco | XP | Normal | 85 | +8% XP gain |
+| `xp_experiencia` | Experiência | XP | Normal | 50 | +12% XP gain |
+| `xp_maestria` | Maestria | XP | Rara | 18 | +20% XP gain |
 
 ## Rule Card Catalog (12)
 

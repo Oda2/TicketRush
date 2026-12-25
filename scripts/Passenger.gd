@@ -11,10 +11,6 @@ extends Area2D
 signal passenger_boarded(bilhetes: int)
 ## Emitido quando a animação de embarque termina e ele some na porta do trem.
 signal boarding_finished
-## Apressado perdeu a paciência e foi embora sem embarcar.
-signal behavior_left(passenger: Passenger)
-## Ladrão fugiu levando bilhetes da run.
-signal thief_stole(amount: int, posicao_global: Vector2)
 
 ## Dados deste passageiro (definidos pela Station antes de entrar na árvore).
 @export var data: PassengerData
@@ -24,22 +20,6 @@ var is_boss: bool = false
 var is_golden: bool = false
 ## Passageiro shiny (1/200; ×5 bilhetes e visual dourado).
 var is_shiny: bool = false
-## Comportamento especial rolado pela Station: "", "apressado", "escudo",
-## "familia" ou "ladrao" (ver BalanceData, grupo Comportamentos e Eventos).
-var behavior: StringName = &""
-## Grupo da família (0 = sem família); a Station concede o bônus no último.
-var family_id: int = 0
-## Multiplicador de recompensa do evento da estação (boss/dourado/shiny: 1).
-var reward_multiplier: float = 1.0
-## Multiplicador da chance shiny do evento (festival).
-var shiny_chance_multiplier: float = 1.0
-## Timers de comportamento só contam com a estação ativa (Station controla).
-var behavior_active: bool = false
-## HP do escudo (comportamento escudo): absorve dano antes do HP.
-var shield_hp: float = 0.0
-var _behavior_timer: float = 0.0
-var _left: bool = false
-var _shield_ring: Line2D
 
 ## HP máximo e atual (contínuos, escalados por hp_scale e pela estação).
 var hp_max: float = 0.0
@@ -80,9 +60,12 @@ func _ready() -> void:
 	if data == null:
 		push_warning("Passenger: nenhum PassengerData atribuído antes do _ready().")
 		return
+	if not is_boss and not is_golden and GameManager.has_rule_card("regra_bilhete_dourado_eterno") \
+			and randf() < 0.02:
+		is_golden = true
 	hp_max = GameManager.get_passenger_hp_max(data.cliques_base)
 	bilhetes_recompensa = GameManager.get_ticket_reward(data.bilhetes)
-	if not is_boss and not is_golden and randf() < GameManager.get_shiny_chance() * shiny_chance_multiplier:
+	if not is_boss and not is_golden and randf() < GameManager.get_shiny_chance():
 		is_shiny = true
 	# Dourado/shiny não aplicam escala de estação (anti-composição de renda).
 	if is_shiny:
@@ -93,20 +76,10 @@ func _ready() -> void:
 		hp_max *= GameManager.balance.boss_hp_multiplier
 		bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * GameManager.balance.boss_ticket_multiplier))
 	hp_atual = hp_max
-	_apply_behavior()
 	_apply_data()
 	if is_boss:
 		scale = Vector2(1.35, 1.35)
 		_name_label.text = "BOSS " + data.nome
-	elif behavior == &"apressado":
-		_name_label.text = "⏰ Apressado " + data.nome
-	elif behavior == &"escudo":
-		_name_label.text = "🛡 " + data.nome
-	elif behavior == &"familia":
-		_name_label.text = "👨‍👩‍👧 " + data.nome
-	elif behavior == &"ladrao":
-		_name_label.text = "💰 Ladrão " + data.nome
-		modulate = Color(0.55, 0.5, 0.65, 1.0)
 	elif is_golden:
 		modulate = Color(1.25, 1.08, 0.45, 1.0)
 		_name_label.text = "Dourado " + data.nome
@@ -118,36 +91,6 @@ func _ready() -> void:
 	Settings.settings_changed.connect(_on_settings_changed)
 
 
-## Aplica recompensa/escudo do comportamento (chamado no _ready).
-func _apply_behavior() -> void:
-	if is_boss or is_golden or is_shiny:
-		behavior = &""
-		return
-	var b: BalanceData = GameManager.balance
-	match behavior:
-		&"apressado":
-			bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * b.behavior_apressado_reward_multiplier))
-		&"escudo":
-			bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * b.behavior_escudo_reward_multiplier))
-			shield_hp = hp_max * b.behavior_escudo_hp_ratio
-			_shield_ring = Line2D.new()
-			_shield_ring.width = 4.0
-			_shield_ring.default_color = Color(0.45, 0.8, 1.0, 0.9)
-			var points: PackedVector2Array = PackedVector2Array()
-			for i in 40:
-				var angle: float = TAU * float(i) / 40.0
-				points.append(Vector2(cos(angle), sin(angle)) * 44.0)
-			points.append(points[0])
-			_shield_ring.points = points
-			_visual.add_child(_shield_ring)
-		&"ladrao":
-			bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * b.behavior_ladrao_reward_multiplier))
-	# Evento da estação multiplica a recompensa comum (anti-composição:
-	# boss/dourado/shiny ficam de fora, como na escala de estação).
-	if not is_boss and not is_golden and not is_shiny and reward_multiplier != 1.0:
-		bilhetes_recompensa = maxi(1, roundi(float(bilhetes_recompensa) * reward_multiplier))
-
-
 func _on_settings_changed() -> void:
 	if _name_label != null and not _boarding:
 		_name_label.visible = Settings.show_names
@@ -157,7 +100,6 @@ func _process(delta: float) -> void:
 	if _visual == null:
 		return
 	_idle_time += delta
-	_process_behavior(delta)
 	if _boarding:
 		if Settings.reduce_animations:
 			_visual.position.y = 0.0
@@ -191,41 +133,6 @@ func _process(delta: float) -> void:
 			_anchor = global_position
 
 
-## Paciência do apressado/ladrão: só conta com a estação ativa.
-func _process_behavior(delta: float) -> void:
-	if not behavior_active or _boarded or _left or data == null or hp_atual <= 0.0:
-		return
-	var patience: float = 0.0
-	if behavior == &"apressado":
-		patience = GameManager.balance.behavior_apressado_patience
-	elif behavior == &"ladrao":
-		patience = GameManager.balance.behavior_ladrao_patience
-	else:
-		return
-	_behavior_timer += delta
-	if _behavior_timer >= patience:
-		_leave_platform()
-
-
-## Foi embora sem embarcar (apressado) ou fugiu roubando (ladrão).
-func _leave_platform() -> void:
-	if _left or _boarded:
-		return
-	_left = true
-	input_pickable = false
-	set_deferred("monitoring", false)
-	_name_label.visible = false
-	if behavior == &"ladrao":
-		var stolen: int = GameManager.steal_tickets(GameManager.balance.behavior_ladrao_steal_tickets)
-		thief_stole.emit(stolen, global_position)
-	else:
-		behavior_left.emit(self)
-	_spawn_burst(10, Color(0.8, 0.8, 0.85, 0.9), 110.0, 0.4)
-	var tween: Tween = create_tween().bind_node(self)
-	tween.tween_property(self, "modulate:a", 0.0, 0.35)
-	tween.tween_callback(queue_free)
-
-
 ## Anda devagar pela plataforma em volta do ponto de spawn, com pausas.
 func _update_wander(delta: float) -> void:
 	_walking = false
@@ -240,8 +147,7 @@ func _update_wander(delta: float) -> void:
 		_walk_target = _anchor + Vector2(randf_range(-72.0, 72.0), randf_range(-26.0, 26.0))
 		return
 	_walking = true
-	var walk_speed: float = 26.0 * (2.2 if behavior == &"apressado" else 1.0)
-	global_position += to_target.normalized() * walk_speed * delta
+	global_position += to_target.normalized() * 26.0 * delta
 	if absf(to_target.x) > 2.0 and _sprite != null:
 		_sprite.flip_h = to_target.x < 0.0
 
@@ -269,19 +175,10 @@ func _apply_data() -> void:
 
 ## Aplica dano contínuo ao passageiro, gera número flutuante e verifica embarque.
 func receber_dano(dano: float, is_crit: bool = false) -> void:
-	if _boarded or _left or data == null or hp_atual <= 0.0:
+	if _boarded or data == null or hp_atual <= 0.0:
 		return
 
 	var applied_damage: float = maxf(0.0, dano)
-	if shield_hp > 0.0:
-		var absorbed: float = minf(shield_hp, applied_damage)
-		shield_hp -= absorbed
-		applied_damage -= absorbed
-		if shield_hp <= 0.0:
-			if _shield_ring != null:
-				_shield_ring.queue_free()
-				_shield_ring = null
-			_spawn_burst(18, Color(0.45, 0.8, 1.0), 170.0, 0.45)
 	hp_atual = maxf(0.0, hp_atual - applied_damage)
 	_play_click_feedback(is_crit)
 	_refresh_hp_display()
