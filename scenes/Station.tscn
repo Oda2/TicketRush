@@ -80,13 +80,16 @@ wait_time = 1.2
 [node name="ClickPlayer" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("29_click")
 volume_db = -6.0
+bus = &"SFX"
 
 [node name="BoardPlayer" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("30_board")
 volume_db = -3.0
+bus = &"SFX"
 
 [node name="WhistlePlayer" type="AudioStreamPlayer" parent="."]
 volume_db = -4.0
+bus = &"SFX"
 
 [connection signal="timeout" from="StationTimer" to="." method="_on_station_timer_timeout"]
 [connection signal="timeout" from="SpawnTimer" to="." method="_on_spawn_timer_timeout"]

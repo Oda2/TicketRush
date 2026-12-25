@@ -9,9 +9,12 @@ var _time: float = 0.0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_process(true)
+	Settings.settings_changed.connect(queue_redraw)
 
 
 func _process(delta: float) -> void:
+	if Settings.reduce_animations:
+		return
 	_time += delta
 	queue_redraw()
 

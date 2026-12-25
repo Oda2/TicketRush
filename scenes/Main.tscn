@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/Main.gd" id="1_main"]
 [ext_resource type="PackedScene" path="res://scenes/Station.tscn" id="2_station"]
@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://scenes/UI/StationSummary.tscn" id="8_station_summary"]
 [ext_resource type="PackedScene" path="res://scenes/UI/TierUnlock.tscn" id="9_tier_unlock"]
 [ext_resource type="PackedScene" path="res://scenes/UI/OfflineCollection.tscn" id="10_offline_collection"]
+[ext_resource type="PackedScene" path="res://scenes/UI/SettingsPanel.tscn" id="11_settings"]
 
 [node name="Main" type="Node2D"]
 script = ExtResource("1_main")
@@ -38,3 +39,5 @@ position = Vector2(0, 0)
 [node name="TierUnlock" parent="." instance=ExtResource("9_tier_unlock")]
 
 [node name="OfflineCollection" parent="." instance=ExtResource("10_offline_collection")]
+
+[node name="SettingsPanel" parent="." instance=ExtResource("11_settings")]

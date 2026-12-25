@@ -23,6 +23,11 @@ const TRAIN_HIDDEN_POSITION: Vector2 = TRAIN_ENTER_FROM_POSITION
 @onready var _station_summary: StationSummary = $StationSummary
 @onready var _tier_unlock: TierUnlock = $TierUnlock
 @onready var _offline_collection: OfflineCollection = $OfflineCollection
+@onready var _settings_panel: SettingsPanel = $SettingsPanel
+
+## Overlay de pausa (construído em código, processa com o jogo pausado).
+var _pause_layer: CanvasLayer
+var _paused_by_player: bool = false
 
 ## Evita iniciar duas estações enquanto uma estação ou animação está em andamento.
 var _game_active: bool = false
@@ -48,13 +53,17 @@ func _ready() -> void:
 	_station_summary.next_station_requested.connect(_on_station_summary_next_requested)
 	_station_summary.menu_requested.connect(_on_station_summary_menu_requested)
 	_offline_collection.collect_requested.connect(_on_offline_collect_requested)
+	_hud.pause_requested.connect(_on_pause_requested)
+	_settings_panel.reset_requested.connect(_on_settings_reset_requested)
 	GameManager.level_up_gained.connect(_on_level_up_gained)
+	_build_pause_overlay()
 	_show_main_menu()
 
 
 ## Volta para o menu principal, escondendo os elementos da estação.
 func _show_main_menu() -> void:
 	_game_active = false
+	_set_player_pause(false)
 	_station_closing = false
 	_pending_level_ups.clear()
 	_passive_choice.hide_choice()
@@ -77,6 +86,7 @@ func start_run() -> void:
 	if _game_active:
 		return
 	_game_active = true
+	_set_player_pause(false)
 	_station_closing = false
 	_pending_level_ups.clear()
 	_passive_choice.hide_choice()
@@ -234,3 +244,122 @@ func _on_passive_selected(passive: PassiveData) -> void:
 		_try_show_next_passive_choice()
 	else:
 		get_tree().paused = false
+
+
+# =============================================================================
+# Pausa do jogador (Esc / P / botão do HUD) e configurações na estação
+# =============================================================================
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") or (event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_P):
+		if _settings_panel.is_open():
+			_settings_panel.hide_settings()
+			get_viewport().set_input_as_handled()
+		elif _game_active and not _station_closing and not _passive_choice.visible:
+			_set_player_pause(not _paused_by_player)
+			get_viewport().set_input_as_handled()
+
+
+func _on_pause_requested() -> void:
+	if _game_active and not _station_closing and not _passive_choice.visible:
+		_set_player_pause(true)
+
+
+func _set_player_pause(paused: bool) -> void:
+	_paused_by_player = paused
+	if _pause_layer != null:
+		_pause_layer.visible = paused
+	if not paused:
+		_settings_panel.hide_settings()
+	# Só mexe no pause da árvore se não houver modal de passiva segurando.
+	if not _passive_choice.visible:
+		get_tree().paused = paused
+
+
+func _build_pause_overlay() -> void:
+	_pause_layer = CanvasLayer.new()
+	_pause_layer.layer = 50
+	_pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_pause_layer.visible = false
+	add_child(_pause_layer)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.06, 0.66)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_layer.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_layer.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(420, 0)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.085, 0.11, 0.17, 0.97)
+	style.border_color = Color(0.35, 0.55, 0.9, 0.6)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(22)
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 36)
+	margin.add_theme_constant_override("margin_right", 36)
+	margin.add_theme_constant_override("margin_top", 26)
+	margin.add_theme_constant_override("margin_bottom", 26)
+	panel.add_child(margin)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	margin.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "Pausado"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 34)
+	vbox.add_child(title)
+
+	var resume_button := Button.new()
+	resume_button.name = "ResumeButton"
+	resume_button.text = "Continuar"
+	resume_button.custom_minimum_size = Vector2(0, 52)
+	resume_button.add_theme_font_size_override("font_size", 19)
+	resume_button.pressed.connect(func() -> void: _set_player_pause(false))
+	vbox.add_child(resume_button)
+
+	var settings_button := Button.new()
+	settings_button.name = "PauseSettingsButton"
+	settings_button.text = "Configurações"
+	settings_button.custom_minimum_size = Vector2(0, 52)
+	settings_button.add_theme_font_size_override("font_size", 19)
+	settings_button.pressed.connect(func() -> void: _settings_panel.show_settings())
+	vbox.add_child(settings_button)
+
+	var menu_button := Button.new()
+	menu_button.name = "PauseMenuButton"
+	menu_button.text = "Voltar ao Menu (abandona a estação)"
+	menu_button.custom_minimum_size = Vector2(0, 52)
+	menu_button.add_theme_font_size_override("font_size", 16)
+	menu_button.pressed.connect(_on_pause_menu_requested)
+	vbox.add_child(menu_button)
+
+
+## Abandona a estação atual sem recompensa de fim e volta ao menu.
+func _on_pause_menu_requested() -> void:
+	_set_player_pause(false)
+	_station.abandon_station()
+	_show_main_menu()
+
+
+## Reset pelas configurações durante a estação: backup, zera, abandona e
+## volta ao menu (o painel segue aberto mostrando o status).
+func _on_settings_reset_requested() -> void:
+	var backed_up: bool = SaveSystem.backup_before_reset()
+	GameManager.reset_progress()
+	SaveSystem.delete_save()
+	_station.abandon_station()
+	_show_main_menu()
+	_settings_panel.show_settings()
+	_settings_panel.show_status(
+		"Progresso reiniciado. Backup do save anterior guardado." if backed_up
+		else "Progresso reiniciado.")

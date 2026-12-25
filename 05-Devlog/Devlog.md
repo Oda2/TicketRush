@@ -195,3 +195,10 @@ The complete Sprint 1 structure was implemented with 7 main files:
 - **Mastery XI–XV** post-prestige (Nv. 21–29, diminishing returns) and **6 coin sinks** (point + 2,000–8,000 coins, Nv. 22/26); infinite upgrades for all indicators (`100 × 1.35^level`, +2%); passive reroll 50 coins doubling per station; paid respec refunds 90% of price actually paid.
 - **Migration**: nothing confiscated — bought nodes/coins stay, new prices/gates only for unpurchased nodes.
 - **Validation**: smoke test 373 checks, 0 failures (isolated HOME); sim 3 clicks/s: cycle 1 ends 38/79 coin skills (was 53/54), pacing 1.00 coin nodes/station, bank/income 0.40× avg (max 2.12×).
+
+## Settings Menu + Pause
+
+- **Settings autoload**: player settings in `user://settings.cfg`, separate from the progress save and applied on boot — audio (Master/Music/SFX buses created if missing, mute), desktop window (resolution 960×540–2560×1440 centered, fullscreen, VSync, FPS limit; skipped on web/mobile), particle quality (train smoke/bursts), reduce animations (passenger wander/bob, doors, menu background), show passenger names.
+- **Settings panel** from the main menu and from the new pause overlay (Esc/P/HUD pause button during a station: Continuar / Configurações / Voltar ao Menu abandoning the station without end reward). Station SFX players moved to the `SFX` bus.
+- **Reset moved into Settings** with double confirmation; `SaveSystem.backup_before_reset()` keeps `save.json.pre-reset.bak` (never auto-loaded, so progress does not resurrect) before `reset_progress()` + `delete_save()`. Settings survive the reset.
+- **Validation**: smoke test 396 checks, 0 failures (isolated HOME; new settings/pause/reset checks).

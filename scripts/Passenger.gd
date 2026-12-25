@@ -84,6 +84,13 @@ func _ready() -> void:
 		modulate = Color(1.15, 1.0, 0.55, 1.0)
 		_name_label.text = "SHINY " + data.nome
 	_refresh_hp_display()
+	_name_label.visible = Settings.show_names
+	Settings.settings_changed.connect(_on_settings_changed)
+
+
+func _on_settings_changed() -> void:
+	if _name_label != null and not _boarding:
+		_name_label.visible = Settings.show_names
 
 
 func _process(delta: float) -> void:
@@ -91,11 +98,20 @@ func _process(delta: float) -> void:
 		return
 	_idle_time += delta
 	if _boarding:
+		if Settings.reduce_animations:
+			_visual.position.y = 0.0
+			_visual.rotation = 0.0
+			return
 		# Passinhos rápidos enquanto caminha até a porta do trem.
 		var step: float = sin(_idle_time * 14.0 + _idle_phase)
 		_visual.position.y = -absf(step) * 5.0
 		_visual.rotation = step * 0.06
 		_animate_feet(step, 7.0)
+		return
+	if Settings.reduce_animations:
+		_visual.position.y = 0.0
+		_visual.rotation = 0.0
+		_animate_feet(0.0, 0.0)
 		return
 	_update_wander(delta)
 	var speed_factor: float = 9.0 if _walking else 2.4
@@ -235,6 +251,8 @@ func _finish_boarding() -> void:
 ## Feedback de clique: "punch" de escala + partículas curtas.
 func _play_click_feedback(is_crit: bool = false) -> void:
 	_spawn_burst(14 if is_crit else 6, Color(1.0, 0.84, 0.28) if is_crit else data.cor.lightened(0.4), 150.0 if is_crit else 90.0, 0.4 if is_crit else 0.3)
+	if Settings.reduce_animations:
+		return
 	if _click_tween != null and _click_tween.is_valid():
 		_click_tween.kill()
 	_visual.scale = Vector2(0.86, 0.86)
@@ -253,7 +271,7 @@ func _spawn_burst(amount: int, color: Color, speed: float, lifetime: float) -> v
 	var burst: CPUParticles2D = CPUParticles2D.new()
 	burst.emitting = false
 	burst.one_shot = true
-	burst.amount = amount
+	burst.amount = Settings.scale_particle_amount(amount)
 	burst.lifetime = lifetime
 	burst.explosiveness = 0.95
 	burst.direction = Vector2.UP
