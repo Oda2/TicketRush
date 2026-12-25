@@ -1499,7 +1499,9 @@ func notify_contract_event(event_type: String, data: Variant) -> void:
 		return
 	if contracts.is_empty():
 		refresh_contracts_if_needed()
-	if contracts.is_empty():
+		# Contratos recém-gerados não recebem o evento que os gerou:
+		# sem isso um gasto grande completava na hora um contrato
+		# "spend" recém-criado e creditava a recompensa no mesmo ato.
 		return
 	var changed: bool = false
 	for i in range(contracts.size()):
