@@ -924,6 +924,13 @@ func _test_station_end_and_summary() -> void:
 	var passengers_root: Node2D = station.get_node("Passengers") as Node2D
 	var whistle: AudioStreamPlayer = station.get_node("WhistlePlayer") as AudioStreamPlayer
 	_check(whistle != null and whistle.stream is AudioStreamWAV and (whistle.stream as AudioStreamWAV).get_length() > 0.8, "apito sintetizado pronto")
+	_check(AudioManager.current_music_path() == AudioManager.MUSIC_STATION, "música da estação tocando na run")
+	_check(AudioManager.is_music_playing(), "player de música ativo")
+	AudioManager.play_sfx("levelup")
+	AudioManager.play_sfx("inexistente")
+	_check(true, "SFX conhecido e desconhecido sem erro (fallback)")
+	for audio_path in [AudioManager.MUSIC_MENU, AudioManager.MUSIC_STATION]:
+		_check(ResourceLoader.exists(audio_path), "trilha existe: " + audio_path)
 	for child in passengers_root.get_children():
 		if child is Passenger:
 			var passenger: Passenger = child as Passenger

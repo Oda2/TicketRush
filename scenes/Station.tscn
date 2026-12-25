@@ -28,8 +28,8 @@
 [ext_resource type="Resource" path="res://resources/passengers/empreendedor.tres" id="26_empreendedor"]
 [ext_resource type="Resource" path="res://resources/passengers/artista_plastico.tres" id="27_artista_plastico"]
 [ext_resource type="Resource" path="res://resources/passengers/digital_nomad.tres" id="28_digital_nomad"]
-[ext_resource type="AudioStream" path="res://assets/audio/click.wav" id="29_click"]
-[ext_resource type="AudioStream" path="res://assets/audio/board.wav" id="30_board"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx_click.ogg" id="29_click"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx_board.ogg" id="30_board"]
 
 [node name="Station" type="Node2D"]
 script = ExtResource("1_station")
