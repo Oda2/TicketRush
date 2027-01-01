@@ -1020,14 +1020,15 @@ func _test_main_scene_integration() -> void:
 	var node_linha_regular: SkillNode = skill_tree._nodes_by_id["linha_regular"] as SkillNode
 	_check(node_linha_regular.tooltip_text.contains("bilhetes/passageiro") and node_linha_regular.tooltip_text.contains("???"), "tooltip de linha mostra ganho e silhuetas dos novos passageiros")
 	_check(skill_tree._line_silhouette_labels.has("linha_regular"), "linha de passageiros tem silhuetas visíveis na árvore")
-	var first_tree_title: Label = skill_tree._content.get_child(0) as Label
-	_check(first_tree_title != null and first_tree_title.text.contains("Passageiros"), "seção Passageiros aparece no topo da árvore")
+	var first_tree_header: HBoxContainer = skill_tree._content.get_child(0) as HBoxContainer
+	var first_tree_title: Label = first_tree_header.get_child(1) as Label if first_tree_header != null and first_tree_header.get_child_count() > 1 else null
+	_check(first_tree_title != null and first_tree_title.text.contains("PASSAGEIROS"), "seção Passageiros aparece no topo da árvore")
 	_check(node_raio_1.disabled == false, "raio_1 comprável com moedas")
 	_check(node_raio_2.disabled == true and node_raio_2._cost_label.text.begins_with("Requer"), "raio_2 mostra pré-requisito linear")
 	node_raio_1.pressed.emit()
 	await get_tree().process_frame
 	_check(GameManager.is_skill_unlocked("raio_1") and GameManager.coins == 175 and GameManager.bonus_raio == 15, "clique compra raio_1 por 25 moedas")
-	_check(node_raio_1.disabled == true and node_raio_1.modulate.is_equal_approx(SkillNode.COR_DESBLOQUEADO), "nó comprado fica desbloqueado")
+	_check(node_raio_1.disabled == true and node_raio_1._cost_label.text == "Desbloqueado" and (node_raio_1.get_theme_stylebox("disabled") as StyleBoxFlat).border_color.is_equal_approx(UiTheme.SIGNAL), "nó comprado fica desbloqueado (verde-sinal)")
 	var tree_foundation_label: Label = skill_tree.get_node("Window/Margin/VBox/Footer/FoundationLabel") as Label
 	_check(tree_foundation_label.text.contains("Assentos base: 30"), "barra de assentos atualiza")
 	skill_tree.close()
@@ -1173,6 +1174,10 @@ func _test_main_scene_integration() -> void:
 		and MenuBackground.DOOR_SINGLE_TEXTURE != null, "menu usa trem CraftPix com portas animadas")
 	_check(menu_bg != null and menu_bg.get_background_texture() != null, "menu usa fundo de cidade CraftPix")
 	_check((main_menu.get_node("Root/Center/Panel") as PanelContainer).custom_minimum_size.x >= 700.0, "menu maior (painel responsivo)")
+	_check(main_menu.get_node_or_null("Root/Center/Panel/Margin/VBox/Eyebrow") != null, "menu com placa de estação (eyebrow)")
+	var start_style: StyleBoxFlat = (main_menu.get_node("Root/Center/Panel/Margin/VBox/StartButton") as Button).get_theme_stylebox("normal") as StyleBoxFlat
+	_check(start_style != null and start_style.bg_color.is_equal_approx(UiTheme.BRASS), "botão principal em latão (tema UiTheme)")
+	_check(skill_tree.get_node_or_null("Window/Margin/VBox/DetailLabel") != null, "árvore com painel de detalhe do nó")
 	station.process_click_at(miss_click)
 	_check(station.get_combo_stacks() == 0 and combo_label.text.begins_with("Combo: +0%"), "clique vazio zera combo")
 	balance_ref.chance_critico = 1.0

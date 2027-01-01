@@ -7,12 +7,15 @@
 [ext_resource type="PackedScene" path="res://scenes/UI/SettingsPanel.tscn" id="5_settings"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu_panel"]
-bg_color = Color(0.085, 0.11, 0.17, 0.92)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.35, 0.55, 0.9, 0.6)
+bg_color = Color(0.075, 0.118, 0.176, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.98, 0.78, 0.42, 0.4)
+shadow_color = Color(0, 0, 0, 0.5)
+shadow_size = 24
+shadow_offset = Vector2(0, 8)
 corner_radius_top_left = 22
 corner_radius_top_right = 22
 corner_radius_bottom_right = 22
@@ -71,7 +74,14 @@ theme_override_constants/margin_bottom = 30
 
 [node name="VBox" type="VBoxContainer" parent="Root/Center/Panel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
+
+[node name="Eyebrow" type="Label" parent="Root/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.72, 0.25, 1)
+theme_override_font_sizes/font_size = 12
+text = "ESTAÇÃO CENTRAL · EMBARQUE IMEDIATO"
+horizontal_alignment = 1
 
 [node name="Title" type="Label" parent="Root/Center/Panel/Margin/VBox"]
 layout_mode = 2
@@ -83,7 +93,7 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.72)
 theme_override_font_sizes/font_size = 14
-text = "Clique nos passageiros para embarcá-los no trem e ganhe bilhetes e moedas."
+text = "Embarque os passageiros, feche estações e faça a linha crescer."
 horizontal_alignment = 1
 autowrap_mode = 3
 
@@ -116,13 +126,13 @@ horizontal_alignment = 1
 custom_minimum_size = Vector2(0, 62)
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "Iniciar Jogo"
+text = "▶  Iniciar Jogo"
 
 [node name="SkillsButton" type="Button" parent="Root/Center/Panel/Margin/VBox"]
 custom_minimum_size = Vector2(0, 62)
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "Habilidades"
+text = "Árvore de Habilidades"
 
 [node name="ContractsLabel" type="Label" parent="Root/Center/Panel/Margin/VBox"]
 layout_mode = 2
@@ -178,7 +188,7 @@ clip_text = true
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "Configurações"
+text = "⚙  Configurações"
 
 [node name="AlbumPanel" parent="Root" instance=ExtResource("2_album")]
 

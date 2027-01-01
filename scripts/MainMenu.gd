@@ -42,8 +42,35 @@ func _ready() -> void:
 	_settings_button.pressed.connect(_on_settings_button_pressed)
 	_settings_panel.reset_requested.connect(_on_reset_confirmed)
 	get_viewport().size_changed.connect(_apply_responsive_layout)
+	_apply_theme()
 	_apply_responsive_layout()
 	refresh()
+
+
+## Visual de estação: painel tinta/latão, estatísticas em chips de
+## bilhete, ação principal em latão e secundárias discretas.
+func _apply_theme() -> void:
+	_panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
+	UiTheme.style_title(_title, 56)
+	var eyebrow: Label = get_node_or_null("Root/Center/Panel/Margin/VBox/Eyebrow") as Label
+	if eyebrow != null:
+		UiTheme.style_eyebrow(eyebrow)
+	var subtitle: Label = get_node_or_null("Root/Center/Panel/Margin/VBox/Subtitle") as Label
+	if subtitle != null:
+		UiTheme.style_body(subtitle, 14, UiTheme.PAPER_DIM)
+		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for chip in [_coins_label, _level_label, _stations_label]:
+		chip.add_theme_stylebox_override("normal", UiTheme.chip_style())
+		chip.add_theme_color_override("font_color", UiTheme.PAPER)
+		chip.add_theme_font_size_override("font_size", 15)
+	UiTheme.apply_button(_start_button, "primary", 24)
+	UiTheme.apply_button(_skills_button, "secondary", 20)
+	for button in [_album_button, _meta_button, _prestige_button, _infinite_button]:
+		UiTheme.apply_button(button, "ghost", 14)
+	UiTheme.apply_button(_reroll_button, "ghost", 13)
+	UiTheme.apply_button(_settings_button, "ghost", 15)
+	_contracts_label.add_theme_stylebox_override("normal", UiTheme.card_style(UiTheme.PANEL_SOFT, UiTheme.LINE_SOFT, 12))
+	UiTheme.style_body(_contracts_label, 13, UiTheme.PAPER_DIM)
 
 
 ## Menu maior e adaptado à tela: painel, título e botões escalam com a
@@ -56,9 +83,10 @@ func _apply_responsive_layout() -> void:
 	var panel_width: float = clampf(viewport_size.x * 0.62, 430.0, 880.0)
 	_panel.custom_minimum_size = Vector2(panel_width, 0.0)
 	_title.add_theme_font_size_override("font_size", int(round(56.0 * scale_factor)))
-	for button in [_start_button, _skills_button]:
-		button.custom_minimum_size = Vector2(0.0, 62.0 * scale_factor)
-		button.add_theme_font_size_override("font_size", int(round(24.0 * scale_factor)))
+	_start_button.custom_minimum_size = Vector2(0.0, 68.0 * scale_factor)
+	_start_button.add_theme_font_size_override("font_size", int(round(25.0 * scale_factor)))
+	_skills_button.custom_minimum_size = Vector2(0.0, 54.0 * scale_factor)
+	_skills_button.add_theme_font_size_override("font_size", int(round(19.0 * scale_factor)))
 	for button in [_album_button, _meta_button, _prestige_button, _infinite_button, _settings_button]:
 		button.custom_minimum_size = Vector2(0.0, 48.0 * scale_factor)
 

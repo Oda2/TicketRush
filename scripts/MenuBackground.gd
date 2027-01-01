@@ -49,10 +49,21 @@ func _draw() -> void:
 		_draw_texture_cover(texture, rect)
 	else:
 		draw_rect(rect, Color(0.055, 0.078, 0.125))
-	# Escurece de leve para o painel do menu e o trem se destacarem.
-	draw_rect(rect, Color(0.03, 0.05, 0.10, 0.30))
+	# Véu azul-marinho em degradê: topo mais fechado, miolo respirando.
+	for i in range(24):
+		var t: float = float(i) / 23.0
+		var alpha: float = lerpf(0.52, 0.16, sin(t * PI))
+		draw_rect(Rect2(0, h * t, w, h / 24.0 + 1.0), Color(0.02, 0.045, 0.09, alpha))
+	# Halo quente das luminárias da plataforma.
+	for lamp_x in [0.08, 0.92]:
+		var center := Vector2(w * lamp_x, h * 0.30)
+		for ring in range(5, 0, -1):
+			draw_circle(center, float(ring) * 26.0, Color(1.0, 0.76, 0.35, 0.028))
+		draw_circle(center, 5.0, Color(1.0, 0.85, 0.5, 0.9))
 	# Chão / plataforma.
 	draw_rect(Rect2(0, h * 0.80, w, h * 0.20), Color(0.04, 0.06, 0.10, 0.55))
+	# Faixa de segurança amarela da borda da plataforma.
+	draw_rect(Rect2(0, h * 0.80, w, 4.0), Color(0.98, 0.72, 0.25, 0.75))
 	# Trilhos com dormentes em movimento.
 	var rail_y: float = h * 0.865
 	draw_rect(Rect2(0, rail_y, w, 5.0), Color(0.62, 0.66, 0.72))

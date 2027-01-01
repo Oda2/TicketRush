@@ -23,6 +23,7 @@ const BRANCH_TITLES: Dictionary = {
 var _nodes_by_id: Dictionary = {}
 var _line_silhouette_labels: Dictionary = {}
 var _infinite_buttons: Dictionary = {}
+var _detail_label: Label
 
 @onready var _content: VBoxContainer = $Window/Margin/VBox/Scroll/Content
 @onready var _coins_label: Label = $Window/Margin/VBox/Header/CoinsLabel
@@ -38,6 +39,7 @@ func _ready() -> void:
 	GameManager.conductor_changed.connect(_on_conductor_changed)
 	$Window/Margin/VBox/Header/CloseButton.pressed.connect(_on_close_pressed)
 	_respec_button.pressed.connect(_on_respec_pressed)
+	_apply_theme()
 	_build_tree()
 	_refresh_all()
 
@@ -115,6 +117,14 @@ func _build_tree() -> void:
 	indicator_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_content.add_child(indicator_grid)
 	var categories: Array[String] = GameManager.get_category_order()
+	for category in categories:
+		var head := Label.new()
+		head.text = str(CATEGORY_TITLES.get(category, category)).to_upper()
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		head.add_theme_font_size_override("font_size", 14)
+		head.add_theme_color_override("font_color", UiTheme.category_color(category))
+		head.add_theme_stylebox_override("normal", UiTheme.chip_style(UiTheme.category_color(category)))
+		indicator_grid.add_child(head)
 	var skills_by_cat: Dictionary = {}
 	for category in categories:
 		skills_by_cat[category] = GameManager.get_skills_by_category(category)
@@ -141,6 +151,7 @@ func _build_tree() -> void:
 	for category in categories:
 		var infinite_button: Button = Button.new()
 		infinite_button.custom_minimum_size = Vector2(220.0, 54.0)
+		UiTheme.apply_button(infinite_button, "secondary", 14)
 		infinite_button.pressed.connect(_on_infinite_pressed.bind(category))
 		infinite_row.add_child(infinite_button)
 		_infinite_buttons[category] = infinite_button
@@ -158,7 +169,8 @@ func _build_tree() -> void:
 		var title: Label = Label.new()
 		title.text = str(BRANCH_TITLES.get(branch, branch.capitalize()))
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.add_theme_font_size_override("font_size", 18)
+		title.add_theme_font_size_override("font_size", 17)
+		title.add_theme_color_override("font_color", UiTheme.BRASS)
 		column.add_child(title)
 		for branch_skill in GameManager.get_branch_nodes(branch):
 			var branch_node: SkillNode = SKILL_NODE_SCENE.instantiate() as SkillNode
@@ -168,12 +180,64 @@ func _build_tree() -> void:
 			branch_node.purchase_requested.connect(_on_purchase_requested)
 			_nodes_by_id[branch_skill.id] = branch_node
 
-func _make_section_title(text: String) -> Label:
-	var label: Label = Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", 19)
-	label.add_theme_color_override("font_color", Color(0.72, 0.84, 1.0, 1.0))
-	return label
+func _make_section_title(text: String) -> HBoxContainer:
+	return UiTheme.section_header(text)
+
+
+## Janela, cabeçalho em chips, legenda de estados e painel de detalhe
+## (passar o mouse/foco num nó mostra a ficha dele no rodapé).
+func _apply_theme() -> void:
+	var window: PanelContainer = $Window
+	window.add_theme_stylebox_override("panel", UiTheme.panel_style(UiTheme.PANEL, UiTheme.LINE, 18))
+	var title: Label = $Window/Margin/VBox/Header/Title
+	title.text = "Árvore de Habilidades"
+	UiTheme.style_title(title, 26)
+	for chip in [_coins_label, _conductor_label, _points_label]:
+		chip.add_theme_stylebox_override("normal", UiTheme.chip_style())
+		chip.add_theme_color_override("font_color", UiTheme.PAPER)
+		chip.add_theme_font_size_override("font_size", 14)
+	UiTheme.apply_button($Window/Margin/VBox/Header/CloseButton, "ghost", 15)
+	UiTheme.apply_button(_respec_button, "secondary", 14)
+	UiTheme.style_body(_foundation_label, 13, UiTheme.PAPER_DIM)
+	var hint: Label = $Window/Margin/VBox/Hint
+	hint.visible = false
+	var legend := HBoxContainer.new()
+	legend.name = "Legend"
+	legend.add_theme_constant_override("separation", 18)
+	legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for entry in [["Disponível", UiTheme.BRASS], ["Desbloqueado", UiTheme.SIGNAL], ["Sem moedas", UiTheme.DANGER], ["Bloqueado (boss/nível/pré-requisito)", UiTheme.PAPER_FAINT]]:
+		var item := Label.new()
+		item.text = "● " + str(entry[0])
+		item.add_theme_font_size_override("font_size", 12)
+		item.add_theme_color_override("font_color", entry[1])
+		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		legend.add_child(item)
+	var legend_note := Label.new()
+	legend_note.text = "— passe o mouse num nó para ver a ficha"
+	legend_note.add_theme_font_size_override("font_size", 12)
+	legend_note.add_theme_color_override("font_color", UiTheme.PAPER_FAINT)
+	legend_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	legend.add_child(legend_note)
+	var vbox_legend: VBoxContainer = $Window/Margin/VBox
+	vbox_legend.add_child(legend)
+	vbox_legend.move_child(legend, hint.get_index() + 1)
+	_detail_label = Label.new()
+	_detail_label.name = "DetailLabel"
+	_detail_label.text = "Selecione um nó para ver detalhes, custo e efeito."
+	_detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_label.custom_minimum_size = Vector2(0, 40)
+	_detail_label.add_theme_stylebox_override("normal", UiTheme.card_style(UiTheme.PANEL_SOFT, UiTheme.LINE, 12))
+	UiTheme.style_body(_detail_label, 13, UiTheme.PAPER)
+	var vbox: VBoxContainer = $Window/Margin/VBox
+	vbox.add_child(_detail_label)
+	vbox.move_child(_detail_label, vbox.get_child_count() - 2)
+
+
+func _show_detail(skill: SkillData) -> void:
+	if _detail_label == null or skill == null:
+		return
+	var node: SkillNode = _nodes_by_id.get(skill.id) as SkillNode
+	_detail_label.text = node.tooltip_text if node != null and node.tooltip_text != "" else skill.nome
 
 
 func _make_placeholder(size: Vector2) -> Control:
@@ -211,6 +275,11 @@ func _refresh_all() -> void:
 		var node: SkillNode = _nodes_by_id[skill_id] as SkillNode
 		if node != null:
 			node.refresh_skill(GameManager.is_skill_unlocked(skill_id))
+			if not node.has_meta("detail_connected"):
+				node.set_meta("detail_connected", true)
+				var skill_ref: SkillData = GameManager.skills_by_id.get(skill_id) as SkillData
+				node.mouse_entered.connect(_show_detail.bind(skill_ref))
+				node.focus_entered.connect(_show_detail.bind(skill_ref))
 
 
 func _refresh_line_silhouettes() -> void:
