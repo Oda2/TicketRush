@@ -25,6 +25,7 @@ var _status_label: Label
 var _first_dialog: ConfirmationDialog
 var _second_dialog: ConfirmationDialog
 var _syncing: bool = false
+var _section_box: VBoxContainer
 
 
 func _ready() -> void:
@@ -70,13 +71,8 @@ func _build_ui() -> void:
 	root.add_child(center)
 
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(620, 0)
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.085, 0.11, 0.17, 0.97)
-	style.border_color = Color(0.35, 0.55, 0.9, 0.6)
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(22)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.custom_minimum_size = Vector2(660, 0)
+	panel.add_theme_stylebox_override("panel", UiTheme.panel_style())
 	center.add_child(panel)
 
 	var margin := MarginContainer.new()
@@ -96,11 +92,20 @@ func _build_ui() -> void:
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(vbox)
 
+	var eyebrow := Label.new()
+	eyebrow.text = "BILHETERIA · AJUSTES DO CONDUTOR"
+	UiTheme.style_eyebrow(eyebrow)
+	vbox.add_child(eyebrow)
 	var title := Label.new()
 	title.text = "Configurações"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 36)
+	UiTheme.style_title(title, 36)
 	vbox.add_child(title)
+	var subtitle := Label.new()
+	subtitle.text = "Áudio, janela e visual — tudo salvo neste aparelho."
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiTheme.style_body(subtitle, 13, UiTheme.PAPER_FAINT)
+	vbox.add_child(subtitle)
 
 	_add_section(vbox, "Áudio")
 	_master_slider = _add_volume_row(vbox, "Volume geral", Settings.set_master_volume)
@@ -110,21 +115,23 @@ func _build_ui() -> void:
 
 	_add_section(vbox, "Janela (PC)")
 	_resolution_option = OptionButton.new()
+	UiTheme.style_option(_resolution_option)
 	for resolution in Settings.RESOLUTIONS:
 		_resolution_option.add_item("%d × %d" % [resolution.x, resolution.y])
 	_resolution_option.item_selected.connect(func(index: int) -> void:
 		if not _syncing:
 			Settings.set_resolution_index(index))
-	vbox.add_child(_labeled_row("Resolução", _resolution_option))
+	_target(vbox).add_child(_labeled_row("Resolução", _resolution_option))
 	_fullscreen_check = _add_check(vbox, "Tela cheia", Settings.set_fullscreen)
 	_vsync_check = _add_check(vbox, "VSync", Settings.set_vsync)
 	_fps_option = OptionButton.new()
+	UiTheme.style_option(_fps_option)
 	for fps in [0, 30, 60, 120]:
 		_fps_option.add_item("Sem limite" if fps == 0 else "%d FPS" % fps)
 	_fps_option.item_selected.connect(func(index: int) -> void:
 		if not _syncing:
 			Settings.set_fps_limit([0, 30, 60, 120][index]))
-	vbox.add_child(_labeled_row("Limite de FPS", _fps_option))
+	_target(vbox).add_child(_labeled_row("Limite de FPS", _fps_option))
 	if not Settings.is_desktop():
 		_resolution_option.disabled = true
 		_fullscreen_check.disabled = true
@@ -132,17 +139,18 @@ func _build_ui() -> void:
 		var note := Label.new()
 		note.text = "Resolução/tela cheia só no PC; aqui a janela segue o aparelho."
 		note.add_theme_font_size_override("font_size", 12)
-		note.modulate = Color(1, 1, 1, 0.65)
-		vbox.add_child(note)
+		UiTheme.style_body(note, 12, UiTheme.PAPER_FAINT)
+		_target(vbox).add_child(note)
 
 	_add_section(vbox, "Visual e acessibilidade")
 	_particle_option = OptionButton.new()
+	UiTheme.style_option(_particle_option)
 	for label in ["Baixa", "Média", "Alta"]:
 		_particle_option.add_item(label)
 	_particle_option.item_selected.connect(func(index: int) -> void:
 		if not _syncing:
 			Settings.set_particle_quality(index))
-	vbox.add_child(_labeled_row("Partículas (fumaça e efeitos)", _particle_option))
+	_target(vbox).add_child(_labeled_row("Partículas (fumaça e efeitos)", _particle_option))
 	_reduce_check = _add_check(vbox, "Reduzir animações", Settings.set_reduce_animations)
 	_names_check = _add_check(vbox, "Mostrar nomes dos passageiros", Settings.set_show_names)
 
@@ -151,36 +159,39 @@ func _build_ui() -> void:
 	tutorial_button.name = "ReplayTutorialButton"
 	tutorial_button.text = "Rever tutorial"
 	tutorial_button.custom_minimum_size = Vector2(0, 44)
+	UiTheme.apply_button(tutorial_button, "secondary", 15)
 	tutorial_button.pressed.connect(func() -> void:
 		GameManager.restart_tutorial()
 		show_status("Tutorial reativado: ele aparece ao voltar ao menu principal."))
-	vbox.add_child(tutorial_button)
+	_target(vbox).add_child(tutorial_button)
 
 	_add_section(vbox, "Zona de perigo")
 	var danger_note := Label.new()
 	danger_note.text = "Reiniciar apaga moedas, níveis, estações, habilidades e álbum. Um backup do save atual é guardado antes."
 	danger_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	danger_note.add_theme_font_size_override("font_size", 13)
-	danger_note.modulate = Color(1, 0.75, 0.7, 0.9)
-	vbox.add_child(danger_note)
+	UiTheme.style_body(danger_note, 13, Color(1, 0.82, 0.78, 0.95))
+	_target(vbox).add_child(danger_note)
 
 	var reset_button := Button.new()
 	reset_button.name = "ResetProgressButton"
 	reset_button.text = "Reiniciar Progresso"
-	reset_button.custom_minimum_size = Vector2(0, 44)
+	reset_button.custom_minimum_size = Vector2(0, 46)
+	UiTheme.apply_button(reset_button, "danger", 15)
 	reset_button.pressed.connect(func() -> void: _first_dialog.popup_centered())
-	vbox.add_child(reset_button)
+	_target(vbox).add_child(reset_button)
 
+	_section_box = null
 	_status_label = Label.new()
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_status_label.add_theme_font_size_override("font_size", 13)
+	UiTheme.style_body(_status_label, 13, UiTheme.SIGNAL)
 	vbox.add_child(_status_label)
 
 	var close_button := Button.new()
 	close_button.name = "CloseButton"
 	close_button.text = "Fechar"
 	close_button.custom_minimum_size = Vector2(0, 50)
-	close_button.add_theme_font_size_override("font_size", 18)
+	UiTheme.apply_button(close_button, "primary", 17)
 	close_button.pressed.connect(hide_settings)
 	vbox.add_child(close_button)
 
@@ -211,12 +222,29 @@ func _make_dialog(dialog_title: String, text: String, ok_text: String) -> Confir
 	return dialog
 
 
+## Cada seção vira um cartão; os controles seguintes entram nele
+## (os helpers redirecionam o pai quando ele é a raiz do painel).
 func _add_section(parent: VBoxContainer, text: String) -> void:
-	var label := Label.new()
-	label.text = text
-	label.add_theme_font_size_override("font_size", 18)
-	label.modulate = Color(0.65, 0.8, 1.0)
-	parent.add_child(label)
+	var danger: bool = text == "Zona de perigo"
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UiTheme.card_style(
+		UiTheme.DANGER_PANEL if danger else UiTheme.PANEL_RAISED,
+		Color(0.92, 0.36, 0.32, 0.55) if danger else UiTheme.LINE_SOFT, 16))
+	parent.add_child(card)
+	var margin := MarginContainer.new()
+	for side in ["margin_left", "margin_right"]:
+		margin.add_theme_constant_override(side, 20)
+	for side in ["margin_top", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 14)
+	card.add_child(margin)
+	_section_box = VBoxContainer.new()
+	_section_box.add_theme_constant_override("separation", 10)
+	margin.add_child(_section_box)
+	_section_box.add_child(UiTheme.section_header(text, UiTheme.DANGER if danger else UiTheme.BRASS))
+
+
+func _target(parent: VBoxContainer) -> VBoxContainer:
+	return _section_box if _section_box != null else parent
 
 
 func _labeled_row(text: String, control: Control) -> HBoxContainer:
@@ -225,6 +253,7 @@ func _labeled_row(text: String, control: Control) -> HBoxContainer:
 	var label := Label.new()
 	label.text = text
 	label.custom_minimum_size = Vector2(240, 0)
+	UiTheme.style_body(label, 15, UiTheme.PAPER)
 	row.add_child(label)
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(control)
@@ -236,20 +265,23 @@ func _add_volume_row(parent: VBoxContainer, text: String, setter: Callable) -> H
 	slider.min_value = 0.0
 	slider.max_value = 1.0
 	slider.step = 0.01
+	UiTheme.style_slider(slider)
+	slider.custom_minimum_size = Vector2(0, 28)
 	slider.value_changed.connect(func(value: float) -> void:
 		if not _syncing:
 			setter.call(value))
-	parent.add_child(_labeled_row(text, slider))
+	_target(parent).add_child(_labeled_row(text, slider))
 	return slider
 
 
 func _add_check(parent: VBoxContainer, text: String, setter: Callable) -> CheckBox:
 	var check := CheckBox.new()
 	check.text = text
+	UiTheme.style_check(check)
 	check.toggled.connect(func(pressed: bool) -> void:
 		if not _syncing:
 			setter.call(pressed))
-	parent.add_child(check)
+	_target(parent).add_child(check)
 	return check
 
 

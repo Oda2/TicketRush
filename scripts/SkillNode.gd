@@ -28,6 +28,9 @@ func setup(skill: SkillData) -> void:
 	if skill == null:
 		return
 	_name_label.text = skill.nome
+	_name_label.add_theme_font_size_override("font_size", 15)
+	_name_label.add_theme_color_override("font_color", UiTheme.PAPER)
+	_cost_label.add_theme_font_size_override("font_size", 12)
 	_icon.texture = skill.icone
 	_icon.visible = skill.icone != null
 	_update_tooltip(false)
@@ -47,30 +50,60 @@ func refresh_skill(unlocked: bool) -> void:
 	_update_tooltip(unlocked)
 	if unlocked:
 		disabled = true
-		modulate = COR_DESBLOQUEADO
+		modulate = Color.WHITE
+		_apply_state_style(UiTheme.SIGNAL, Color(0.08, 0.2, 0.14, 0.95))
 		_cost_label.text = "Desbloqueado"
 		_cost_label.modulate = COR_TEXTO_OK
 		return
 	disabled = not can_buy
+	if can_buy:
+		_apply_state_style(UiTheme.BRASS, Color(0.16, 0.15, 0.08, 0.97), true)
+	elif reason.begins_with("Custo"):
+		_apply_state_style(Color(0.92, 0.45, 0.4, 0.55), UiTheme.PANEL_RAISED)
+	else:
+		_apply_state_style(UiTheme.LINE_SOFT, Color(0.06, 0.09, 0.14, 0.9))
 	if reason.begins_with("Nv."):
-		modulate = COR_NIVEL
+		modulate = Color(1,1,1,0.82)
 		_cost_label.modulate = COR_NIVEL
 	elif reason.begins_with("Requer") or reason.begins_with("Boss") or reason.begins_with("Capstone"):
-		modulate = COR_FUNDACAO
+		modulate = Color(1,1,1,0.82)
 		_cost_label.modulate = COR_FUNDACAO
 	elif reason.begins_with("Custo"):
 		if can_buy:
-			modulate = COR_DISPONIVEL
+			modulate = Color.WHITE
 			_cost_label.modulate = COR_CUSTO_OK
 		else:
-			modulate = COR_SEM_MOEDAS
+			modulate = Color(1,1,1,0.92)
 			_cost_label.modulate = COR_CUSTO_FALTA
 	else:
-		modulate = COR_BLOQUEADO
+		modulate = Color(1,1,1,0.72)
 		_cost_label.modulate = COR_TEXTO_BLOQUEADO
 	_cost_label.text = reason if reason != "" else ("Custo: %d" % _skill.custo)
 	if tooltip_reason == "":
 		tooltip_reason = "Disponível"
+
+
+## Cartão do nó: faixa de estado à esquerda, fundo tinta e brilho
+## quando comprável. O estado também vai no texto do custo (não só cor).
+func _apply_state_style(accent: Color, bg: Color, glow: bool = false) -> void:
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = bg.lightened(0.06) if state == "hover" else bg
+		style.border_color = accent
+		style.border_width_left = 5
+		style.border_width_top = 1
+		style.border_width_right = 1
+		style.border_width_bottom = 1
+		style.set_corner_radius_all(12)
+		if glow and state != "disabled":
+			style.shadow_color = Color(0.98, 0.72, 0.25, 0.35)
+			style.shadow_size = 10
+			style.shadow_offset = Vector2(0, 2)
+		if state == "focus":
+			style.border_color = UiTheme.BRASS
+			style.set_border_width_all(2)
+			style.border_width_left = 5
+		add_theme_stylebox_override(state, style)
 
 
 func _breakpoint_short(preview: bool) -> String:
